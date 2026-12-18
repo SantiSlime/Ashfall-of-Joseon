@@ -1,4 +1,5 @@
 import { overworldGroup } from '../core/scene.js';
+import { state } from '../core/state.js';
 import { addCircleCol } from '../world/collision.js';
 import { isNightMarketOpen } from '../world/landmarks.js';
 import { DOCK_X, DOCK_Z, getTerrainHeight } from '../world/topography.js';
@@ -175,6 +176,17 @@ export function buildNpcs() {
     ],
     look: { coat: 0x6b7280, prop: 'staff' }
   });
+}
+
+export function syncPrologueNpcPositions() {
+  const jinho = npcs.find((n) => n.id === 'jinho');
+  if (!jinho) return;
+  const inPrologue = state.prologueStep < 7;
+  jinho.x = inPrologue ? -2.8 : -14;
+  jinho.z = inPrologue ? 16.5 : 2;
+  jinho.baseRot = inPrologue ? 0.55 : 0.3;
+  jinho.y = getTerrainHeight(jinho.x, jinho.z);
+  jinho.rig.root.position.set(jinho.x, jinho.y, jinho.z);
 }
 
 export function updateNpcs(dt, player) {

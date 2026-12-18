@@ -78,7 +78,50 @@ export function clearDungeonEnemies() {
   }
 }
 
+let prologueDummy = null;
+
+export function syncPrologueDummy() {
+  if (!prologueDummy) return;
+  const active = state.prologueStep === 1 || state.prologueStep === 2;
+  prologueDummy.dead = !active;
+  prologueDummy.rig.root.visible = active;
+  prologueDummy.stateTimer = 0;
+  prologueDummy.respawnTimer = active ? 0 : 99999;
+  if (!active && state.player.lockedEnemyId === prologueDummy.id) {
+    state.player.lockedEnemyId = null;
+  }
+  if (active) {
+    prologueDummy.hp = prologueDummy.maxHp;
+    prologueDummy.posture = 0;
+    prologueDummy.aiState = 'idle';
+    prologueDummy.atkCd = 1.6;
+    prologueDummy.rig.root.rotation.x = 0;
+  }
+}
+
 export function buildEnemies() {
+  // Prologue Wooden Sparring Post (visible ONLY during Prologue Chapters 2 & 3!)
+  prologueDummy = spawnEnemy({
+    id: 'prologue_dummy',
+    name: 'Sparring Post (허수아비)',
+    archetype: 'dummy',
+    isDummy: true,
+    lvl: 1,
+    maxHp: 500,
+    atk: 2,
+    def: 0,
+    xp: 0,
+    gold: 0,
+    color: 0xc9a86a,
+    emissive: 0x000000,
+    trim: 0xb8322a,
+    scale: 1.0,
+    tag: 'prologue',
+    x: 1.8,
+    z: 14.5
+  });
+  syncPrologueDummy();
+
   // Bamboo & Pine Woods Enemies (tag: 'woods')
   [
     [-52, -16],
@@ -253,7 +296,7 @@ export function updateEnemies(dt, onDamagePlayer) {
         e.rig.root.rotation.x = THREE.MathUtils.lerp(e.rig.root.rotation.x, -Math.PI / 2, 0.16);
       } else {
         e.rig.root.visible = false;
-        if (!e.isDungeon) {
+        if (!e.isDungeon && !e.isDummy) {
           e.respawnTimer -= dt;
           if (e.respawnTimer <= 0) {
             e.dead = false;
@@ -298,6 +341,64 @@ export function updateEnemies(dt, onDamagePlayer) {
     if (e.isBoss && dist < 24) activeBoss = e;
 
     e.rig.teleRing.visible = false;
+
+    // Stationary non-lethal Prologue Sparring Post (허수아비)
+    if (e.isDummy) {
+      if (e.hp < e.maxHp * 0.55) e.hp = e.maxHp; // Auto-refills so training never ends early
+      e.facing = Math.atan2(dx, dz);
+      if (e.aiState === 'hit_recoil') {
+        e.stateTimer -= dt;
+        e.rig.torso.rotation.x = -0.32;
+        if (e.stateTimer <= 0) {
+          e.rig.torso.rotation.x = 0;
+          e.aiState = 'idle';
+        }
+      } else if (e.aiState === 'staggered') {
+        e.stateTimer -= dt;
+        e.rig.torso.rotation.x = 0.35;
+        if (e.stateTimer <= 0) {
+          e.rig.torso.rotation.x = 0;
+          e.aiState = 'idle';
+        }
+      } else if (state.prologueStep === 2 && dist < 8.5) {
+        // Chapter 3: gentle telegraphed practice swings so the player can safely practice Parry & Dodge!
+        if (e.aiState === 'windup') {
+          e.stateTimer -= dt;
+          e.rig.teleRing.visible = true;
+          e.rig.rightArm.rotation.x = -1.65;
+          if (dist < 6.0) anyParryAlert = true;
+          if (e.stateTimer <= 0) {
+            e.aiState = 'strike';
+            e.stateTimer = 0.28;
+            spawnSlashVfx(e.x, e.y + 1.2, e.z, e.facing, 2.3, 0xf6d58e);
+            if (dist <= 3.1) {
+              const safeDmg = p.hp > p.maxHp * 0.78 ? 2 : 0;
+              if (safeDmg > 0 || p.parryTimer > 0 || p.dodgeTimer > 0) {
+                onDamagePlayer(Math.max(1, safeDmg), true, e);
+              }
+            }
+          }
+        } else if (e.aiState === 'strike') {
+          e.stateTimer -= dt;
+          e.rig.rightArm.rotation.x = 0.9;
+          if (e.stateTimer <= 0) {
+            e.aiState = 'idle';
+            e.atkCd = 2.6;
+          }
+        } else if (e.atkCd <= 0 && dist < 5.8) {
+          e.aiState = 'windup';
+          e.stateTimer = 0.95; // Generous golden telegraph window for learning Chyeonaegi Parry!
+        } else {
+          e.rig.rightArm.rotation.x = Math.sin(e.animT * 2.5) * 0.14;
+        }
+      } else {
+        e.rig.rightArm.rotation.x = Math.sin(e.animT * 2) * 0.08;
+      }
+      e.y = getTerrainHeight(e.x, e.z);
+      e.rig.root.position.set(e.x, e.y, e.z);
+      e.rig.root.rotation.y = e.facing;
+      continue;
+    }
 
     if (e.aiState === 'phase_roar') {
       e.stateTimer -= dt;

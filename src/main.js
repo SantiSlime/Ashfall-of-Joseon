@@ -7,10 +7,12 @@ import { initInput, joy, keys } from './core/input.js';
 import { startMusic, updateMusic } from './core/music.js';
 import { camera, initScene, renderFrame, updateDayNight } from './core/scene.js';
 import {
+  emitPrologueEvent,
   loadGame,
   recalcStats,
   registerAppearanceHook,
   registerHudUpdateHook,
+  registerPrologueEventHook,
   registerSettingsHook,
   state
 } from './core/state.js';
@@ -40,6 +42,7 @@ import {
   getActiveEnemies,
   spawnDungeonEnemies,
   syncDefeatedBosses,
+  syncPrologueDummy,
   updateEnemies
 } from './combat/enemies.js';
 import {
@@ -60,13 +63,25 @@ import {
 } from './dungeons/dungeonSystem.js';
 import { buildAmbientNpcs, updateAmbientNpcs } from './models/ambientNpcs.js';
 import { createPlayerRig, updatePlayerAppearance } from './models/characterBuilder.js';
-import { buildNpcs, updateNpcs } from './models/npcs.js';
+import { buildNpcs, syncPrologueNpcPositions, updateNpcs } from './models/npcs.js';
 import { recordBountyKill } from './quests/bounties.js';
 import { getNearestInteraction, triggerInteraction } from './quests/interactions.js';
+import {
+  PROLOGUE_DONE,
+  getActiveObjectiveTarget,
+  getCurrentPrologueStep,
+  handlePrologueEvent,
+  isPrologueActive,
+  openIntroSequence,
+  registerPrologueHooks,
+  skipPrologueToDay1,
+  updatePrologueCoachHud
+} from './quests/prologue.js';
 import { syncFoundClues } from './quests/questSystem.js';
 import { STORY } from './quests/storyData.js';
 import {
   closeDialogue,
+  openDialogue,
   openEndingModal,
   registerNgPlusResetHook,
   triggerBondEvent
@@ -93,7 +108,11 @@ import { showBanner, toast } from './ui/notifications.js';
 import { updateWorldTags } from './ui/worldLabels.js';
 import { buildAtmosphere, updateAtmosphere } from './world/atmosphere.js';
 import { resolveWorldCollision } from './world/collision.js';
-import { buildOpenWorldLandmarks, updateInteractables } from './world/landmarks.js';
+import {
+  buildOpenWorldLandmarks,
+  updateInteractables,
+  updateObjectiveBeacon
+} from './world/landmarks.js';
 import { buildFoliageAndNature, buildTerrain, updateKoiFish } from './world/terrain.js';
 import { getRegionAt, getTerrainHeight } from './world/topography.js';
 import { buildWeatherSystem, updateWeather } from './world/weather.js';
@@ -103,19 +122,35 @@ const smoothCamPos = new THREE.Vector3();
 const smoothCamLook = new THREE.Vector3();
 let camInit = false;
 let footstepTimer = 0;
+let prologueWalkDist = 0;
 
 function boot() {
+  const syncPrologueWorld = () => {
+    syncPrologueDummy();
+    syncPrologueNpcPositions();
+  };
+
   const resetWorldForNgPlus = () => {
     if (state.activeDungeon) exitDungeon();
     syncFoundClues();
     syncDefeatedBosses();
+    syncPrologueWorld();
     recalcStats();
     updateHud();
+    updatePrologueCoachHud();
   };
 
   registerHudUpdateHook(updateHud);
   registerAppearanceHook(updatePlayerAppearance);
   registerSettingsHook(applyMobileSettings);
+  registerPrologueEventHook(handlePrologueEvent);
+  registerPrologueHooks({
+    openDialogue,
+    closeDialogue,
+    spawnGuidingWind,
+    syncPrologueWorld,
+    updateHud
+  });
   registerBondEventRunner(triggerBondEvent);
   registerEndingRunner(openEndingModal);
   registerEndingModalOpener(openEndingModal);
@@ -149,13 +184,24 @@ function boot() {
 
   const triggerGuidingWind = () => {
     if (!state.started || state.paused || state.activeDungeon) return;
-    const cur = STORY[Math.min(state.storyStep, STORY.length - 1)];
     const p = state.player;
-    spawnGuidingWind(p.x, p.z, cur.target.x, cur.target.z);
+    const target = getActiveObjectiveTarget();
+    const ch = getCurrentPrologueStep();
+    const cur = STORY[Math.min(state.storyStep, STORY.length - 1)];
+    const label = ch ? ch.title : cur.title;
+    spawnGuidingWind(p.x, p.z, target.x, target.z);
     playSfx('chime');
-    const dist = Math.round(Math.hypot(cur.target.x - p.x, cur.target.z - p.z));
-    toast(`🌬️ Guiding Qi Wind flows toward ${cur.title} (${dist}m)`, '#7ee0c3');
+    const dist = Math.round(Math.hypot(target.x - p.x, target.z - p.z));
+    toast(`🌬️ Guiding Qi Wind flows toward ${label} (${dist}m)`, '#7ee0c3');
+    emitPrologueEvent('qi_wind');
   };
+
+  const skipPrologueBtn = document.getElementById('btn-skip-prologue');
+  if (skipPrologueBtn) {
+    skipPrologueBtn.addEventListener('click', () => {
+      if (isPrologueActive()) skipPrologueToDay1();
+    });
+  }
 
   initInput(canvas, {
     doAttack,
@@ -180,20 +226,59 @@ function boot() {
     isMinigameActive: isFishingActive
   });
 
-  function startGame(isContinue) {
-    if (isContinue) loadGame();
+  function launchGameplay(bannerKr, bannerEn, autoWind = false) {
     recalcStats();
     updatePlayerAppearance();
     applyMobileSettings();
     syncFoundClues();
     syncDefeatedBosses();
+    syncPrologueWorld();
     state.started = true;
     startMusic();
     startAmbientAudio();
     showGameHud();
     updateHud();
-    const cur = STORY[Math.min(state.storyStep, STORY.length - 1)];
-    showBanner(`밀양 마을 · ${cur.day}`, 'Miryang Village');
+    updatePrologueCoachHud();
+    showBanner(bannerKr, bannerEn);
+    if (autoWind && !state.activeDungeon) {
+      const t = getActiveObjectiveTarget();
+      spawnGuidingWind(state.player.x, state.player.z, t.x, t.z);
+    }
+  }
+
+  function startGame(isContinue) {
+    if (isContinue) {
+      loadGame();
+      const bannerKr = isPrologueActive()
+        ? '전야 · EVE OF ASH'
+        : `밀양 마을 · ${STORY[Math.min(state.storyStep, STORY.length - 1)].day}`;
+      launchGameplay(bannerKr, 'Miryang Village', false);
+      return;
+    }
+
+    // New Game -> 4-Slide Illustrated Narrative Intro -> Playable "Eve of Ash" Prologue (or optional Skip to Day 1)
+    openIntroSequence(
+      () => {
+        state.prologueStep = 0;
+        state.prologueChecks = {};
+        state.storyStep = 0;
+        state.timeOfDay = 8.25;
+        state.player.x = 0;
+        state.player.z = 26;
+        prologueWalkDist = 0;
+        launchGameplay('전야 · EVE OF ASH', 'Miryang Village · Prologue', false);
+        toast('Follow the golden Guide Coach at the top & 3D Beacon ahead to begin!', '#f6d58e');
+      },
+      () => {
+        state.prologueStep = PROLOGUE_DONE;
+        state.prologueChecks = {};
+        state.storyStep = 0;
+        state.timeOfDay = 8.5;
+        if (!state.loreUnlocked.includes('lore_eve')) state.loreUnlocked.push('lore_eve');
+        launchGameplay('밀양 마을 · DAY 1/7', 'Miryang Village', true);
+        toast('Speak with Healer Seo-yeon at Miryang Clinic to begin Day 1!', '#f6d58e');
+      }
+    );
   }
 
   setupTitleScreen(startGame);
@@ -269,9 +354,15 @@ function boot() {
         const wz = -nx * sinY + nz * cosY;
         p.facing = Math.atan2(wx, wz);
         const spd = (p.dodgeTimer > 0 ? 11.8 : 7.6) * (p.moveBonus || 1.0);
-        p.x += wx * spd * dt;
-        p.z += wz * spd * dt;
+        const stepDist = spd * dt;
+        p.x += wx * stepDist;
+        p.z += wz * stepDist;
         resolveWorldCollision(p, 0.72, true);
+
+        if (isPrologueActive() && !state.prologueChecks.move) {
+          prologueWalkDist += stepDist;
+          if (prologueWalkDist >= 2.8) emitPrologueEvent('move');
+        }
 
         footstepTimer -= dt;
         if (footstepTimer <= 0 && state.settings?.quality !== 'battery') {
@@ -333,6 +424,7 @@ function boot() {
         updateAmbientNpcs(dt, p);
         updateWildlife(dt);
       }
+      updateObjectiveBeacon(dt, getActiveObjectiveTarget());
 
       const activePool = getActiveEnemies();
       const hasNearbyEnemy = activePool.some((e) => !e.dead && Math.hypot(e.x - p.x, e.z - p.z) < 28);

@@ -1,6 +1,7 @@
 import { MATS, RARITY } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
 import {
+  emitPrologueEvent,
   gainXp,
   notifyAppearanceUpdate,
   notifyHudUpdate,
@@ -243,6 +244,7 @@ export function triggerInteraction() {
         state.materials[extraMat] = (state.materials[extraMat] || 0) + 1;
         toast(`Herbalism Discovery: ${MATS[extraMat].name}!`, RARITY[MATS[extraMat].rarity].color);
       }
+      emitPrologueEvent('gather_herb');
       saveGame();
     }
   }

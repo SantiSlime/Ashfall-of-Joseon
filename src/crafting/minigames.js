@@ -1,6 +1,6 @@
 import { MATS, RARITY } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
-import { gainXp, notifyHudUpdate, saveGame, state } from '../core/state.js';
+import { emitPrologueEvent, gainXp, notifyHudUpdate, saveGame, state } from '../core/state.js';
 import { popWorldText, toast } from '../ui/notifications.js';
 import { craftRecipe } from './craftingSystem.js';
 import { gainMasteryXp, getMasteryInfo, rollBonusYield, rollSpecialDiscovery } from './mastery.js';
@@ -159,6 +159,7 @@ export function triggerMinigameAction() {
         state.materials.pearl = (state.materials.pearl || 0) + 1;
         toast('Fishing Mastery Discovery: Moonlight Pearl!', RARITY.masterwork.color);
       }
+      emitPrologueEvent('catch_fish');
       saveGame();
     } else {
       playSfx('hit');
@@ -201,6 +202,7 @@ export function triggerMinigameAction() {
       } else {
         toast(`Mined ${totalQty}× ${MATS[node.mat].name}. Hit the celadon fracture band next time for double yield!`, '#f6d58e');
       }
+      emitPrologueEvent('mine_ore');
       saveGame();
     }
     finishMinigame(true);

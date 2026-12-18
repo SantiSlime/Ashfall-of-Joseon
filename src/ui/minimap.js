@@ -5,6 +5,7 @@ import { DUNGEON_DEFS } from '../dungeons/dungeonDefs.js';
 import { getActiveDungeonDef } from '../dungeons/dungeonSystem.js';
 import { npcs } from '../models/npcs.js';
 import { BOUNTY_DEFS } from '../quests/bounties.js';
+import { getActiveObjectiveTarget } from '../quests/prologue.js';
 import { SIDE_QUESTS, STORY } from '../quests/storyData.js';
 import { worldBarriers, worldColliders } from '../world/collision.js';
 import { interactables, isNightMarketOpen } from '../world/landmarks.js';
@@ -423,21 +424,21 @@ export function drawMinimap() {
         ctx.arc(ex, ez, 6.5 + pulse * 2.2, 0, Math.PI * 2);
         ctx.stroke();
       }
-      ctx.fillStyle = e.isBoss ? '#ef4444' : '#f87171';
+      ctx.fillStyle = e.isDummy ? '#f6d58e' : e.isBoss ? '#ef4444' : '#f87171';
       ctx.beginPath();
-      ctx.arc(ex, ez, e.isBoss ? 5.2 : 3.1, 0, Math.PI * 2);
+      ctx.arc(ex, ez, e.isBoss ? 5.2 : e.isDummy ? 4.0 : 3.1, 0, Math.PI * 2);
       ctx.fill();
-      if (e.isBoss) {
-        ctx.strokeStyle = '#fde047';
+      if (e.isBoss || e.isDummy) {
+        ctx.strokeStyle = e.isDummy ? '#181410' : '#fde047';
         ctx.lineWidth = 1.4;
         ctx.stroke();
       }
     }
 
-    // Story Objective Beacon (inside lens) OR Rim-Pinned Directional Chevron (outside lens)
-    const cur = STORY[Math.min(state.storyStep, STORY.length - 1)];
-    const tx = (cur.target.x - p.x) * scale;
-    const tz = (cur.target.z - p.z) * scale;
+    // Active Objective Beacon (Prologue or Day 1-7 Story) inside lens OR Rim-Pinned Directional Chevron
+    const target = getActiveObjectiveTarget();
+    const tx = (target.x - p.x) * scale;
+    const tz = (target.z - p.z) * scale;
     const tDist = Math.hypot(tx, tz);
     if (tDist <= R - 12) {
       ctx.strokeStyle = `rgba(246, 213, 142, ${0.45 + pulse * 0.55})`;
@@ -539,8 +540,8 @@ export function drawMinimap() {
       pill.textContent = dg.name;
     } else {
       const reg = getRegionAt(p.x, p.z);
-      const cur = STORY[Math.min(state.storyStep, STORY.length - 1)];
-      const distM = Math.round(Math.hypot(cur.target.x - p.x, cur.target.z - p.z));
+      const target = getActiveObjectiveTarget();
+      const distM = Math.round(Math.hypot(target.x - p.x, target.z - p.z));
       pill.textContent = `${reg.en} · ${distM}m`;
     }
   }

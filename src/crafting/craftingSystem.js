@@ -1,6 +1,7 @@
 import { RARITY, rollItemAffix } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
 import {
+  emitPrologueEvent,
   gainXp,
   notifyAppearanceUpdate,
   notifyHudUpdate,
@@ -92,6 +93,7 @@ export function craftRecipe(index, minigameBonus = 0, bonusMasteryXp = 0) {
   gainMasteryXp(skillId, masteryXp);
   gainXp(r.xp);
   playSfx('chime');
+  emitPrologueEvent('craft_or_temper');
   notifyHudUpdate();
   saveGame();
   return true;

@@ -12,6 +12,7 @@ import { toast } from '../ui/notifications.js';
 let hudUpdateHook = null;
 let appearanceUpdateHook = null;
 let settingsApplyHook = null;
+let prologueEventHook = null;
 
 export function registerHudUpdateHook(fn) {
   hudUpdateHook = fn;
@@ -23,6 +24,10 @@ export function registerAppearanceHook(fn) {
 
 export function registerSettingsHook(fn) {
   settingsApplyHook = fn;
+}
+
+export function registerPrologueEventHook(fn) {
+  prologueEventHook = fn;
 }
 
 export function notifyHudUpdate() {
@@ -37,11 +42,17 @@ export function notifySettingsApply() {
   if (settingsApplyHook) settingsApplyHook();
 }
 
+export function emitPrologueEvent(name, payload = null) {
+  if (prologueEventHook) prologueEventHook(name, payload);
+}
+
 export const state = {
   started: false,
   paused: false,
   photoMode: false,
   ngPlus: 0,
+  prologueStep: 0, // 0..5 = playable Eve of Ash Prologue, 7 = complete (Day 1/7 begins)
+  prologueChecks: {},
   timeOfDay: 8.5, // 08:30 Morning
   totalHoursElapsed: 0,
   weather: 'clear',
@@ -245,6 +256,7 @@ export function unlockSkillNode(skillId) {
   recalcStats();
   playSfx('chime');
   toast(`Learned Martial Art: ${node.name}!`, '#f6d58e');
+  emitPrologueEvent('unlock_skill');
   notifyHudUpdate();
   saveGame();
   return true;
@@ -389,6 +401,8 @@ export function recalcStats() {
 
 export function startNewGamePlus() {
   state.ngPlus = (state.ngPlus || 0) + 1;
+  state.prologueStep = 7;
+  state.prologueChecks = {};
   state.storyStep = 0;
   state.clues = [];
   state.puzzles = { bamboo: [], palace: [] };
@@ -452,6 +466,8 @@ export function saveGame() {
     const savePos = state.activeDungeon ? state.dungeonReturn : { x: state.player.x, z: state.player.z };
     const data = {
       ngPlus: state.ngPlus,
+      prologueStep: state.prologueStep,
+      prologueChecks: state.prologueChecks,
       timeOfDay: state.timeOfDay,
       totalHoursElapsed: state.totalHoursElapsed,
       weather: state.weather,
@@ -510,6 +526,9 @@ export function loadGame() {
     if (!raw) return false;
     const d = JSON.parse(raw);
     state.ngPlus = d.ngPlus || 0;
+    // Legacy saves without prologueStep default to completed (7) so existing players aren't forced back
+    state.prologueStep = d.prologueStep ?? 7;
+    state.prologueChecks = d.prologueChecks || {};
     state.timeOfDay = d.timeOfDay ?? 8.5;
     state.totalHoursElapsed = d.totalHoursElapsed ?? 0;
     state.weather = d.weather || 'clear';

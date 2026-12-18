@@ -1,6 +1,6 @@
 import { MATS, RARITY, rollItemAffix } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
-import { gainXp, notifyHudUpdate, recalcStats, saveGame, state } from '../core/state.js';
+import { emitPrologueEvent, gainXp, notifyHudUpdate, recalcStats, saveGame, state } from '../core/state.js';
 import { toast } from '../ui/notifications.js';
 import { gainMasteryXp, rollBonusYield, rollMasterworkCraft } from './mastery.js';
 
@@ -128,6 +128,7 @@ export function temperGear(item, minigameBonus = 0, bonusSmithXp = 0) {
       : `Tempered ${formatGearName(item)} (+${dAtk} ATK, +${dDef} DEF, +${dHp} HP)`,
     masterworkSurge ? '#c084fc' : RARITY[item.rarity].color
   );
+  emitPrologueEvent('craft_or_temper');
   notifyHudUpdate();
   saveGame();
   return true;

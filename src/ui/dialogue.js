@@ -1,5 +1,6 @@
 import { playSfx } from '../core/audio.js';
-import { notifyHudUpdate, recalcStats, saveGame, startNewGamePlus, state } from '../core/state.js';
+import { emitPrologueEvent, notifyHudUpdate, recalcStats, saveGame, startNewGamePlus, state } from '../core/state.js';
+import { isPrologueActive, triggerOutbreakClimax } from '../quests/prologue.js';
 import {
   acceptSideQuest,
   advanceStory,
@@ -157,6 +158,71 @@ export function openNpcDialogue(npc) {
     facing: Math.atan2(state.player.x - npc.x, state.player.z - npc.z)
   };
 
+  // Pre-Outbreak Prologue (Eve of Ash) dedicated narrative & tutorial dialogues!
+  if (isPrologueActive()) {
+    if (npc.id === 'seoyeon' && state.prologueStep === 5) {
+      triggerOutbreakClimax();
+      return;
+    }
+    if (npc.id === 'jinho' && state.prologueStep === 0) {
+      openDialogue(
+        'Scout Jin-ho',
+        'Miryang Watch Captain · Lantern Eve',
+        '정',
+        'There you are! Fine autumn morning for Lantern Eve, isn’t it? You’ve noticed the golden Objective Beacon and Guiding Qi Wind (H / 🌬️)—whenever you wonder where to go in Joseon, let the wind guide your footsteps.\n\nBefore tonight’s lanterns are lit, let’s run a quick drill at the Sparring Post right beside us: test your Hwando blade, Hot-Swap (X) to your Gakgung horn bow, and shift between Blue Dragon and White Tiger stances (R)!',
+        [
+          {
+            label: 'BEGIN COMBAT DRILLS!',
+            primary: true,
+            fn: () => {
+              closeDialogue();
+              // Ensure Chapter 1 checks finish smoothly so the player steps straight into drills
+              state.prologueChecks.move = true;
+              state.prologueChecks.qi_wind = true;
+              emitPrologueEvent('talk_jinho');
+            }
+          },
+          { label: 'NOT YET', fn: closeDialogue }
+        ],
+        'jinho',
+        focus
+      );
+      return;
+    }
+    if (npc.id === 'jinho' && (state.prologueStep === 1 || state.prologueStep === 2)) {
+      const tipText =
+        state.prologueStep === 1
+          ? 'Step up to the wooden Sparring Post right here! Strike with your Hwando (Left-Click / STRIKE), Hot-Swap (X / SWAP) to your Gakgung bow, fire an arrow, and switch your Martial Stance (R).'
+          : 'Now watch for the dummy’s golden flash! Dodge (Space), Chyeonaegi Parry (Right-Click / K), cast a Qi Skill (1–3), unleash your glowing 100% Qi Ultimate (V / 각성), and summon Healer Seo-yeon’s Assist (G / ALLY)!';
+      openDialogue(
+        'Scout Jin-ho',
+        'Miryang Watch Captain · Training Drills',
+        '정',
+        tipText,
+        [{ label: 'BACK TO DRILLS', primary: true, fn: closeDialogue }],
+        'jinho',
+        focus
+      );
+      return;
+    }
+    if (npc.id === 'seoyeon' && state.prologueStep < 5) {
+      const seoText =
+        state.prologueStep === 3
+          ? 'Thank you for helping prepare Lantern Eve remedies! Follow the glowing 3D Beacon to pluck Moon-Root Ginseng, mine an Iron Vein near Master Jang’s smithy, and angle a Spirit Koi down at Miryang Dock.'
+          : 'Good morning! Captain Jin-ho is waiting by Miryang Square for your morning drills. Come see me once your preparations are done and the Lantern Eve dusk settles!';
+      openDialogue(
+        'Healer Seo-yeon',
+        'Royal Physician · Eve of Lanterns',
+        '의',
+        seoText,
+        [{ label: 'I WILL RETURN SOON', primary: true, fn: closeDialogue }],
+        'seoyeon',
+        focus
+      );
+      return;
+    }
+  }
+
   const bondEv = getAvailableBondEvent(npc.id);
   if (bondEv) {
     actions.push({
@@ -214,8 +280,9 @@ export function openNpcDialogue(npc) {
       }
     });
   } else if (npc.id === 'jang') {
-    text =
-      'Forge Hwando sabers, Jangchang spears, or Gakgung horn bows at my anvil, temper & reforge affixes up to +5, or dye your Hanbok robes!';
+    text = isPrologueActive()
+      ? 'Fine ore and fresh roots! Open your CRAFT menu (C) to brew a Blight-Ward Elixir or Temper your weapon at my anvil—then open BAG (I) → SKILLS to unlock your first Martial Art!'
+      : 'Forge Hwando sabers, Jangchang spears, or Gakgung horn bows at my anvil, temper & reforge affixes up to +5, or dye your Hanbok robes!';
     actions.push({
       label: 'TEMPER & REFORGE',
       primary: !bondEv,

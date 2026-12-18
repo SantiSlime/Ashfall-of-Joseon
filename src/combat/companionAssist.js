@@ -1,6 +1,6 @@
 import { ASSIST_DEFS } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
-import { notifyHudUpdate, recalcStats, saveGame, state } from '../core/state.js';
+import { emitPrologueEvent, notifyHudUpdate, recalcStats, saveGame, state } from '../core/state.js';
 import { popWorldText, showBanner, toast } from '../ui/notifications.js';
 import { getActiveEnemies } from './enemies.js';
 import {
@@ -115,6 +115,7 @@ export function triggerCompanionAssist(onDamageEnemy) {
     popWorldText(p.x, p.y + 2.5, p.z, 'ROYAL BARRAGE! +20% ATK/DEF', '#fbbf24', 20);
   }
 
+  emitPrologueEvent('use_ally');
   notifyHudUpdate();
   return true;
 }

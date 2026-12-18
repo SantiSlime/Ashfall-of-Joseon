@@ -13,19 +13,31 @@ let lastMY = 0;
 function bindBtn(id, fn) {
   const el = document.getElementById(id);
   if (!el) return;
+  let lastFire = 0;
+  const fire = () => {
+    const now = performance.now();
+    if (now - lastFire < 45) return;
+    lastFire = now;
+    fn();
+  };
   el.addEventListener(
     'touchstart',
     (e) => {
       e.preventDefault();
       e.stopPropagation();
       if (navigator.vibrate) navigator.vibrate(8);
-      fn();
+      fire();
     },
     { passive: false }
   );
   el.addEventListener('mousedown', (e) => {
     e.stopPropagation();
-    fn();
+    e.preventDefault(); // Prevents HUD button from stealing keyboard focus (Space/Enter)
+    fire();
+  });
+  el.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (e.detail === 0) fire(); // Support keyboard Enter / programmatic .click()
   });
 }
 
@@ -57,6 +69,7 @@ export function initInput(canvas, handlers) {
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
     if (!state.started) return;
+    if (e.repeat) return;
 
     if (isMinigameActive && isMinigameActive()) {
       if (e.code === 'Space' || e.code === 'Enter') {

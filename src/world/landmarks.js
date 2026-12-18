@@ -1038,6 +1038,62 @@ export function buildOpenWorldLandmarks() {
     addCircleCol(pn.x, pn.z, 0.75);
     interactables.push({ type: 'puzzle', ...pn, mesh: gem });
   }
+
+  // Live 3D Wayfinding Objective Beacon Pillar (guides players visibly through Prologue & all 7 Days!)
+  objectiveBeacon = new THREE.Group();
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xf6d58e,
+    transparent: true,
+    opacity: 0.24,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.72, 24, 12, 1, true), beamMat);
+  beam.position.y = 12;
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0x7ee0c3,
+    transparent: true,
+    opacity: 0.78,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.35, 24), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.16;
+  const orb = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.32),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.88 })
+  );
+  orb.position.y = 3.2;
+  objectiveBeacon.add(beam, ring, orb);
+  objectiveBeacon.userData = { beam, beamMat, ring, ringMat, orb, phase: 0 };
+  overworldGroup.add(objectiveBeacon);
+}
+
+let objectiveBeacon = null;
+
+export function updateObjectiveBeacon(dt, target) {
+  if (!objectiveBeacon) return;
+  if (!target || state.activeDungeon || state.storyStep >= 12) {
+    objectiveBeacon.visible = false;
+    return;
+  }
+  const dist = Math.hypot(target.x - state.player.x, target.z - state.player.z);
+  const fade = Math.max(0, Math.min(1, (dist - 2.6) / 3.5));
+  objectiveBeacon.visible = fade > 0.04;
+  if (!objectiveBeacon.visible) return;
+  const ud = objectiveBeacon.userData;
+  ud.phase += dt * 2.4;
+  const by = getTerrainHeight(target.x, target.z);
+  objectiveBeacon.position.set(target.x, by, target.z);
+  ud.ring.rotation.z += dt * 1.4;
+  ud.ring.scale.setScalar(1 + Math.sin(ud.phase) * 0.12);
+  ud.orb.position.y = 3.1 + Math.sin(ud.phase * 1.3) * 0.35;
+  ud.orb.rotation.y += dt * 2.2;
+  ud.beamMat.opacity = 0.24 * fade;
+  ud.ringMat.opacity = 0.78 * fade;
 }
 
 export function isNightMarketOpen() {
@@ -1048,8 +1104,8 @@ export function isNightMarketOpen() {
 export function updateInteractables(dt) {
   // Dynamic 7-Day World State & Night Market visibility
   if (nightMarketGroup) nightMarketGroup.visible = isNightMarketOpen();
-  if (vigilLanternGroup) vigilLanternGroup.visible = state.storyStep >= 1 && state.storyStep < 12;
-  if (festivalLanternGroup) festivalLanternGroup.visible = state.storyStep >= 12;
+  if (vigilLanternGroup) vigilLanternGroup.visible = state.prologueStep >= 7 && state.storyStep >= 1 && state.storyStep < 12;
+  if (festivalLanternGroup) festivalLanternGroup.visible = state.storyStep >= 12 || state.prologueStep === 5;
   if (royalBannersGroup) royalBannersGroup.visible = state.standing.court >= 12 || state.storyStep >= 6;
 
   // Subtle wind sway on Joseon royal banners

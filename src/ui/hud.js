@@ -4,6 +4,12 @@ import { clearSavedGame, getEquippedWeaponClass, hasSavedGame, state } from '../
 import { getActiveAssistDef } from '../combat/companionAssist.js';
 import { BUFF_ORDER } from '../crafting/buffs.js';
 import { formatGauntletTime, getActiveDungeonDef, getGauntletStatus } from '../dungeons/dungeonSystem.js';
+import {
+  getActiveObjectiveTarget,
+  getCurrentPrologueStep,
+  isPrologueActive,
+  updatePrologueCoachHud
+} from '../quests/prologue.js';
 import { STORY } from '../quests/storyData.js';
 import { toast } from './notifications.js';
 
@@ -32,6 +38,7 @@ export function togglePhotoMode(forceVal = null) {
   document.getElementById('hud-drawer')?.classList.remove('open');
   document.getElementById('world-labels').style.display = display;
   document.getElementById('btn-photo-exit').style.display = next ? 'inline-flex' : 'none';
+  updatePrologueCoachHud();
   toast(next ? 'Photo Mode Active — Drag to orbit camera! Press P to exit.' : 'Exited Photo Mode', '#f6d58e');
 }
 
@@ -114,7 +121,12 @@ export function updateHud() {
   }
 
   const cur = STORY[Math.min(state.storyStep, STORY.length - 1)];
-  document.getElementById('hud-act-seal').textContent = state.ngPlus ? `NG+${state.ngPlus} · ${cur.day}` : cur.day;
+  const proCh = getCurrentPrologueStep();
+  document.getElementById('hud-act-seal').textContent = isPrologueActive()
+    ? 'EVE OF ASH'
+    : state.ngPlus
+      ? `NG+${state.ngPlus} · ${cur.day}`
+      : cur.day;
 
   const dgDef = getActiveDungeonDef();
   const gStat = getGauntletStatus();
@@ -128,12 +140,19 @@ export function updateHud() {
     document.getElementById('hud-quest-title').textContent = `VAULT · ${dgDef.name}`;
     document.getElementById('hud-quest-obj').textContent = 'Defeat the Vault Guardian & claim the Reliquary Chest.';
     document.getElementById('hud-quest-dist').textContent = `LV.${dgDef.recLvl}`;
+  } else if (proCh) {
+    const target = getActiveObjectiveTarget();
+    document.getElementById('hud-quest-title').textContent = `${proCh.tag} · ${proCh.title}`;
+    document.getElementById('hud-quest-obj').textContent = proCh.obj;
+    const d = Math.round(Math.hypot(target.x - p.x, target.z - p.z));
+    document.getElementById('hud-quest-dist').textContent = `${d}m`;
   } else {
     document.getElementById('hud-quest-title').textContent = `${cur.ep} · ${cur.title}`;
     document.getElementById('hud-quest-obj').textContent = cur.obj;
     const d = Math.round(Math.hypot(cur.target.x - p.x, cur.target.z - p.z));
     document.getElementById('hud-quest-dist').textContent = `${d}m`;
   }
+  updatePrologueCoachHud();
 
   const windBtn = document.getElementById('btn-guiding-wind');
   if (windBtn) windBtn.style.display = dgDef ? 'none' : 'flex';

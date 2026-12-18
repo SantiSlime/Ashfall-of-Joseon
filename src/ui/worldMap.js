@@ -2,7 +2,7 @@ import { SHRINE_DEFS, WAYSTONES } from '../core/constants.js';
 import { state } from '../core/state.js';
 import { DUNGEON_DEFS } from '../dungeons/dungeonDefs.js';
 import { ambientNpcs } from '../models/ambientNpcs.js';
-import { STORY } from '../quests/storyData.js';
+import { getActiveObjectiveTarget } from '../quests/prologue.js';
 import { isNightMarketOpen } from '../world/landmarks.js';
 import { riverCenterX } from '../world/topography.js';
 
@@ -162,12 +162,12 @@ export function renderDaedongMap(canvas, onSelectWaystone) {
     hitTargets.push({ ws, x: wx, y: wy, r: 12, unlocked });
   }
 
-  // 12. Current Story Objective Ring
-  const cur = STORY[Math.min(state.storyStep, STORY.length - 1)];
+  // 12. Current Active Objective Ring (Prologue or Day 1-7 Story)
+  const target = getActiveObjectiveTarget();
   ctx.strokeStyle = '#c83b32';
   ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.arc(toX(cur.target.x), toY(cur.target.z), 9.5, 0, Math.PI * 2);
+  ctx.arc(toX(target.x), toY(target.z), 9.5, 0, Math.PI * 2);
   ctx.stroke();
 
   // 13. Live Protagonist Chevron

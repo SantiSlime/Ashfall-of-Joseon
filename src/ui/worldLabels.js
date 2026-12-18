@@ -118,6 +118,17 @@ export function updateWorldTags() {
 
   for (const e of getActiveEnemies()) {
     if (e.dead || e.isBoss) continue;
+    if (e.isDummy) {
+      const locked = p.lockedEnemyId === e.id;
+      drawTag(
+        'e_' + e.id,
+        e.x,
+        e.y + 2.45,
+        e.z,
+        `<div class="font-cinzel" style="font-size:10px; font-weight:700; color:${locked ? '#7ee0c3' : '#f6d58e'};">⚔ TRAINING · ${e.name}</div>`
+      );
+      continue;
+    }
     const hard = e.lvl > p.lvl + 1;
     const pct = Math.max(0, (e.hp / e.maxHp) * 100);
     const locked = p.lockedEnemyId === e.id;

@@ -201,6 +201,11 @@ export const SIDE_QUESTS = [
 
 // Collectible Joseon Chronicle Lore Scrolls
 export const LORE_SCROLLS = {
+  lore_eve: {
+    title: 'The Eve Before Ash',
+    kr: '재의 전야',
+    body: 'Before the cinder-fever reached Miryang, Lantern Eve shone peacefully over the emerald river. That very dusk, embers drifted down from the northern hills—yet cool celadon Qi extinguished every spark that touched your skin.'
+  },
   lore_outbreak: {
     title: 'The Seven-Day Ashfall',
     kr: '칠일재병록',

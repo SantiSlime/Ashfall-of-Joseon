@@ -52,6 +52,88 @@ export function createEnemyMesh(cfg) {
     color: cfg.isBoss ? 0xff5222 : arch === 'dokkaebi' ? 0x38bdf8 : arch === 'stalker' ? 0xf43f5e : 0xfbbf24
   });
 
+  // Prologue Training Target: Joseon Wooden Straw-Man Sparring Post (허수아비)
+  if (arch === 'dummy') {
+    const woodMat = new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.85 });
+    const strawMat = new THREE.MeshStandardMaterial({
+      color: 0xc9a86a,
+      map: TEX.cloth,
+      roughness: 0.9,
+      emissive: 0x000000,
+      emissiveIntensity: 0
+    });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xb8322a, roughness: 0.65 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf4ebd9, roughness: 0.75 });
+
+    const base1 = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.14, 0.22), woodMat);
+    base1.position.y = 0.07;
+    const base2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 1.15), woodMat);
+    base2.position.y = 0.07;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.85, 8), woodMat);
+    post.position.y = 0.95;
+    post.castShadow = true;
+    g.add(base1, base2, post);
+
+    const torso = new THREE.Group();
+    torso.position.y = 0.85;
+    const bale = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.96, 10), strawMat);
+    bale.position.y = 0.42;
+    bale.castShadow = true;
+    // Crimson practice bindings + front Taegeuk target disc (+Z facing)
+    for (const ry of [0.22, 0.64]) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.032, 6, 14), redMat);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = ry;
+      torso.add(band);
+    }
+    const targetOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 14), whiteMat);
+    targetOuter.rotation.x = Math.PI / 2;
+    targetOuter.position.set(0, 0.44, 0.34);
+    const targetBull = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12), redMat);
+    targetBull.rotation.x = Math.PI / 2;
+    targetBull.position.set(0, 0.44, 0.35);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), strawMat);
+    head.position.y = 1.12;
+    const satgat = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.26, 12), strawMat);
+    satgat.position.y = 1.36;
+    torso.add(bale, targetOuter, targetBull, head, satgat);
+
+    const leftArm = new THREE.Group();
+    leftArm.position.set(-0.36, 0.72, 0);
+    const lPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.68, 6), woodMat);
+    lPole.rotation.z = Math.PI / 2;
+    lPole.position.x = -0.32;
+    leftArm.add(lPole);
+    torso.add(leftArm);
+
+    const rightArm = new THREE.Group();
+    rightArm.position.set(0.36, 0.72, 0);
+    const rPole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.35, 7), woodMat);
+    rPole.rotation.x = Math.PI / 2;
+    rPole.position.set(0.08, -0.04, 0.55);
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), redMat);
+    pad.rotation.x = Math.PI / 2;
+    pad.position.set(0.08, -0.04, 1.05);
+    rightArm.add(rPole, pad);
+    torso.add(rightArm);
+
+    const leftLeg = new THREE.Group();
+    const rightLeg = new THREE.Group();
+    const teleRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.95, 1.35, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+    );
+    teleRing.rotation.x = -Math.PI / 2;
+    teleRing.position.y = 0.14;
+    teleRing.visible = false;
+    const auraRing = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.04, 6, 12), new THREE.MeshBasicMaterial({ color: 0xf6d58e }));
+    auraRing.visible = false;
+
+    g.add(torso, teleRing, auraRing);
+    return { root: g, torso, leftArm, rightArm, leftLeg, rightLeg, teleRing, auraRing, bodyMat: strawMat, orbiters: null };
+  }
+
   // Special Quadruped Archetype: Ash-Blighted Mountain Tiger (호랑이)
   if (arch === 'tiger') {
     const stripeMat = new THREE.MeshStandardMaterial({ color: 0x1e1410, roughness: 0.8 });
