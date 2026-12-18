@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="ASHFALL OF JOSEON (재의 조선) — Open-world Joseon Action RPG Saga built with Three.js and Vite." />
+  <title>ASHFALL OF JOSEON · 재의 조선</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23b52b23' stroke='%23f0b3a8' stroke-width='4'/%3E%3Ctext x='32' y='44' font-size='32' text-anchor='middle' fill='%23f9ebd2' font-family='serif' font-weight='bold'%3E재%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,600&family=Noto+Serif+KR:wght@500;700;900&display=swap" rel="stylesheet">
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="world-labels"></div>
+  <div id="screen-flash"></div>
+  <div id="toast-wrap"></div>
+
+  <!-- REGION / EPISODE BANNER -->
+  <div id="region-banner">
+    <div id="rb-kr" class="font-kr" style="font-size:12px; color:var(--gold); letter-spacing:0.25em;">밀양 마을</div>
+    <div id="rb-en" class="font-cinzel" style="font-size:20px; font-weight:800; color:var(--hanji); letter-spacing:0.12em; text-shadow:0 2px 10px #000;">Miryang Village</div>
+  </div>
+
+  <!-- TITLE SCREEN -->
+  <div id="title-screen">
+    <div class="hanji-scroll" style="max-width:520px; width:100%; border-radius:14px; padding:26px 22px; text-align:center;">
+      <div style="display:flex; align-items:center; justify-content:center; gap:10px; margin-bottom:6px;">
+        <span class="dojang-seal" style="padding:4px 7px; font-size:12px;">재의 조선</span>
+        <span class="font-cinzel" style="font-size:11px; letter-spacing:0.22em; color:var(--gold);">JOSEON ACTION-RPG SAGA</span>
+      </div>
+      <h1 class="font-cinzel" style="margin:4px 0 8px; font-size:clamp(26px, 6vw, 40px); font-weight:800; color:var(--hanji); letter-spacing:0.08em; text-shadow:0 4px 16px rgba(0,0,0,0.8);">
+        ASHFALL OF JOSEON
+      </h1>
+      <div style="height:1px; width:64%; margin:10px auto 14px; background:linear-gradient(90deg, transparent, var(--gold), transparent);"></div>
+      <p style="margin:0 0 18px; font-size:15px; line-height:1.52; color:var(--hanji-dim);">
+        On <strong style="color:var(--gold-bright);">Day 1</strong> of the outbreak, a mysterious ember-fever strikes Miryang—turning victims to ash in <strong style="color:#f27268;">seven days</strong>.
+        Walk untouched through the blaze: delve into Joseon vaults, switch between <strong style="color:var(--jade-bright);">Blue Dragon</strong> &amp; <strong style="color:var(--gold-bright);">White Tiger</strong> steel, forge Relics through life skills, deepen Inyeon bonds, and expose the conspiracy reaching Gyeongbok’s throne.
+      </p>
+      <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+        <button id="btn-continue" class="vermilion-btn font-cinzel" style="display:none; padding:12px 24px; border-radius:10px; font-size:13px; font-weight:700; letter-spacing:0.12em;">CONTINUE SAGA</button>
+        <button id="btn-new-game" class="gilded-btn font-cinzel" style="padding:12px 26px; border-radius:10px; font-size:13px; font-weight:700; letter-spacing:0.12em; color:var(--gold-bright);">BEGIN JOURNEY</button>
+      </div>
+      <p style="margin:15px 0 0; font-size:11.5px; line-height:1.5; color:#9e8e74;">
+        Mobile: Left Thumb Floating Stick · Drag Orbit · Right Thumb Combat &amp; Stances<br/>
+        PC: WASD · Middle-Drag Orbit · Left-Click Strike · Right-Click/K Parry · Space Dodge · R Stance · L Lock-On · 1–3 Skills · 4–6 Buffs · E/F Interact · M Dungeons/Map
+      </p>
+    </div>
+  </div>
+
+  <!-- MAIN HUD -->
+  <div id="hud-layer">
+    <div class="hud-top">
+      <div class="status-wrap hud-interactive">
+        <div class="lacquer-panel medallion-row">
+          <div class="level-crest">
+            <span class="font-cinzel" style="font-size:8px; color:var(--gold);">LV</span>
+            <span id="hud-lvl" class="font-cinzel" style="font-size:16px; font-weight:800; color:var(--hanji); line-height:1;">1</span>
+          </div>
+          <div class="bars-col">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+              <span id="hud-act-seal" class="dojang-seal" style="font-size:9px; padding:2px 5px;">DAY 1/7</span>
+              <span id="hud-gold" class="font-cinzel" style="font-size:11px; color:var(--gold-bright); font-weight:700;">75 냥</span>
+            </div>
+            <div class="taper-bar"><div id="bar-hp" class="taper-fill bar-hp-fill" style="width:100%"></div></div>
+            <div class="taper-bar sm"><div id="bar-qi" class="taper-fill bar-qi-fill" style="width:45%"></div></div>
+            <div class="taper-bar sm"><div id="bar-st" class="taper-fill bar-st-fill" style="width:100%"></div></div>
+            <div id="ash-bar-wrap" class="taper-bar sm" style="display:none; border-color:rgba(255,106,51,0.55);"><div id="bar-ash" class="taper-fill bar-ash-fill" style="width:0%"></div></div>
+          </div>
+        </div>
+        <div class="quest-row">
+          <button id="btn-quest-ribbon" class="lacquer-panel quest-ribbon" style="border-top:none; border-right:none; border-bottom:1px solid rgba(217,174,89,0.28); flex:1;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <span id="hud-quest-title" class="font-cinzel" style="font-size:11px; font-weight:700; color:var(--gold-bright);">EP I · First Sparks</span>
+              <span id="hud-quest-dist" style="font-size:10px; color:var(--jade-bright); font-weight:700;">12m</span>
+            </div>
+            <div id="hud-quest-obj" style="font-size:12px; color:var(--hanji); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:214px;">
+              Speak with Healer Seo-yeon in Miryang Village.
+            </div>
+          </button>
+          <button id="btn-guiding-wind" class="lacquer-panel wind-btn" title="Release 3D Guiding Qi Wind toward Objective (Key H)">
+            <span>🌬️</span>
+          </button>
+        </div>
+        <div id="buff-bar" class="buff-bar">
+          <button id="btn-buff-atk" class="lacquer-panel buff-pill empty" style="display:none;" title="Crimson Tiger Draught (+35% ATK · Key 4)">
+            <span>⚔️</span><span id="buff-val-atk" class="font-cinzel">0</span>
+          </button>
+          <button id="btn-buff-def" class="lacquer-panel buff-pill empty" style="display:none;" title="Iron Tortoise Decoction (+12 DEF & -20% DMG · Key 5)">
+            <span>🛡️</span><span id="buff-val-def" class="font-cinzel">0</span>
+          </button>
+          <button id="btn-buff-qi" class="lacquer-panel buff-pill empty" style="display:none;" title="Celadon Spirit Tea (+8 Qi/s · Key 6)">
+            <span>🍵</span><span id="buff-val-qi" class="font-cinzel">0</span>
+          </button>
+          <button id="btn-leave-dungeon" class="vermilion-btn buff-pill font-cinzel" style="display:none;" title="Return to Joseon Overworld">
+            EXIT VAULT
+          </button>
+        </div>
+      </div>
+
+      <div id="boss-hud" class="lacquer-panel">
+        <div style="display:flex; justify-content:space-between; width:100%; align-items:baseline; margin-bottom:4px;">
+          <span id="boss-name" class="font-cinzel" style="font-size:12px; font-weight:700; color:#f7928b;">Boss</span>
+          <span id="boss-kr" class="font-kr" style="font-size:10px; color:var(--gold);"></span>
+        </div>
+        <div class="taper-bar" style="height:10px; border-color:rgba(200,59,50,0.7); margin-bottom:4px;">
+          <div id="boss-hp-bar" class="taper-fill bar-hp-fill" style="width:100%"></div>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px; width:100%;">
+          <span class="font-cinzel" style="font-size:8px; color:var(--gold); letter-spacing:0.1em;">POSTURE</span>
+          <div class="taper-bar sm" style="flex:1;"><div id="boss-posture-bar" class="taper-fill bar-st-fill" style="width:0%"></div></div>
+          <span id="boss-phase" class="font-cinzel" style="font-size:9px; color:var(--ember); font-weight:700;">PHASE I</span>
+        </div>
+      </div>
+
+      <div class="top-right-wrap hud-interactive">
+        <div class="minimap-row">
+          <button id="btn-time-dial" class="lacquer-panel time-dial" title="Tap to Advance Time (+4h)">
+            <span id="time-icon" style="font-size:15px; line-height:1;">☀️</span>
+            <span id="time-text" class="font-cinzel" style="font-size:10px; color:var(--gold-bright); font-weight:700; margin-top:2px;">08:30</span>
+            <span id="time-phase" style="font-size:9px; color:var(--hanji-dim);">Morning</span>
+          </button>
+          <div class="minimap-col">
+            <div id="btn-minimap" class="minimap-frame" title="Daedongyeojido World Map, Waystones & Vaults (M)">
+              <canvas id="minimap-canvas" width="208" height="208"></canvas>
+            </div>
+            <div id="minimap-region-pill" class="lacquer-panel minimap-region-pill font-cinzel">Miryang Village</div>
+          </div>
+        </div>
+
+        <!-- Streamlined 4-Button Touch-Friendly Menu Bar -->
+        <div class="icon-bar">
+          <button data-modal="inventory" class="gilded-btn hud-icon-btn" title="Satchel, Martial Skills & Hanbok Dyes (I)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f0e2c8" stroke-width="1.8"><path d="M6 8h12l1.5 11a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+            <span class="tiny-lbl">BAG</span>
+            <span id="sp-badge" class="sp-badge">1</span>
+          </button>
+          <button data-modal="craft" class="gilded-btn hud-icon-btn" title="Forge, Temper, Reforge & Herb Garden (C)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f0e2c8" stroke-width="1.8"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span class="tiny-lbl">CRAFT</span>
+          </button>
+          <button data-modal="journal" class="gilded-btn hud-icon-btn" title="Chronicle, Triage, Deduction & Bounties (J)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9ae59" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <span class="tiny-lbl">LORE</span>
+          </button>
+          <button id="btn-menu-drawer" class="gilded-btn hud-icon-btn" title="More: Bonds, Vaults, Settings, Photo & Audio">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+            <span class="tiny-lbl">MENU</span>
+          </button>
+        </div>
+
+        <!-- Collapsible Joseon Utility Drawer (Bonds, Vaults, Settings, Photo Mode, Mute) -->
+        <div id="hud-drawer" class="lacquer-panel hud-drawer">
+          <button data-modal="social" class="gilded-btn drawer-btn font-cinzel" title="Inyeon Bonds & Companion Assists (B)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="1.9"><path d="M12 21s-7-4.5-9-9.5C1.5 7.5 4.5 4 8 4c2 0 3.5 1.2 4 2.5C12.5 5.2 14 4 16 4c3.5 0 6.5 3.5 5 7.5-2 5-9 9.5-9 9.5z"/></svg>
+            <span>BONDS</span>
+          </button>
+          <button id="btn-dungeons-icon" data-modal="map" data-subtab="dungeons" class="gilded-btn drawer-btn font-cinzel" title="Vaults & Boss Rush (M)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="1.9"><path d="M4 20V10a8 8 0 0 1 16 0v10"/><path d="M9 20v-6a3 3 0 0 1 6 0v6"/><path d="M2 20h20"/></svg>
+            <span>VAULTS</span>
+          </button>
+          <button data-modal="settings" class="gilded-btn drawer-btn font-cinzel" title="Settings, Graphics, Minimap & Weather">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f0e2c8" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>SETTINGS</span>
+          </button>
+          <button id="btn-drawer-photo" class="gilded-btn drawer-btn font-cinzel" title="HUD-Free Photo Mode (P)">
+            <span>📷</span>
+            <span>PHOTO</span>
+          </button>
+          <button id="btn-mute" class="gilded-btn drawer-btn font-cinzel" title="Toggle Audio & Music">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f0e2c8" stroke-width="1.9"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <span>AUDIO</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHOTO MODE EXIT PILL -->
+  <button id="btn-photo-exit" class="vermilion-btn font-cinzel" style="display:none;">📷 EXIT PHOTO MODE (P)</button>
+
+  <!-- DEDICATED FLOATING CONTEXT INTERACT PILL (Completely separated from Combat Controls!) -->
+  <button id="btn-interact" class="vermilion-btn context-glow interact-pill" style="display:none;">
+    <span id="interact-svg" style="display:inline-flex; align-items:center;"></span>
+    <span id="interact-label" class="font-cinzel">INTERACT</span>
+    <span class="pc-key inline-key">E</span>
+  </button>
+
+  <!-- SLEEK BOTTOM-CENTER TACTICAL DOCK (Weapon Swap, Stance, Companion Assist, Healing Elixir) -->
+  <div id="tactical-dock" class="lacquer-panel">
+    <button id="btn-swap" class="dock-btn gilded-btn" title="Hot-Swap Primary / Off-Hand Weapon (Key X)">
+      <span id="swap-kr" class="font-kr" style="font-size:12px; font-weight:800; color:var(--gold-bright); line-height:1;">각궁</span>
+      <span class="font-cinzel dock-sub">SWAP</span>
+      <span class="pc-key">X</span>
+    </button>
+    <button id="btn-stance" class="dock-btn gilded-btn stance-dragon" title="Switch Martial Stance (Key R)">
+      <span id="stance-kr" class="font-kr" style="font-size:13px; font-weight:900; line-height:1;">청룡</span>
+      <span id="stance-lbl" class="font-cinzel dock-sub">DRAGON</span>
+      <span class="pc-key">R</span>
+    </button>
+    <button id="btn-ally" class="dock-btn gilded-btn" style="border-color:var(--jade);" title="Inyeon Companion Assist (Key G)">
+      <span id="ally-seal" class="font-kr" style="font-size:13px; font-weight:900; color:var(--jade-bright); line-height:1;">의</span>
+      <span id="ally-lbl" class="font-cinzel dock-sub">ALLY</span>
+      <span class="pc-key">G</span>
+    </button>
+    <button id="btn-elixir" class="dock-btn gilded-btn" style="border-color:var(--jade);" title="Blight-Ward Elixir (Key Q)">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="1.9"><path d="M10 3h4v2c0 1.2 2 2 2 4.2 0 1.8-1.2 2.8-1.2 3.8s2.2 2 2.2 4.5A4.5 4.5 0 0 1 12 22a4.5 4.5 0 0 1-5-4.5c0-2.5 2.2-3.5 2.2-4.5S8 11 8 9.2C8 7 10 6.2 10 5V3z"/></svg>
+      <span id="elixir-count" class="qi-pip" style="background:#0f2922;">3</span>
+      <span class="pc-key">Q</span>
+    </button>
+  </div>
+
+  <!-- LEFT-THUMB FLOATING MULTI-TOUCH JOYSTICK -->
+  <div id="joystick-capture">
+    <div id="joystick-base">
+      <svg width="108" height="108" viewBox="0 0 100 100" style="position:absolute; opacity:0.45; pointer-events:none;">
+        <circle cx="50" cy="50" r="46" fill="none" stroke="#d9ae59" stroke-width="1" stroke-dasharray="4 4"/>
+        <path d="M50 4 L53 12 L47 12 Z M50 96 L53 88 L47 88 Z M4 50 L12 53 L12 47 Z M96 50 L88 53 L88 47 Z" fill="#d9ae59"/>
+      </svg>
+      <div id="joystick-knob"></div>
+    </div>
+  </div>
+
+  <!-- STREAMLINED RIGHT-THUMB REFLEX COMBAT FAN (Generous 14-20px spacing, zero clutter!) -->
+  <div id="combat-cluster">
+    <!-- Context-Blooming 100% Qi Ultimate (Soft orb while charging, bright golden bloom when READY!) -->
+    <button id="btn-ult" class="c-btn gilded-btn ult-charging" style="width:50px; height:50px; left:136px; top:-6px; border-color:var(--gold);" title="Ohaeng Awakening Ultimate at 100% Qi (Key V)">
+      <span class="font-kr" style="font-size:12px; font-weight:900; color:var(--gold-bright); line-height:1;">각성</span>
+      <span id="ult-lbl" class="font-cinzel" style="font-size:7.5px; color:var(--hanji-dim); margin-top:1px;">45%</span>
+      <span class="pc-key">V</span>
+    </button>
+
+    <!-- Context-Aware Lock-On (Auto-hides in peaceful town, appears cleanly when enemies are nearby!) -->
+    <button id="btn-lock" class="c-btn gilded-btn" style="display:none; width:44px; height:44px; left:198px; top:4px;" title="Target Lock-On (Key L)">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="2"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
+      <span class="pc-key">L</span>
+    </button>
+
+    <!-- Clean Quarter-Circle Qi Skill Fan (54px targets with 18-30px separation) -->
+    <button id="btn-skill-3" class="c-btn gilded-btn" style="width:54px; height:54px; left:34px; top:92px;" title="Lotus Ward (Key 3)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f29eb0" stroke-width="1.8"><path d="M12 4c2.5 3.5 3.5 6.5 3.5 9.5a3.5 3.5 0 0 1-7 0C8.5 10.5 9.5 7.5 12 4z"/><path d="M12 17c-4 0-7-2.5-8-6 3 0 5.5 1.5 8 6z"/><path d="M12 17c4 0 7-2.5 8-6-3 0-5.5 1.5-8 6z"/></svg>
+      <span class="qi-pip">45</span>
+      <span class="pc-key">3</span>
+      <svg class="cd-ring" viewBox="0 0 40 40"><circle id="cd-arc-2" cx="20" cy="20" r="18" fill="none" stroke="#f29eb0" stroke-width="2.5" stroke-dasharray="113" stroke-dashoffset="113"/></svg>
+      <div id="cd-num-2" class="cd-num"></div>
+    </button>
+
+    <button id="btn-skill-1" class="c-btn gilded-btn" style="width:54px; height:54px; left:100px; top:56px;" title="Crescent Cleave (Key 1)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="1.9"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <span class="qi-pip">25</span>
+      <span class="pc-key">1</span>
+      <svg class="cd-ring" viewBox="0 0 40 40"><circle id="cd-arc-0" cx="20" cy="20" r="18" fill="none" stroke="#d9ae59" stroke-width="2.5" stroke-dasharray="113" stroke-dashoffset="113"/></svg>
+      <div id="cd-num-0" class="cd-num"></div>
+    </button>
+
+    <button id="btn-skill-2" class="c-btn gilded-btn" style="width:54px; height:54px; left:176px; top:60px;" title="Gale Thrust (Key 2)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="1.9"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
+      <span class="qi-pip">35</span>
+      <span class="pc-key">2</span>
+      <svg class="cd-ring" viewBox="0 0 40 40"><circle id="cd-arc-1" cx="20" cy="20" r="18" fill="none" stroke="#7ee0c3" stroke-width="2.5" stroke-dasharray="113" stroke-dashoffset="113"/></svg>
+      <div id="cd-num-1" class="cd-num"></div>
+    </button>
+
+    <!-- Lower Defensive Arc: Dodge & Parry -->
+    <button id="btn-dodge" class="c-btn gilded-btn" style="width:58px; height:58px; left:2px; top:166px;" title="Shadowstep Dodge (Space)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="1.9"><path d="M13 4v4l5 3-5 3v4"/><path d="M4 11h9"/></svg>
+      <span class="font-cinzel" style="font-size:8px; color:var(--jade-bright);">DODGE</span>
+    </button>
+
+    <button id="btn-parry" class="c-btn gilded-btn" style="width:62px; height:62px; left:76px; top:162px; border-color:var(--gold);" title="Chyeonaegi Deflect Parry (Right-Click / Key K)">
+      <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+      <span class="font-cinzel" style="font-size:8px; color:var(--gold-bright);">PARRY</span>
+    </button>
+
+    <!-- Primary Right-Thumb Anchor: Strike / Thrust / Loose -->
+    <button id="btn-attack" class="c-btn vermilion-btn" style="width:86px; height:86px; left:156px; top:136px;">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff6e5" stroke-width="2"><path d="M19 3L5 17"/><path d="M14 3h5v5"/><path d="M4 14l6 6"/><path d="M3 21l3-3"/></svg>
+      <span id="attack-lbl" class="font-cinzel" style="font-size:9px; font-weight:800; letter-spacing:0.1em;">STRIKE</span>
+    </button>
+  </div>
+
+  <!-- DIALOGUE MODAL -->
+  <div id="dialogue-modal">
+    <div class="hanji-scroll" style="max-width:640px; width:100%; border-radius:12px; padding:16px 18px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:10px;">
+        <div style="display:flex; align-items:center; gap:11px;">
+          <div id="dlg-portrait"></div>
+          <div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span id="dlg-seal" class="dojang-seal" style="padding:2px 6px; font-size:10px;">인물</span>
+              <div id="dlg-name" class="font-cinzel" style="font-size:16px; font-weight:700; color:var(--gold-bright);">Name</div>
+            </div>
+            <div id="dlg-role" style="font-size:12px; color:var(--jade-bright); margin-top:2px;">Role</div>
+          </div>
+        </div>
+        <button id="dlg-close" class="gilded-btn font-cinzel" style="padding:5px 12px; border-radius:6px; font-size:11px;">CLOSE</button>
+      </div>
+      <div id="dlg-text" style="font-size:16px; line-height:1.52; color:var(--hanji); margin-bottom:14px; white-space:pre-line;">...</div>
+      <div id="dlg-actions" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+    </div>
+  </div>
+
+  <!-- GENERIC MENU MODAL -->
+  <div id="menu-modal" class="modal-backdrop">
+    <div class="hanji-scroll" style="max-width:720px; width:100%; max-height:86dvh; border-radius:14px; display:flex; flex-direction:column; overflow:hidden;">
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:14px 18px; border-bottom:1px solid rgba(217,174,89,0.32);">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span id="modal-seal" class="dojang-seal" style="padding:4px 7px; font-size:12px;">첩</span>
+          <h2 id="modal-title" class="font-cinzel" style="margin:0; font-size:17px; color:var(--gold-bright); letter-spacing:0.08em;">MODAL</h2>
+        </div>
+        <button id="modal-close" class="gilded-btn font-cinzel" style="padding:6px 14px; border-radius:6px; font-size:11px;">CLOSE</button>
+      </div>
+      <div id="modal-body" class="modal-scroll" style="padding:16px 18px; flex:1;"></div>
+    </div>
+  </div>
+
+  <!-- MULTI-DISCIPLINE LIFE-SKILL MINI-GAME MODAL (Fishing, Mining, Anvil Forge, Alchemy Simmer) -->
+  <div id="fishing-modal" class="modal-backdrop">
+    <div class="hanji-scroll" style="max-width:390px; width:100%; border-radius:14px; padding:20px; text-align:center;">
+      <div id="mg-seal" class="font-kr" style="font-size:12px; color:var(--jade-bright); letter-spacing:0.18em;">강낚시 · FISHING</div>
+      <h3 id="mg-title" class="font-cinzel" style="margin:5px 0 6px; color:var(--gold-bright);">River Angling · Spirit Koi</h3>
+      <p id="mg-subtitle" style="margin:0 0 10px; font-size:13.5px; color:var(--hanji-dim); line-height:1.4;">Tap REEL IN (or Space) inside the golden glow to land a Spirit Koi!</p>
+      <div id="mg-status" class="font-cinzel" style="font-size:11px; color:var(--gold-bright); margin-bottom:10px;">Precision Timing</div>
+      <div id="mg-prog-wrap" style="display:none; height:8px; background:#0d0a08; border:1px solid rgba(217,174,89,0.45); border-radius:5px; overflow:hidden; margin-bottom:10px;">
+        <div id="mg-prog-fill" style="height:100%; width:0%; background:linear-gradient(90deg, #ff6a33, #fbbf24); transition:width 0.08s linear;"></div>
+      </div>
+      <div style="position:relative; height:28px; background:#0d0a08; border:1.5px solid var(--gold); border-radius:14px; overflow:hidden; margin-bottom:16px;">
+        <div id="fish-zone" style="position:absolute; top:0; bottom:0; left:38%; width:24%; background:rgba(217,174,89,0.45); border-left:2px solid var(--gold-bright); border-right:2px solid var(--gold-bright);"></div>
+        <div id="fish-cursor" style="position:absolute; top:2px; bottom:2px; left:10%; width:14px; border-radius:7px; background:var(--jade-bright); box-shadow:0 0 10px var(--jade-bright);"></div>
+      </div>
+      <div style="display:flex; gap:10px; justify-content:center;">
+        <button id="btn-fish-reel" class="vermilion-btn font-cinzel" style="padding:10px 22px; border-radius:8px; font-size:13px; font-weight:700;">REEL IN!</button>
+        <button id="btn-fish-cancel" class="gilded-btn font-cinzel" style="padding:10px 16px; border-radius:8px; font-size:12px;">CANCEL</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

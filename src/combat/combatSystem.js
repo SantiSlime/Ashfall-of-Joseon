@@ -1,0 +1,727 @@
+import { rollItemAffix, STANCES } from '../core/constants.js';
+import { playSfx } from '../core/audio.js';
+import {
+  gainXp,
+  getEquippedWeaponClass,
+  notifyAppearanceUpdate,
+  notifyHudUpdate,
+  recalcStats,
+  saveGame,
+  state
+} from '../core/state.js';
+import { checkBossPhaseTransition } from '../bosses/bossPhases.js';
+import { getDefenseBuffMultiplier } from '../crafting/buffs.js';
+import { exitDungeon, onGauntletBossDefeated, unlockDungeonChest } from '../dungeons/dungeonSystem.js';
+import { advanceStory, recordSideQuestKill } from '../quests/questSystem.js';
+import { popWorldText, showBanner, toast } from '../ui/notifications.js';
+import { resolveWorldCollision } from '../world/collision.js';
+import { triggerCompanionAssist } from './companionAssist.js';
+import { getActiveEnemies } from './enemies.js';
+import {
+  addCameraShake,
+  flashScreen,
+  spawnBurstVfx,
+  spawnLootDrop,
+  spawnPlayerArrow,
+  spawnShockwaveVfx,
+  spawnSlashVfx,
+  spawnThrustVfx
+} from './vfx.js';
+
+let endingRunnerHook = null;
+let bountyKillHook = null;
+
+export function registerEndingRunner(fn) {
+  endingRunnerHook = fn;
+}
+
+export function registerBountyKillHook(fn) {
+  bountyKillHook = fn;
+}
+
+export function isPlayerInCombat() {
+  if (state.activeDungeon) return true;
+  const p = state.player;
+  for (const e of getActiveEnemies()) {
+    if (e.dead) continue;
+    if (e.aiState !== 'idle' || Math.hypot(e.x - p.x, e.z - p.z) < 16) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getLockedEnemy() {
+  const p = state.player;
+  if (!p.lockedEnemyId) return null;
+  const list = getActiveEnemies();
+  const target = list.find((e) => e.id === p.lockedEnemyId && !e.dead);
+  if (!target || Math.hypot(target.x - p.x, target.z - p.z) > 25) {
+    p.lockedEnemyId = null;
+    return null;
+  }
+  return target;
+}
+
+export function toggleLockOn() {
+  if (!state.started || state.paused) return;
+  const p = state.player;
+  if (p.lockedEnemyId) {
+    p.lockedEnemyId = null;
+    toast('Target Lock Released', '#c9b898');
+    notifyHudUpdate();
+    return;
+  }
+  let best = null;
+  let bestD = 20;
+  for (const e of getActiveEnemies()) {
+    if (e.dead) continue;
+    const d = Math.hypot(e.x - p.x, e.z - p.z);
+    if (d < bestD) {
+      bestD = d;
+      best = e;
+    }
+  }
+  if (best) {
+    p.lockedEnemyId = best.id;
+    p.facing = Math.atan2(best.x - p.x, best.z - p.z);
+    playSfx('stance');
+    toast(`Locked onto ${best.name}`, '#7ee0c3');
+  } else {
+    toast('No hostile target within range.', '#c9b898');
+  }
+  notifyHudUpdate();
+}
+
+export function toggleStance() {
+  if (!state.started || state.paused) return;
+  const p = state.player;
+  p.stance = p.stance === 'dragon' ? 'tiger' : 'dragon';
+  const st = STANCES[p.stance];
+  playSfx('stance');
+  spawnBurstVfx(p.x, p.y + 1.1, p.z, st.hex, 8);
+  popWorldText(p.x, p.y + 2.35, p.z, `${st.name.toUpperCase()}!`, st.color, 16);
+  toast(`${st.name} Stance (${st.kr}): ${st.desc}`, st.color);
+  notifyAppearanceUpdate();
+  notifyHudUpdate();
+}
+
+// Mid-combo Primary <-> Secondary Weapon Hot-Swap (Key X / SWAP button)
+export function swapWeapons() {
+  if (!state.started || state.paused) return;
+  if (!state.equipped.secondaryWeapon) {
+    toast('Equip a secondary weapon in your Satchel to hot-swap!', '#c9b898');
+    return;
+  }
+  const prev = state.equipped.weapon;
+  state.equipped.weapon = state.equipped.secondaryWeapon;
+  state.equipped.secondaryWeapon = prev;
+  recalcStats();
+  const wc = getEquippedWeaponClass();
+  const p = state.player;
+  playSfx('stance');
+  spawnBurstVfx(p.x, p.y + 1.2, p.z, 0xf6d58e, 7);
+  popWorldText(p.x, p.y + 2.4, p.z, `${wc.name.toUpperCase()}!`, '#f6d58e', 17);
+  toast(`Swapped to ${state.equipped.weapon.name} (${wc.kr})`, '#7ee0c3');
+  notifyHudUpdate();
+  saveGame();
+}
+
+export function doCompanionAssist() {
+  triggerCompanionAssist((e, mult, color, bypassShield) => {
+    resolveHitOnEnemy(e, mult, color, bypassShield);
+  });
+}
+
+export function damagePlayer(rawDmg, parryable = true, attacker = null) {
+  const p = state.player;
+  if (p.dodgeTimer > 0) {
+    p.shadowstepBuff = 3.5;
+    p.qi = Math.min(p.maxQi, p.qi + 15);
+    p.st = Math.min(p.maxSt, p.st + 20);
+    playSfx('shadowstep');
+    spawnBurstVfx(p.x, p.y + 1.1, p.z, 0x7ee0c3, 10);
+    flashScreen('rgba(126,224,195,0.32)', 0.32);
+    popWorldText(p.x, p.y + 2.35, p.z, 'SHADOWSTEP!', '#7ee0c3', 19);
+    notifyHudUpdate();
+    return;
+  }
+
+  if (parryable && p.parryTimer > 0) {
+    playSfx('parry');
+    addCameraShake(0.28);
+    p.hitstop = Math.max(p.hitstop || 0, 0.055);
+    if (navigator.vibrate) navigator.vibrate(18);
+    p.parryTimer = 0;
+    p.counterBuff = 4.5;
+    p.qi = Math.min(p.maxQi, p.qi + 24);
+    flashScreen('rgba(246,213,142,0.48)', 0.48);
+    spawnBurstVfx(p.x, p.y + 1.3, p.z, 0xf6d58e, 14);
+    popWorldText(p.x, p.y + 2.35, p.z, 'DEFLECT!', '#f6d58e', 20);
+    if (attacker) {
+      attacker.posture += Math.round(52 * p.postureBonus);
+      if (attacker.posture >= attacker.maxPosture) {
+        attacker.posture = 0;
+        attacker.aiState = 'staggered';
+        attacker.stateTimer = 3.0;
+        popWorldText(attacker.x, attacker.y + 2.6, attacker.z, 'STAGGERED!', '#fbbf24', 19);
+      }
+    }
+    notifyHudUpdate();
+    return;
+  }
+
+  let lvlMult = 1;
+  if (attacker && attacker.lvl > p.lvl) lvlMult = 1 + (attacker.lvl - p.lvl) * 0.18;
+  const dmg = Math.max(4, Math.round((rawDmg * lvlMult - p.def * 0.65) * getDefenseBuffMultiplier()));
+  p.hp = Math.max(0, p.hp - dmg);
+  if (p.ashWardTimer <= 0 && attacker) {
+    p.ashHeat = Math.min(100, p.ashHeat + Math.round((attacker.isBoss ? 14 : 7) * (1 - p.ashResist)));
+  }
+  playSfx('hit');
+  addCameraShake(0.25);
+  flashScreen('rgba(200,59,50,0.42)', 0.42);
+  popWorldText(p.x, p.y + 2.1, p.z, `-${dmg}`, '#f87171', 17);
+  if (p.hp <= 0) {
+    if (state.activeDungeon) exitDungeon();
+    p.hp = p.maxHp;
+    p.ashHeat = 0;
+    p.x = 0;
+    p.z = 26;
+    toast('You fell in battle and were carried back to Miryang Clinic.', '#f27268');
+  }
+  notifyHudUpdate();
+}
+
+export function updateAshHeat(dt) {
+  const p = state.player;
+  if (p.ashWardTimer > 0) {
+    p.ashWardTimer = Math.max(0, p.ashWardTimer - dt);
+    p.ashHeat = Math.max(0, p.ashHeat - dt * 18);
+    return;
+  }
+  const inHotZone =
+    state.activeDungeon === 'd_foundry' ||
+    state.region === 'The Sunken Kiln Ruins' ||
+    state.region === 'Sanctum of the Eternal Censer' ||
+    state.weather === 'ashstorm';
+
+  if (inHotZone) {
+    const rate = state.weather === 'ashstorm' && state.region === 'Miryang Village' ? 0.9 : 2.2;
+    p.ashHeat = Math.min(100, p.ashHeat + dt * rate * (1 - p.ashResist));
+  } else {
+    p.ashHeat = Math.max(0, p.ashHeat - dt * 5.5);
+  }
+
+  if (p.ashHeat >= 100) {
+    p.ashHeat = 55;
+    const burn = Math.max(8, Math.round(p.maxHp * 0.08));
+    p.hp = Math.max(1, p.hp - burn);
+    flashScreen('rgba(255,106,51,0.45)', 0.45);
+    popWorldText(p.x, p.y + 2.2, p.z, `ASH BURN -${burn}`, '#ff6a33', 16);
+    toast('Ash Heat erupted! Drink a Blight-Ward Elixir (Q) or cast Lotus Ward!', '#ff6a33');
+  }
+}
+
+export function handleEnemyDeath(e) {
+  e.dead = true;
+  e.aiState = 'death';
+  e.stateTimer = 1.0;
+  e.respawnTimer = e.isBoss ? 9999 : 26;
+  if (state.player.lockedEnemyId === e.id) state.player.lockedEnemyId = null;
+
+  const goldMult = 1 + Math.min(0.3, (state.bonds.yihwan || 0) * 0.003) + (state.ngPlus || 0) * 0.35;
+  state.gold += Math.round(e.gold * goldMult);
+  gainXp(Math.round(e.xp * (1 + (state.ngPlus || 0) * 0.35)));
+  spawnBurstVfx(e.x, e.y + 1.2, e.z, e.isBoss ? 0xfbbf24 : 0x7ee0c3, e.isBoss ? 18 : 10);
+  popWorldText(e.x, e.y + 2.4, e.z, `+${e.xp} XP`, '#7ee0c3', 15);
+
+  // Loot Drop (Pure Color-Coded Name + Rare+ Affix + Set ID + NG+ Relic boost)
+  if (!e.isGauntletWave && (e.isBoss || Math.random() < 0.56)) {
+    const ngRelicBoost = (state.ngPlus || 0) > 0 && Math.random() < 0.14;
+    const tier = ngRelicBoost
+      ? 'relic'
+      : e.isBoss
+        ? e.bossType === 'censer'
+          ? 'relic'
+          : e.bossType === 'kiln' || e.bossType === 'assassin'
+            ? 'masterwork'
+            : 'rare'
+        : Math.random() < 0.24
+          ? 'rare'
+          : Math.random() < 0.48
+            ? 'uncommon'
+            : 'common';
+    const slots = ['weapon', 'armor', 'talisman'];
+    const slot = slots[Math.floor(Math.random() * slots.length)];
+    const mult = { common: 1, uncommon: 1.35, rare: 1.8, masterwork: 2.35, relic: 3.15 }[tier] * (1 + (state.ngPlus || 0) * 0.25);
+    const wClasses = ['hwando', 'jangchang', 'gakgung'];
+    const wClass = slot === 'weapon' ? wClasses[Math.floor(Math.random() * wClasses.length)] : null;
+    const idx = ['common', 'uncommon', 'rare', 'masterwork', 'relic'].indexOf(tier);
+    const setId =
+      tier === 'relic' ? 'sovereign_dragon' : tier === 'masterwork' || e.tag === 'kiln' ? 'kiln_phoenix' : tier === 'rare' || tier === 'uncommon' ? 'miryang_watch' : null;
+
+    const weaponPools = {
+      hwando: ['Miryang Saber', 'Pine-Steel Hwando', 'Royal Guard Blade', 'Cinder-Forged Hwando', 'Hwando of Eternal Dawn'],
+      jangchang: ['Bamboo-Shaft Spear', 'Iron-Tassel Jangchang', 'Royal Halberd Spear', 'Kiln-Piercer Jangchang', 'Dragon-Fang War Spear'],
+      gakgung: ['Hunter Ash Bow', 'Pine-Horn Gakgung', 'Border Guard Horn Bow', 'Cinder-Sinew Gakgung', 'Sovereign Phoenix Bow']
+    };
+    const otherNames = {
+      armor: ['Traveler Coat', 'Quilted Brigandine', 'Gyeongbok Dujeonggap', 'Kiln-Tempered Plate', 'Sovereign Dragon Robe'],
+      talisman: ['Hemp Charm', 'Celadon Knot', 'Ohaeng Seal', 'Phoenix Censer Jade', 'Royal Lotus Medallion']
+    };
+
+    spawnLootDrop(e.x, e.z, {
+      id: 'it_' + Date.now() + Math.random().toString(16).slice(2, 6),
+      name: slot === 'weapon' ? weaponPools[wClass][idx] : otherNames[slot][idx],
+      rarity: tier,
+      slot,
+      ...(wClass ? { weaponClass: wClass } : {}),
+      ...(setId ? { setId } : {}),
+      atk: slot === 'weapon' ? Math.round(12 * mult) : Math.round(2 * mult),
+      def: slot === 'armor' ? Math.round(8 * mult) : Math.round(3 * mult),
+      hp: Math.round(18 * mult),
+      temper: 0,
+      affix: rollItemAffix(tier)
+    });
+  }
+
+  // Side-quest & Repeatable Bounty kill tracking
+  recordSideQuestKill(e.tag);
+  if (bountyKillHook) bountyKillHook(e.tag);
+
+  if (e.isGauntletWave) {
+    onGauntletBossDefeated();
+  } else if (e.isDungeon && e.isBoss) {
+    unlockDungeonChest();
+  }
+
+  const storyKey = e.storyAlias || e.id;
+  if (storyKey === 'boss_guard' && state.storyStep === 5) {
+    advanceStory(6, 'Corrupted Guard defeated! Brew a Blight-Ward Elixir to endure the Eastern Kilns.');
+  }
+  if (storyKey === 'boss_kiln' && state.storyStep === 8) {
+    advanceStory(9, 'The Kiln Warden falls! Report to Prince Yi Hwan at Gyeongbok Palace.');
+  }
+  if (storyKey === 'boss_censer' && state.storyStep === 11) {
+    state.materials.censer++;
+    state.standing.village += 30;
+    state.standing.court += 35;
+    advanceStory(12, 'VICTORY! The Eternal Censer is shattered and the 7-Day Ash Blight is cured!');
+    if (endingRunnerHook) {
+      setTimeout(() => endingRunnerHook(), 950);
+    }
+  }
+  saveGame();
+}
+
+function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
+  const p = state.player;
+  const st = STANCES[p.stance] || STANCES.dragon;
+  const wClass = getEquippedWeaponClass();
+
+  // Shielded Royal Halberdier Bangpae frontal guard mechanic!
+  let shieldBlocked = false;
+  if (!bypassShield && e.hasShield && e.aiState !== 'staggered' && (e.stunTimer || 0) <= 0) {
+    const toPlayerX = p.x - e.x;
+    const toPlayerZ = p.z - e.z;
+    const d = Math.max(0.001, Math.hypot(toPlayerX, toPlayerZ));
+    const frontDot = (toPlayerX * Math.sin(e.facing) + toPlayerZ * Math.cos(e.facing)) / d;
+    if (frontDot > 0.25 && wClass.id !== 'jangchang' && p.shadowstepBuff <= 0 && p.counterBuff <= 0) {
+      shieldBlocked = true;
+    }
+  }
+
+  const isStaggered = e.aiState === 'staggered';
+  const isCrit = !shieldBlocked && (isStaggered || p.counterBuff > 0 || p.shadowstepBuff > 0 || Math.random() < p.critChance);
+  let dmg = p.atk * mult * st.atkMult;
+  let didExecute = false;
+  let didCrit = false;
+
+  if (shieldBlocked) {
+    dmg *= 0.42;
+  } else if (isStaggered) {
+    dmg *= 2.2;
+    didExecute = true;
+  } else if (p.counterBuff > 0 || p.shadowstepBuff > 0) {
+    dmg *= 1.55;
+    didCrit = true;
+  } else if (isCrit) {
+    dmg *= 1.45;
+    didCrit = true;
+  }
+
+  if (e.lvl > p.lvl + 1) dmg *= Math.max(0.35, 1 - (e.lvl - p.lvl - 1) * 0.18);
+  dmg = Math.max(3, Math.round(dmg - e.def * 0.55 + (Math.random() * 4 - 2)));
+
+  e.hp -= dmg;
+  e.hitFlash = 0.12;
+  const postureGain = Math.round((shieldBlocked ? 8 : 16) * mult * st.postureMult * p.postureBonus);
+  e.posture = Math.min(e.maxPosture, e.posture + postureGain);
+
+  if (e.posture >= e.maxPosture && !isStaggered) {
+    e.posture = 0;
+    e.aiState = 'staggered';
+    e.stateTimer = 2.8;
+    p.hitstop = Math.max(p.hitstop || 0, 0.055);
+    if (navigator.vibrate) navigator.vibrate(22);
+    popWorldText(e.x, e.y + 2.75, e.z, 'POSTURE BROKEN!', '#fbbf24', 18);
+  } else if (!isStaggered && !e.isBoss && !shieldBlocked) {
+    e.aiState = 'hit_recoil';
+    e.stateTimer = 0.24;
+  }
+
+  if (didExecute) {
+    p.hitstop = Math.max(p.hitstop || 0, 0.068);
+    if (navigator.vibrate) navigator.vibrate(26);
+  } else if (didCrit && !shieldBlocked) {
+    p.hitstop = Math.max(p.hitstop || 0, 0.036);
+    if (navigator.vibrate) navigator.vibrate(10);
+  }
+
+  spawnBurstVfx(e.x, e.y + 1.25, e.z, shieldBlocked ? 0xf6d58e : isStaggered ? 0xfbbf24 : color, isStaggered ? 14 : 6);
+  popWorldText(
+    e.x,
+    e.y + 2.2,
+    e.z,
+    shieldBlocked ? `SHIELDED ${dmg}` : isStaggered ? `처단 ${dmg}!` : isCrit ? `${dmg}!` : String(dmg),
+    shieldBlocked ? '#cbd5e1' : isStaggered ? '#fbbf24' : isCrit ? '#f6d58e' : '#ffffff',
+    isStaggered ? 22 : isCrit ? 19 : 15
+  );
+  if (shieldBlocked) playSfx('shield_clang');
+
+  checkBossPhaseTransition(e);
+  if (e.hp <= 0) handleEnemyDeath(e);
+  return { didExecute, didCrit, shieldBlocked };
+}
+
+export function applyPlayerArrowHit(e, pr) {
+  const p = state.player;
+  const st = STANCES[p.stance] || STANCES.dragon;
+  const { didExecute, didCrit, shieldBlocked } = resolveHitOnEnemy(e, pr.dmgMult, pr.color, pr.piercing);
+  if (!shieldBlocked) playSfx(didExecute ? 'execute' : didCrit ? 'crit' : 'hit');
+  addCameraShake(didExecute ? 0.36 : didCrit ? 0.16 : 0.08);
+  p.qi = Math.min(p.maxQi, p.qi + Math.round((8 + p.qiOnHit) * st.qiMult));
+  if (p.counterBuff > 0) p.counterBuff = 0;
+  if (p.shadowstepBuff > 0) p.shadowstepBuff = 0;
+  notifyHudUpdate();
+}
+
+export function hitEnemiesInCone(range, halfAngleRad, mult, color, useThrust = false, bypassShield = false) {
+  const p = state.player;
+  const st = STANCES[p.stance] || STANCES.dragon;
+  const fx = Math.sin(p.facing);
+  const fz = Math.cos(p.facing);
+  if (useThrust) {
+    spawnThrustVfx(p.x + fx * 0.5, p.y + 1.2, p.z + fz * 0.5, p.facing, range, color);
+  } else {
+    spawnSlashVfx(p.x + fx * 0.65, p.y + 1.15, p.z + fz * 0.65, p.facing, range, color);
+  }
+  let hitAny = false;
+  let didExecute = false;
+  let didCrit = false;
+
+  for (const e of getActiveEnemies()) {
+    if (e.dead || e.invuln > 0) continue;
+    const dx = e.x - p.x;
+    const dz = e.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d > range + (e.isBoss ? 1.15 : 0.55)) continue;
+    const dot = (dx * fx + dz * fz) / Math.max(0.001, d);
+    if (dot < Math.cos(halfAngleRad) && d > 1.25) continue;
+
+    const res = resolveHitOnEnemy(e, mult, color, bypassShield);
+    if (res.didExecute) didExecute = true;
+    if (res.didCrit) didCrit = true;
+    hitAny = true;
+  }
+
+  if (hitAny) {
+    playSfx(didExecute ? 'execute' : didCrit ? 'crit' : 'hit');
+    addCameraShake(didExecute ? 0.45 : didCrit ? 0.2 : 0.1);
+    p.hitstop = didExecute ? 0.08 : 0.042;
+    p.qi = Math.min(p.maxQi, p.qi + Math.round((10 + p.qiOnHit) * st.qiMult));
+    if (p.counterBuff > 0) p.counterBuff = 0;
+    if (p.shadowstepBuff > 0) p.shadowstepBuff = 0;
+  }
+}
+
+export function softFaceTarget(maxRange = 5.6) {
+  const p = state.player;
+  const locked = getLockedEnemy();
+  if (locked) {
+    p.facing = Math.atan2(locked.x - p.x, locked.z - p.z);
+    return;
+  }
+  if (state.settings?.autoAim === false) return;
+  let best = null;
+  let bestD = maxRange;
+  for (const e of getActiveEnemies()) {
+    if (e.dead) continue;
+    const d = Math.hypot(e.x - p.x, e.z - p.z);
+    if (d < bestD) {
+      bestD = d;
+      best = e;
+    }
+  }
+  if (best) p.facing = Math.atan2(best.x - p.x, best.z - p.z);
+}
+
+export function doAttack() {
+  if (!state.started || state.paused) return;
+  const p = state.player;
+  if (p.atkCd > 0) return;
+
+  const wClass = getEquippedWeaponClass();
+  const st = STANCES[p.stance] || STANCES.dragon;
+  softFaceTarget(wClass.ranged ? 17.5 : wClass.id === 'jangchang' ? 6.8 : 5.6);
+
+  const maxCombo = p.stance === 'dragon' ? 4 : 3;
+  p.combo = (p.combo % maxCombo) + 1;
+  p.comboTimer = 0.9;
+  const isFinisher = p.combo === maxCombo;
+
+  // Class 3: Gakgung Composite Horn Bow
+  if (wClass.ranged) {
+    p.atkCd = (isFinisher ? 0.48 : 0.34) / st.speedMult;
+    p.bowAnim = 0.36;
+    playSfx('bow');
+    const spd = 25.0;
+    const col = isFinisher ? 0xf6d58e : st.hex;
+    if (isFinisher) {
+      for (const angOff of [-0.1, 0.1]) {
+        const ang = p.facing + angOff;
+        spawnPlayerArrow(
+          p.x + Math.sin(ang) * 0.7,
+          p.y + 1.32,
+          p.z + Math.cos(ang) * 0.7,
+          Math.sin(ang) * spd,
+          Math.cos(ang) * spd,
+          1.12,
+          col,
+          true
+        );
+      }
+    } else {
+      spawnPlayerArrow(
+        p.x + Math.sin(p.facing) * 0.7,
+        p.y + 1.32,
+        p.z + Math.cos(p.facing) * 0.7,
+        Math.sin(p.facing) * spd,
+        Math.cos(p.facing) * spd,
+        1.0,
+        col,
+        false
+      );
+    }
+    spawnBurstVfx(p.x + Math.sin(p.facing) * 0.8, p.y + 1.3, p.z + Math.cos(p.facing) * 0.8, col, 4);
+    return;
+  }
+
+  // Class 2: Jangchang War Spear (Pierces Bangpae shields!)
+  if (wClass.id === 'jangchang') {
+    p.atkCd = (isFinisher ? 0.46 : 0.31) / st.speedMult;
+    const lunge = isFinisher ? 1.15 : 0.75;
+    p.x += Math.sin(p.facing) * lunge;
+    p.z += Math.cos(p.facing) * lunge;
+    resolveWorldCollision(p, 0.72, true);
+    playSfx('spear');
+    hitEnemiesInCone(
+      isFinisher ? 5.1 : 4.5,
+      isFinisher ? 1.15 : 0.72,
+      isFinisher ? 1.55 : 1.05,
+      isFinisher ? 0xf6d58e : st.hex,
+      !isFinisher,
+      true
+    );
+    return;
+  }
+
+  // Class 1: Joseon Hwando Saber
+  p.atkCd = (isFinisher ? 0.42 : 0.27) / st.speedMult;
+  const lunge = isFinisher ? 0.95 : 0.65;
+  p.x += Math.sin(p.facing) * lunge;
+  p.z += Math.cos(p.facing) * lunge;
+  resolveWorldCollision(p, 0.72, true);
+
+  playSfx(p.stance === 'tiger' || isFinisher ? 'heavy_slash' : 'slash');
+  hitEnemiesInCone(
+    isFinisher ? 3.4 : 2.95,
+    isFinisher ? 1.25 : 1.05,
+    isFinisher ? 1.5 : 1.0,
+    isFinisher ? 0xf6d58e : st.hex
+  );
+}
+
+// 100% Qi Signature Ohaeng Awakening Ultimate (Key V / ULT button)
+export function doUltimate() {
+  if (!state.started || state.paused) return;
+  const p = state.player;
+  if (p.qi < p.maxQi) {
+    toast(`Charge Qi to 100% (${Math.floor(p.qi)}/${p.maxQi}) to unleash Ohaeng Awakening!`, '#f6d58e');
+    return;
+  }
+  p.qi = 0;
+  p.dodgeTimer = 0.65;
+  state.cam.zoomPulse = 0.65;
+  const wClass = getEquippedWeaponClass();
+  softFaceTarget(wClass.ranged ? 19 : 9);
+  playSfx('ultimate');
+  addCameraShake(0.65);
+  flashScreen('rgba(251,191,36,0.48)', 0.48);
+
+  if (wClass.ranged) {
+    p.bowAnim = 0.55;
+    showBanner('오행 각성 · GAKGUNG ULTIMATE', 'Rain of Nine Arrows');
+    spawnShockwaveVfx(p.x, p.y + 0.3, p.z, 6.2, 0xfbbf24);
+    for (let i = -4; i <= 4; i++) {
+      const ang = p.facing + i * 0.14;
+      spawnPlayerArrow(
+        p.x + Math.sin(ang) * 0.8,
+        p.y + 1.38,
+        p.z + Math.cos(ang) * 0.8,
+        Math.sin(ang) * 30,
+        Math.cos(ang) * 30,
+        2.35,
+        0xfbbf24,
+        true
+      );
+    }
+    popWorldText(p.x, p.y + 2.6, p.z, 'RAIN OF NINE ARROWS!', '#fbbf24', 22);
+  } else if (wClass.id === 'jangchang') {
+    showBanner('오행 각성 · JANGCHANG ULTIMATE', 'Heaven-Piercing Spear Barrage');
+    spawnShockwaveVfx(p.x, p.y + 0.3, p.z, 6.8, 0x7ee0c3);
+    hitEnemiesInCone(7.6, 1.05, 4.4, 0xfbbf24, true, true);
+    popWorldText(p.x, p.y + 2.6, p.z, 'HEAVEN-PIERCING BARRAGE!', '#fbbf24', 22);
+  } else {
+    showBanner('오행 각성 · HWANDO ULTIMATE', 'Celadon Dragon Tempest');
+    spawnShockwaveVfx(p.x, p.y + 0.3, p.z, 6.6, 0x7ee0c3);
+    spawnShockwaveVfx(p.x, p.y + 0.6, p.z, 5.4, 0xfbbf24);
+    hitEnemiesInCone(6.2, Math.PI, 4.2, 0xfbbf24, false, true);
+    popWorldText(p.x, p.y + 2.6, p.z, 'CELADON DRAGON TEMPEST!', '#fbbf24', 22);
+  }
+  notifyHudUpdate();
+}
+
+export function doDodge() {
+  if (!state.started || state.paused) return;
+  const p = state.player;
+  if (p.dodgeCd > 0 || p.st < 20) return;
+  const st = STANCES[p.stance] || STANCES.dragon;
+  p.st -= 20;
+  p.dodgeTimer = 0.38;
+  p.dodgeCd = 0.72;
+  p.x += Math.sin(p.facing) * st.dodgeDist;
+  p.z += Math.cos(p.facing) * st.dodgeDist;
+  resolveWorldCollision(p, 0.72, true);
+  spawnBurstVfx(p.x, p.y + 0.4, p.z, st.hex, 5);
+  playSfx('slash');
+}
+
+export function doParry() {
+  if (!state.started || state.paused) return;
+  const p = state.player;
+  if (p.parryCd > 0) return;
+  p.parryTimer = 0.36;
+  p.parryCd = 0.62;
+  popWorldText(p.x, p.y + 2.1, p.z, 'GUARD', '#d9ae59', 13);
+}
+
+export function doSkill(idx) {
+  if (!state.started || state.paused) return;
+  const p = state.player;
+  const costs = [25, 35, 45];
+  const cds = [5, 7, 10];
+  if (p.skillCds[idx] > 0 || p.qi < costs[idx]) return;
+  p.qi -= costs[idx];
+  p.skillCds[idx] = cds[idx];
+  const wClass = getEquippedWeaponClass();
+  softFaceTarget(wClass.ranged ? 18 : 8);
+  playSfx('chime');
+
+  const isTiger = p.stance === 'tiger';
+  if (idx === 0) {
+    if (wClass.ranged) {
+      p.bowAnim = 0.42;
+      playSfx('bow');
+      for (const spread of [-0.26, 0, 0.26]) {
+        const ang = p.facing + spread;
+        spawnPlayerArrow(
+          p.x + Math.sin(ang) * 0.7,
+          p.y + 1.32,
+          p.z + Math.cos(ang) * 0.7,
+          Math.sin(ang) * 26,
+          Math.cos(ang) * 26,
+          1.75,
+          isTiger ? 0xff9b42 : 0xf6d58e,
+          true
+        );
+      }
+      addCameraShake(0.24);
+      toast('Three-Star Arrow Volley!', '#f6d58e');
+    } else if (wClass.id === 'jangchang') {
+      playSfx('spear');
+      hitEnemiesInCone(5.8, 0.85, isTiger ? 2.55 : 2.25, isTiger ? 0xff9b42 : 0xf6d58e, true, true);
+      addCameraShake(0.32);
+      toast('Dragon-Fang Spear Thrust!', isTiger ? '#ff9b42' : '#f6d58e');
+    } else {
+      hitEnemiesInCone(isTiger ? 4.5 : 4.2, 1.5, isTiger ? 2.4 : 2.1, isTiger ? 0xff9b42 : 0xf6d58e);
+      addCameraShake(0.28);
+      toast(isTiger ? 'White Tiger Fang!' : 'Crescent Cleave!', isTiger ? '#ff9b42' : '#f6d58e');
+    }
+  } else if (idx === 1) {
+    if (wClass.ranged) {
+      p.bowAnim = 0.42;
+      p.dodgeTimer = 0.45;
+      p.x -= Math.sin(p.facing) * 3.4;
+      p.z -= Math.cos(p.facing) * 3.4;
+      resolveWorldCollision(p, 0.72, true);
+      playSfx('bow');
+      spawnPlayerArrow(
+        p.x + Math.sin(p.facing) * 0.7,
+        p.y + 1.35,
+        p.z + Math.cos(p.facing) * 0.7,
+        Math.sin(p.facing) * 29,
+        Math.cos(p.facing) * 29,
+        2.5,
+        0x7ee0c3,
+        true
+      );
+      addCameraShake(0.28);
+      toast('Gale Backstep Snipe!', '#7ee0c3');
+    } else {
+      p.x += Math.sin(p.facing) * 4.0;
+      p.z += Math.cos(p.facing) * 4.0;
+      resolveWorldCollision(p, 0.72, true);
+      hitEnemiesInCone(wClass.id === 'jangchang' ? 4.8 : 4.0, Math.PI, isTiger ? 2.6 : 2.35, isTiger ? 0xff6a33 : 0x7ee0c3, false, true);
+      addCameraShake(0.32);
+      toast(isTiger ? 'Cinder Charge!' : 'Jade Gale!', isTiger ? '#ff6a33' : '#7ee0c3');
+    }
+  } else {
+    const heal = Math.round(p.maxHp * 0.38);
+    p.hp = Math.min(p.maxHp, p.hp + heal);
+    p.ashHeat = 0;
+    p.ashWardTimer = Math.max(p.ashWardTimer, 15);
+    spawnShockwaveVfx(p.x, p.y + 0.25, p.z, 4.6, 0xf472b6);
+    spawnBurstVfx(p.x, p.y + 1.2, p.z, 0xf9a8d4, 14);
+    hitEnemiesInCone(4.6, Math.PI, 1.65, 0xf472b6, false, true);
+    popWorldText(p.x, p.y + 2.35, p.z, `+${heal} HP · PURGED`, '#6ee7b7', 18);
+    toast('Lotus Ward! HP restored & Ash Heat purged.', '#f472b6');
+  }
+  notifyHudUpdate();
+}
+
+export function useElixir() {
+  if (!state.started || state.paused || state.elixirs <= 0) return;
+  const p = state.player;
+  if (p.hp >= p.maxHp && p.ashHeat <= 0) return;
+  state.elixirs--;
+  const heal = 75 + Math.floor((state.bonds.seoyeon || 0) * 0.6);
+  p.hp = Math.min(p.maxHp, p.hp + heal);
+  p.ashHeat = 0;
+  p.ashWardTimer = 25;
+  playSfx('chime');
+  spawnBurstVfx(p.x, p.y + 1.2, p.z, 0x6ee7b7, 10);
+  popWorldText(p.x, p.y + 2.2, p.z, `+${heal} HP · WARD`, '#6ee7b7', 17);
+  notifyHudUpdate();
+}

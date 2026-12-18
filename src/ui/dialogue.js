@@ -1,0 +1,358 @@
+import { playSfx } from '../core/audio.js';
+import { notifyHudUpdate, recalcStats, saveGame, startNewGamePlus, state } from '../core/state.js';
+import {
+  acceptSideQuest,
+  advanceStory,
+  canCompleteSideQuest,
+  completeSideQuest
+} from '../quests/questSystem.js';
+import { COMPANION_DEFS, getEndingForState, SIDE_QUESTS } from '../quests/storyData.js';
+import { getCuredPatientCount, TRIAGE_PATIENTS } from '../quests/triage.js';
+import { openModal } from './modals.js';
+import { showBanner, toast } from './notifications.js';
+import { getPortraitSvg } from './portraits.js';
+
+let ngPlusResetHook = null;
+
+export function registerNgPlusResetHook(fn) {
+  ngPlusResetHook = fn;
+}
+
+export function closeDialogue() {
+  document.getElementById('dialogue-modal').style.display = 'none';
+  state.cinematicCam = null;
+  state.paused = false;
+}
+
+export function openDialogue(name, role, seal, text, actions, portraitId = 'default', focusTarget = null) {
+  state.paused = true;
+  if (focusTarget) {
+    state.cinematicCam = focusTarget;
+  }
+  document.getElementById('dlg-name').textContent = name;
+  document.getElementById('dlg-role').textContent = role;
+  document.getElementById('dlg-seal').textContent = seal || '인';
+  document.getElementById('dlg-text').textContent = text;
+  const pEl = document.getElementById('dlg-portrait');
+  if (pEl) {
+    pEl.innerHTML = getPortraitSvg(portraitId, seal || '인', 58);
+  }
+  const box = document.getElementById('dlg-actions');
+  box.innerHTML = '';
+  for (const a of actions) {
+    const b = document.createElement('button');
+    b.className = (a.primary ? 'vermilion-btn' : 'gilded-btn') + ' font-cinzel';
+    b.style.cssText = 'padding:8px 14px; border-radius:8px; font-size:11px; font-weight:700;';
+    b.textContent = a.label;
+    b.onclick = a.fn;
+    box.appendChild(b);
+  }
+  document.getElementById('dialogue-modal').style.display = 'flex';
+}
+
+export function openEndingModal() {
+  const ending = getEndingForState(state);
+  state.endingSeen = ending.id;
+  playSfx('shrine');
+  playSfx('chime');
+  saveGame();
+  showBanner(ending.kr, ending.title);
+  const curedCount = getCuredPatientCount();
+  const triageBonus =
+    curedCount === TRIAGE_PATIENTS.length
+      ? '\n\nClinic Tribute: Woodcutter Chul-soo, Seamstress Mi-na, and Scholar-Boy Tae-ho stand healthy beside Healer Seo-yeon, lighting festival lanterns in your honor!'
+      : '';
+  const summary = `${ending.text}${triageBonus}\n\n— Village Trust: ${state.standing.village} · Court Favor: ${state.standing.court} · Clinic Cured: ${curedCount}/${TRIAGE_PATIENTS.length} · Shrines: ${state.shrinesFound.length}/4 · Lore: ${state.loreUnlocked.length}/8 —`;
+  openDialogue(
+    ending.title,
+    ending.subtitle,
+    ending.seal,
+    summary,
+    [
+      {
+        label: 'START NEW GAME+ (SECOND CYCLE OF ASH)',
+        primary: true,
+        fn: () => {
+          const cycle = startNewGamePlus();
+          if (ngPlusResetHook) ngPlusResetHook();
+          closeDialogue();
+          showBanner(`재의 윤회 · CYCLE ${cycle}`, 'New Game+ Begun!');
+          toast(`New Game+ Cycle ${cycle} started! Kept all Gear, Skills & Dyes (+2 SP, +2 Pearls, +3 Jade)!`, '#fbbf24');
+        }
+      },
+      {
+        label: 'HALL OF NINE CINDERS (BOSS RUSH)',
+        fn: () => {
+          closeDialogue();
+          openModal('map', 'dungeons');
+        }
+      },
+      { label: 'CONTINUE EXPLORING', fn: closeDialogue }
+    ],
+    ending.id === 'ending_crown' ? 'yihwan' : ending.id === 'ending_heir' ? 'yoon' : 'seoyeon'
+  );
+}
+
+export function getAvailableBondEvent(compId) {
+  const comp = COMPANION_DEFS.find((c) => c.id === compId);
+  if (!comp) return null;
+  const aff = state.bonds[compId] || 0;
+  return comp.events.find((ev) => aff >= ev.req && !state.bondEventsDone.includes(ev.id)) || null;
+}
+
+export function triggerBondEvent(compId, eventObj) {
+  const comp = COMPANION_DEFS.find((c) => c.id === compId);
+  if (!comp || !eventObj) return;
+
+  const actions = eventObj.choices.map((ch, idx) => ({
+    label: ch.label,
+    primary: idx === 0,
+    fn: () => {
+      if (!state.bondEventsDone.includes(eventObj.id)) {
+        state.bondEventsDone.push(eventObj.id);
+      }
+      if (ch.bond) state.bonds[compId] = (state.bonds[compId] || 0) + ch.bond;
+      if (ch.village) state.standing.village += ch.village;
+      if (ch.court) state.standing.court += ch.court;
+      if (ch.gold) state.gold += ch.gold;
+      if (ch.elixirs) state.elixirs += ch.elixirs;
+      if (ch.mat) {
+        Object.entries(ch.mat).forEach(([k, v]) => {
+          state.materials[k] = (state.materials[k] || 0) + v;
+        });
+      }
+      if (ch.loreId && !state.loreUnlocked.includes(ch.loreId)) {
+        state.loreUnlocked.push(ch.loreId);
+      }
+      recalcStats();
+      playSfx('chime');
+      toast(`Inyeon Event Completed: ${eventObj.title}! (+${ch.bond || 0} Affinity)`, '#7ee0c3');
+      notifyHudUpdate();
+      saveGame();
+      openDialogue(
+        comp.name,
+        `${comp.role} · Inyeon`,
+        comp.seal,
+        ch.reply,
+        [{ label: 'CONTINUE', primary: true, fn: closeDialogue }],
+        compId
+      );
+    }
+  }));
+
+  openDialogue(comp.name, `Inyeon Event · ${eventObj.title}`, comp.seal, eventObj.text, actions, compId);
+}
+
+export function openNpcDialogue(npc) {
+  const actions = [];
+  let text = npc.lines
+    ? npc.lines[Math.floor(Math.random() * npc.lines.length)]
+    : 'May the heavens watch over Joseon.';
+
+  // Smooth over-the-shoulder cinematic camera framing on the speaking NPC!
+  const focus = {
+    x: npc.x,
+    y: (npc.y || 0) + 1.45,
+    z: npc.z,
+    facing: Math.atan2(state.player.x - npc.x, state.player.z - npc.z)
+  };
+
+  const bondEv = getAvailableBondEvent(npc.id);
+  if (bondEv) {
+    actions.push({
+      label: `INYEON EVENT: ${bondEv.title.toUpperCase()}`,
+      primary: true,
+      fn: () => triggerBondEvent(npc.id, bondEv)
+    });
+  }
+
+  if (npc.id === 'seoyeon') {
+    if (state.storyStep === 0) {
+      text =
+        'At last—someone untouched by the ember-fever! Today is Day 1 of the outbreak, and three villagers already lie in my clinic ward. Seven days is all they have before turning to ash. Will you inspect the Miryang Village Well at once?';
+      actions.push({
+        label: 'VOW TO SAVE MIRYANG (BEGIN INVESTIGATION)',
+        primary: true,
+        fn: () => {
+          state.bonds.seoyeon += 5;
+          state.standing.village += 6;
+          recalcStats();
+          closeDialogue();
+          advanceStory(1, 'Inspect the Miryang Village Well and uncover the Cinder Catacombs below!');
+        }
+      });
+    } else if (state.storyStep >= 12) {
+      text =
+        'The fever has broken in every single cottage. Miryang breathes again because you refused to let Day 7 claim us.';
+    } else {
+      text =
+        'Bring Moon-Root Ginseng, Ash-Bloom Mugwort, or Blight-Ward Elixirs to treat our clinic ward—or tend the Clinic Herb Garden behind my hall!';
+    }
+    actions.push({
+      label: `CLINIC TRIAGE (${getCuredPatientCount()}/${TRIAGE_PATIENTS.length})`,
+      fn: () => {
+        closeDialogue();
+        openModal('journal', 'triage');
+      }
+    });
+    actions.push({
+      label: 'CLINIC HERB GARDEN',
+      fn: () => {
+        closeDialogue();
+        openModal('craft', 'garden');
+      }
+    });
+    actions.push({
+      label: 'HEAL WOUNDS & PURGE ASH',
+      fn: () => {
+        state.player.hp = state.player.maxHp;
+        state.player.ashHeat = 0;
+        playSfx('chime');
+        toast('Seo-yeon tends your wounds and cools the Ash Heat.', '#7ee0c3');
+        notifyHudUpdate();
+        closeDialogue();
+      }
+    });
+  } else if (npc.id === 'jang') {
+    text =
+      'Forge Hwando sabers, Jangchang spears, or Gakgung horn bows at my anvil, temper & reforge affixes up to +5, or dye your Hanbok robes!';
+    actions.push({
+      label: 'TEMPER & REFORGE',
+      primary: !bondEv,
+      fn: () => {
+        closeDialogue();
+        openModal('craft', 'temper');
+      }
+    });
+    actions.push({
+      label: 'FORGE & ALCHEMY',
+      fn: () => {
+        closeDialogue();
+        openModal('craft', 'craft');
+      }
+    });
+    actions.push({
+      label: 'HANBOK DYES',
+      fn: () => {
+        closeDialogue();
+        openModal('inventory', 'wardrobe');
+      }
+    });
+  } else if (npc.id === 'jinho') {
+    text =
+      state.storyStep < 3
+        ? 'The western bridge is locked under a talisman ward. Forge a weapon with Master Jang first—and check my Bounty Board for Dokkaebi & Mountain Tiger sightings!'
+        : 'Hot-swap your primary and off-hand weapons mid-combo (Key X), unleash Ohaeng Ultimates at 100% Qi (Key V), and check the Bounty Board!';
+    actions.push({
+      label: 'MIRYANG BOUNTY BOARD',
+      primary: !bondEv,
+      fn: () => {
+        closeDialogue();
+        openModal('journal', 'bounties');
+      }
+    });
+    actions.push({
+      label: 'INYEON BONDS & ASSISTS',
+      fn: () => {
+        closeDialogue();
+        openModal('social');
+      }
+    });
+  } else if (npc.id === 'yoon') {
+    text =
+      state.storyStep < 7
+        ? 'I am Lady Yoon Seo-ha, Royal Court Archivist. Bring clues from Miryang’s Well, Pagoda, and Carriage to our Royal Deduction Board so we can expose the true traitor.'
+        : 'Pin your Kiln Ledger on our Deduction Board to unmask Chief State Councilor Lord Cho before Crown Prince Yi Hwan!';
+    actions.push({
+      label: 'ROYAL DEDUCTION BOARD',
+      primary: !bondEv,
+      fn: () => {
+        closeDialogue();
+        openModal('journal', 'deduction');
+      }
+    });
+    actions.push({
+      label: 'LORE SCROLLS',
+      fn: () => {
+        closeDialogue();
+        openModal('journal', 'lore');
+      }
+    });
+  } else if (npc.id === 'yihwan') {
+    if (state.storyStep === 9) {
+      const deduced = state.deductionsDone.includes('ded_minister');
+      text = deduced
+        ? 'Your Royal Deduction Board left no shadow of doubt—Chief State Councilor Cho engineered the Ash Blight! How shall we answer before Day 7 closes?'
+        : 'You stand before the Crown Prince of Joseon with proof against Chief State Councilor Lord Cho himself. How will you counsel the throne?';
+      actions.push({
+        label: 'PRESENT KILN LEDGER & DEMAND SANCTUM SEAL',
+        primary: true,
+        fn: () => {
+          state.bonds.yihwan += deduced ? 16 : 10;
+          state.standing.court += deduced ? 22 : 15;
+          recalcStats();
+          closeDialogue();
+          advanceStory(10, 'Light the 3 Palace Braziers: JADE → GOLD → VERMILION, and raid the Forbidden Archive!');
+        }
+      });
+      actions.push({
+        label: 'PLEAD FOR MIRYANG’S VILLAGERS FIRST',
+        fn: () => {
+          state.bonds.yihwan += 12;
+          state.standing.village += 18;
+          recalcStats();
+          closeDialogue();
+          advanceStory(10, 'Prince Yi Hwan dispatches royal healers to Miryang! Light the 3 Braziers: JADE → GOLD → VERMILION.');
+        }
+      });
+    } else if (state.storyStep >= 12) {
+      text = 'Joseon owes you its dawn. The Eternal Censer is silenced, Lord Cho’s tyranny is broken, and Miryang breathes free again.';
+    } else {
+      text = 'The palace stands under lockdown until ironclad proof of the Ash Blight’s architect is laid before the court.';
+    }
+  } else if (npc.id === 'night_merchant') {
+    text =
+      'Heh, keen eyes to spot my violet lantern after sunset! I deal in war spears, horn bows, rare pearls, and relics no daylight merchant dares carry. Care to browse the Miryang Night Market?';
+    actions.push({
+      label: 'BROWSE NIGHT MARKET WARES',
+      primary: true,
+      fn: () => {
+        closeDialogue();
+        openModal('market');
+      }
+    });
+  }
+
+  if (npc.sqId) {
+    const sq = SIDE_QUESTS.find((q) => q.id === npc.sqId);
+    const st = state.sideQuests[sq.id];
+    if (!st) {
+      text = `${sq.title}: "${sq.desc}"`;
+      actions.push({
+        label: 'ACCEPT REQUEST',
+        primary: true,
+        fn: () => {
+          acceptSideQuest(sq);
+          closeDialogue();
+        }
+      });
+    } else if (st.status === 'active') {
+      if (canCompleteSideQuest(sq)) {
+        text = 'You did it! Take this reward with my deepest gratitude.';
+        actions.push({
+          label: 'COMPLETE REQUEST',
+          primary: true,
+          fn: () => {
+            completeSideQuest(sq);
+            closeDialogue();
+          }
+        });
+      } else {
+        text = `Still working on "${sq.title}"? ${sq.desc}`;
+      }
+    }
+  }
+
+  actions.push({ label: 'FAREWELL', fn: closeDialogue });
+  openDialogue(npc.name, npc.role, npc.seal, text, actions, npc.id, focus);
+}

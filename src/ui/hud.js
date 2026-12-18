@@ -1,0 +1,254 @@
+import { STANCES, WEAPON_CLASSES, WEATHER_TYPES } from '../core/constants.js';
+import { applyGraphicsQuality } from '../core/scene.js';
+import { clearSavedGame, getEquippedWeaponClass, hasSavedGame, state } from '../core/state.js';
+import { getActiveAssistDef } from '../combat/companionAssist.js';
+import { BUFF_ORDER } from '../crafting/buffs.js';
+import { formatGauntletTime, getActiveDungeonDef, getGauntletStatus } from '../dungeons/dungeonSystem.js';
+import { STORY } from '../quests/storyData.js';
+import { toast } from './notifications.js';
+
+export function applyMobileSettings() {
+  const s = state.settings || { quality: 'high', hudScale: 1.0, leftHanded: false };
+  applyGraphicsQuality(s.quality);
+  document.body.classList.toggle('left-handed', Boolean(s.leftHanded));
+  const cluster = document.getElementById('combat-cluster');
+  if (cluster) {
+    cluster.style.transform = `scale(${s.hudScale || 1.0})`;
+  }
+}
+
+export function togglePhotoMode(forceVal = null) {
+  if (!state.started) return;
+  const next = typeof forceVal === 'boolean' ? forceVal : !state.photoMode;
+  state.photoMode = next;
+  const display = next ? 'none' : '';
+  document.getElementById('hud-layer').style.display = next ? 'none' : 'block';
+  document.getElementById('joystick-capture').style.display = next ? 'none' : 'block';
+  document.getElementById('combat-cluster').style.display = next ? 'none' : 'block';
+  const dock = document.getElementById('tactical-dock');
+  if (dock) dock.style.display = next ? 'none' : 'flex';
+  const ib = document.getElementById('btn-interact');
+  if (ib && next) ib.style.display = 'none';
+  document.getElementById('hud-drawer')?.classList.remove('open');
+  document.getElementById('world-labels').style.display = display;
+  document.getElementById('btn-photo-exit').style.display = next ? 'inline-flex' : 'none';
+  toast(next ? 'Photo Mode Active — Drag to orbit camera! Press P to exit.' : 'Exited Photo Mode', '#f6d58e');
+}
+
+export function updateHud() {
+  const p = state.player;
+  document.getElementById('hud-lvl').textContent = p.lvl;
+  document.getElementById('hud-gold').textContent = `${state.gold} 냥`;
+  document.getElementById('bar-hp').style.width = `${(p.hp / p.maxHp) * 100}%`;
+  document.getElementById('bar-qi').style.width = `${(p.qi / p.maxQi) * 100}%`;
+  document.getElementById('bar-st').style.width = `${(p.st / p.maxSt) * 100}%`;
+  document.getElementById('elixir-count').textContent = state.elixirs;
+
+  // Skill Point indicator badge on BAG icon
+  const spBadge = document.getElementById('sp-badge');
+  if (spBadge) {
+    if ((state.skillPoints || 0) > 0) {
+      spBadge.style.display = 'flex';
+      spBadge.textContent = String(state.skillPoints);
+    } else {
+      spBadge.style.display = 'none';
+    }
+  }
+
+  // Dynamic Strike button label matching equipped Joseon weapon class
+  const atkLbl = document.getElementById('attack-lbl');
+  if (atkLbl) {
+    const wc = getEquippedWeaponClass();
+    atkLbl.textContent = wc.id === 'gakgung' ? 'LOOSE' : wc.id === 'jangchang' ? 'THRUST' : 'STRIKE';
+  }
+
+  // Off-Hand Weapon Hot-Swap label
+  const swapKr = document.getElementById('swap-kr');
+  if (swapKr && state.equipped.secondaryWeapon) {
+    const swc = WEAPON_CLASSES[state.equipped.secondaryWeapon.weaponClass || 'hwando'] || WEAPON_CLASSES.hwando;
+    swapKr.textContent = swc.kr;
+  }
+
+  // 100% Qi Ohaeng Awakening Ultimate button state (soft orb while charging, golden bloom when 100%)
+  const ultBtn = document.getElementById('btn-ult');
+  const ultLbl = document.getElementById('ult-lbl');
+  if (ultBtn && ultLbl) {
+    const pct = Math.min(100, Math.floor((p.qi / Math.max(1, p.maxQi)) * 100));
+    const ready = pct >= 100;
+    ultBtn.classList.toggle('ult-ready', ready);
+    ultBtn.classList.toggle('ult-charging', !ready);
+    ultLbl.textContent = ready ? 'READY!' : `${pct}%`;
+    ultLbl.style.color = ready ? '#fff6e5' : 'var(--hanji-dim)';
+  }
+
+  // Inyeon Companion Assist button state
+  const allySeal = document.getElementById('ally-seal');
+  const allyLbl = document.getElementById('ally-lbl');
+  const allyBtn = document.getElementById('btn-ally');
+  if (allySeal && allyLbl && allyBtn) {
+    const assist = getActiveAssistDef();
+    allySeal.textContent = assist.seal;
+    const cd = Math.ceil(state.assistCd || 0);
+    allyLbl.textContent = cd > 0 ? `${cd}s` : 'ALLY';
+    allyBtn.style.opacity = cd > 0 ? '0.55' : '1';
+  }
+
+  // Weather Icon appended cleanly inside Time Dial phase label when in overworld
+  const phaseEl = document.getElementById('time-phase');
+  if (phaseEl && !state.activeDungeon) {
+    const wDef = WEATHER_TYPES[state.weather] || WEATHER_TYPES.clear;
+    const basePhase = phaseEl.textContent.split(' · ')[0];
+    phaseEl.textContent = `${basePhase} · ${wDef.icon}`;
+  }
+
+  // Ash Heat blight meter
+  const ashWrap = document.getElementById('ash-bar-wrap');
+  const ashBar = document.getElementById('bar-ash');
+  if (ashWrap && ashBar) {
+    if (p.ashHeat > 1) {
+      ashWrap.style.display = 'block';
+      ashBar.style.width = `${Math.min(100, p.ashHeat)}%`;
+    } else {
+      ashWrap.style.display = 'none';
+    }
+  }
+
+  const cur = STORY[Math.min(state.storyStep, STORY.length - 1)];
+  document.getElementById('hud-act-seal').textContent = state.ngPlus ? `NG+${state.ngPlus} · ${cur.day}` : cur.day;
+
+  const dgDef = getActiveDungeonDef();
+  const gStat = getGauntletStatus();
+  if (dgDef && gStat) {
+    document.getElementById('hud-quest-title').textContent = `BOSS RUSH · WAVE ${gStat.wave}/${gStat.totalWaves}`;
+    document.getElementById('hud-quest-obj').textContent = gStat.finished
+      ? 'Gauntlet Conquered! Open the golden Reliquary Chest!'
+      : 'Defeat all 5 Joseon Boss Echoes as fast as possible!';
+    document.getElementById('hud-quest-dist').textContent = formatGauntletTime(gStat.elapsed);
+  } else if (dgDef) {
+    document.getElementById('hud-quest-title').textContent = `VAULT · ${dgDef.name}`;
+    document.getElementById('hud-quest-obj').textContent = 'Defeat the Vault Guardian & claim the Reliquary Chest.';
+    document.getElementById('hud-quest-dist').textContent = `LV.${dgDef.recLvl}`;
+  } else {
+    document.getElementById('hud-quest-title').textContent = `${cur.ep} · ${cur.title}`;
+    document.getElementById('hud-quest-obj').textContent = cur.obj;
+    const d = Math.round(Math.hypot(cur.target.x - p.x, cur.target.z - p.z));
+    document.getElementById('hud-quest-dist').textContent = `${d}m`;
+  }
+
+  const windBtn = document.getElementById('btn-guiding-wind');
+  if (windBtn) windBtn.style.display = dgDef ? 'none' : 'flex';
+
+  const leaveBtn = document.getElementById('btn-leave-dungeon');
+  if (leaveBtn) leaveBtn.style.display = dgDef ? 'inline-flex' : 'none';
+
+  const stBtn = document.getElementById('btn-stance');
+  if (stBtn) {
+    const st = STANCES[p.stance] || STANCES.dragon;
+    stBtn.classList.toggle('stance-dragon', p.stance === 'dragon');
+    stBtn.classList.toggle('stance-tiger', p.stance === 'tiger');
+    document.getElementById('stance-kr').textContent = st.kr;
+    document.getElementById('stance-lbl').textContent = p.stance === 'dragon' ? 'DRAGON' : 'TIGER';
+  }
+
+  const lockBtn = document.getElementById('btn-lock');
+  if (lockBtn) lockBtn.classList.toggle('lock-active', Boolean(p.lockedEnemyId));
+
+  for (let i = 0; i < 3; i++) {
+    const cd = p.skillCds[i];
+    const maxCd = [5, 7, 10][i];
+    document.getElementById(`cd-arc-${i}`).setAttribute('stroke-dashoffset', String(113 * (1 - cd / maxCd)));
+    const num = document.getElementById(`cd-num-${i}`);
+    if (cd > 0.05) {
+      num.style.display = 'flex';
+      num.textContent = Math.ceil(cd);
+    } else {
+      num.style.display = 'none';
+    }
+  }
+
+  // Streamlined Buff Bar: hide 0-stock inactive buff pills so the HUD stays clutter-free!
+  for (const id of BUFF_ORDER) {
+    const btn = document.getElementById(`btn-buff-${id}`);
+    const val = document.getElementById(`buff-val-${id}`);
+    if (!btn || !val) continue;
+    const rem = state.activeBuffs[id] || 0;
+    const count = state.buffElixirs[id] || 0;
+    if (rem <= 0 && count <= 0) {
+      btn.style.display = 'none';
+      continue;
+    }
+    btn.style.display = 'inline-flex';
+    if (rem > 0) {
+      val.textContent = `${Math.ceil(rem)}s`;
+      btn.classList.add(`active-${id}`);
+      btn.classList.remove('empty');
+    } else {
+      val.textContent = String(count);
+      btn.classList.remove(`active-${id}`);
+      btn.classList.toggle('empty', count <= 0);
+    }
+  }
+}
+
+// Show Lock-On button only when enemies are within combat radius (zero clutter in peaceful village!)
+export function updateCombatContextHud(hasNearbyEnemy) {
+  const lockBtn = document.getElementById('btn-lock');
+  if (!lockBtn) return;
+  const show = Boolean(hasNearbyEnemy || state.player.lockedEnemyId);
+  lockBtn.style.display = show ? 'flex' : 'none';
+}
+
+export function updateBossHud(activeBoss) {
+  const bHud = document.getElementById('boss-hud');
+  if (activeBoss && !state.photoMode) {
+    bHud.style.display = 'flex';
+    document.getElementById('boss-name').textContent = `${activeBoss.name} (LV.${activeBoss.lvl})`;
+    document.getElementById('boss-kr').textContent = activeBoss.kr || '';
+    document.getElementById('boss-hp-bar').style.width = `${Math.max(0, (activeBoss.hp / activeBoss.maxHp) * 100)}%`;
+    document.getElementById('boss-posture-bar').style.width = `${Math.min(100, (activeBoss.posture / activeBoss.maxPosture) * 100)}%`;
+    document.getElementById('boss-phase').textContent =
+      activeBoss.phase === 3 ? 'PHASE III' : activeBoss.phase === 2 ? 'PHASE II' : 'PHASE I';
+  } else {
+    bHud.style.display = 'none';
+  }
+}
+
+export function updateParryAlert(active) {
+  document.getElementById('btn-parry').classList.toggle('parry-alert', active);
+}
+
+export function updateInteractButton(near) {
+  const ib = document.getElementById('btn-interact');
+  if (!ib) return;
+  if (near && !state.photoMode) {
+    ib.style.display = 'inline-flex';
+    const text = near.detail ? `${near.label} · ${near.detail}` : near.label;
+    document.getElementById('interact-label').textContent = text;
+  } else {
+    ib.style.display = 'none';
+  }
+}
+
+export function showGameHud() {
+  document.getElementById('interact-svg').innerHTML =
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff6e5" stroke-width="2"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>';
+  document.getElementById('title-screen').style.display = 'none';
+  document.getElementById('hud-layer').style.display = 'block';
+  document.getElementById('joystick-capture').style.display = 'block';
+  document.getElementById('combat-cluster').style.display = 'block';
+  const dock = document.getElementById('tactical-dock');
+  if (dock) dock.style.display = 'flex';
+  applyMobileSettings();
+}
+
+export function setupTitleScreen(onStartGame) {
+  if (hasSavedGame()) {
+    const cBtn = document.getElementById('btn-continue');
+    cBtn.style.display = 'inline-block';
+    cBtn.onclick = () => onStartGame(true);
+  }
+  document.getElementById('btn-new-game').onclick = () => {
+    clearSavedGame();
+    onStartGame(false);
+  };
+}

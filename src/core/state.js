@@ -1,0 +1,582 @@
+import {
+  GEAR_SETS,
+  LEGACY_SAVE_KEY,
+  SAVE_KEY,
+  SHRINE_DEFS,
+  SKILL_TREE,
+  WEAPON_CLASSES
+} from './constants.js';
+import { playSfx } from './audio.js';
+import { toast } from '../ui/notifications.js';
+
+let hudUpdateHook = null;
+let appearanceUpdateHook = null;
+let settingsApplyHook = null;
+
+export function registerHudUpdateHook(fn) {
+  hudUpdateHook = fn;
+}
+
+export function registerAppearanceHook(fn) {
+  appearanceUpdateHook = fn;
+}
+
+export function registerSettingsHook(fn) {
+  settingsApplyHook = fn;
+}
+
+export function notifyHudUpdate() {
+  if (hudUpdateHook) hudUpdateHook();
+}
+
+export function notifyAppearanceUpdate() {
+  if (appearanceUpdateHook) appearanceUpdateHook();
+}
+
+export function notifySettingsApply() {
+  if (settingsApplyHook) settingsApplyHook();
+}
+
+export const state = {
+  started: false,
+  paused: false,
+  photoMode: false,
+  ngPlus: 0,
+  timeOfDay: 8.5, // 08:30 Morning
+  totalHoursElapsed: 0,
+  weather: 'clear',
+  weatherOverride: 'auto',
+  storyStep: 0,
+  clues: [],
+  loreUnlocked: ['lore_outbreak'],
+  bondEventsDone: [],
+  shrinesFound: [],
+  endingSeen: null,
+  gauntletBestTime: null,
+  relicAura: false,
+  puzzles: { bamboo: [], palace: [] },
+  sideQuests: {},
+  bounties: {},
+  triage: {
+    chulsoo: { treats: 0, cured: false },
+    mina: { treats: 0, cured: false },
+    taeho: { treats: 0, cured: false }
+  },
+  deductionsDone: [],
+  equippedDye: 'celadon',
+  unlockedDyes: ['celadon'],
+  gardenPlots: [
+    { id: 0, seed: null, plantedAt: 0, growHours: 6 },
+    { id: 1, seed: null, plantedAt: 0, growHours: 6 },
+    { id: 2, seed: null, plantedAt: 0, growHours: 6 }
+  ],
+  activeCompanion: 'seoyeon',
+  assistCd: 0,
+  settings: {
+    quality: 'high', // 'high' | 'balanced' | 'battery'
+    hudScale: 1.0, // 0.85 | 1.0 | 1.15
+    leftHanded: false,
+    autoAim: true,
+    minimapRotate: true
+  },
+  waystones: { ws_miryang: true },
+  dungeonsCleared: {},
+  activeDungeon: null,
+  dungeonReturn: { x: 0, z: 26 },
+  bonds: { seoyeon: 20, jang: 15, jinho: 15, yihwan: 10, yoon: 15 },
+  standing: { village: 10, court: 0 },
+  skillPoints: 1,
+  skillsUnlocked: {},
+  gold: 75,
+  elixirs: 3,
+  buffElixirs: { atk: 0, def: 0, qi: 0 },
+  activeBuffs: { atk: 0, def: 0, qi: 0 },
+  mastery: { herbalism: 0, mining: 0, fishing: 0, smithing: 0 },
+  materials: {
+    ginseng: 2,
+    iron: 2,
+    coal: 1,
+    mugwort: 0,
+    jade: 0,
+    koi: 0,
+    pearl: 0,
+    censer: 0
+  },
+  inventory: [],
+  equipped: {
+    weapon: {
+      id: 'eq_w0',
+      name: 'Traveler Iron Hwando',
+      rarity: 'common',
+      slot: 'weapon',
+      weaponClass: 'hwando',
+      setId: 'miryang_watch',
+      atk: 10,
+      def: 0,
+      hp: 0,
+      temper: 0,
+      affix: null
+    },
+    secondaryWeapon: {
+      id: 'eq_w1',
+      name: 'Hunter Pine Gakgung',
+      rarity: 'common',
+      slot: 'weapon',
+      weaponClass: 'gakgung',
+      setId: 'miryang_watch',
+      atk: 9,
+      def: 0,
+      hp: 0,
+      temper: 0,
+      affix: null
+    },
+    armor: {
+      id: 'eq_a0',
+      name: 'Linen Dopo Coat',
+      rarity: 'common',
+      slot: 'armor',
+      setId: 'miryang_watch',
+      atk: 0,
+      def: 4,
+      hp: 15,
+      temper: 0,
+      affix: null
+    },
+    talisman: {
+      id: 'eq_t0',
+      name: 'Miryang Hemp Knot',
+      rarity: 'common',
+      slot: 'talisman',
+      atk: 1,
+      def: 1,
+      hp: 10,
+      temper: 0,
+      affix: null
+    }
+  },
+  player: {
+    x: 0,
+    z: 26,
+    y: 0,
+    facing: Math.PI,
+    lvl: 1,
+    xp: 0,
+    xpNext: 100,
+    hp: 135,
+    maxHp: 135,
+    qi: 45,
+    maxQi: 100,
+    st: 100,
+    maxSt: 100,
+    ashHeat: 0,
+    ashWardTimer: 0,
+    atk: 18,
+    def: 6,
+    critChance: 0.08,
+    postureBonus: 1.0,
+    qiOnHit: 0,
+    ashResist: 0,
+    moveBonus: 1.0,
+    yieldAffixBonus: 0,
+    masterworkSkillBonus: 0,
+    activeSets: [],
+    stance: 'dragon',
+    lockedEnemyId: null,
+    combo: 0,
+    comboTimer: 0,
+    atkCd: 0,
+    bowAnim: 0,
+    dodgeTimer: 0,
+    dodgeCd: 0,
+    shadowstepBuff: 0,
+    parryTimer: 0,
+    parryCd: 0,
+    counterBuff: 0,
+    allyCritBuff: 0,
+    allyRoyalBuff: 0,
+    skillCds: [0, 0, 0],
+    hitstop: 0,
+    animTime: 0,
+    moving: false
+  },
+  cam: { yaw: 0.0, pitch: 0.42, dist: 11.2, shake: 0, zoomPulse: 0 },
+  cinematicCam: null,
+  region: 'Miryang Village'
+};
+
+export function getEquippedWeaponClass() {
+  const cls = state.equipped.weapon?.weaponClass || 'hwando';
+  return WEAPON_CLASSES[cls] || WEAPON_CLASSES.hwando;
+}
+
+export function getBondTier(affinity = 0) {
+  if (affinity >= 100) return { tier: 5, label: 'Soulbound Inyeon', kr: '천생연분' };
+  if (affinity >= 70) return { tier: 4, label: 'Sworn Confidant', kr: '지음' };
+  if (affinity >= 45) return { tier: 3, label: 'Trusted Ally', kr: '신뢰' };
+  if (affinity >= 20) return { tier: 2, label: 'Acquaintance', kr: '안면' };
+  return { tier: 1, label: 'Stranger', kr: '초면' };
+}
+
+export function getActiveSetBonuses() {
+  const eq = state.equipped;
+  const counts = {};
+  for (const slot of ['weapon', 'armor', 'talisman']) {
+    const sid = eq[slot]?.setId;
+    if (sid && GEAR_SETS[sid]) counts[sid] = (counts[sid] || 0) + 1;
+  }
+  const active = [];
+  for (const [sid, count] of Object.entries(counts)) {
+    if (count >= 2) {
+      active.push({ set: GEAR_SETS[sid], count });
+    }
+  }
+  return active;
+}
+
+export function unlockSkillNode(skillId) {
+  const node = SKILL_TREE.find((s) => s.id === skillId);
+  if (!node || state.skillsUnlocked[skillId]) return false;
+  if (state.skillPoints <= 0) {
+    toast('No Martial Skill Points available — level up or clear a Vault!', '#f27268');
+    return false;
+  }
+  state.skillPoints--;
+  state.skillsUnlocked[skillId] = true;
+  recalcStats();
+  playSfx('chime');
+  toast(`Learned Martial Art: ${node.name}!`, '#f6d58e');
+  notifyHudUpdate();
+  saveGame();
+  return true;
+}
+
+export function recalcStats() {
+  const p = state.player;
+  const eq = state.equipped;
+  const items = [eq.weapon, eq.armor, eq.talisman].filter(Boolean);
+  const wClass = getEquippedWeaponClass();
+
+  const bondHp = Math.floor((state.bonds.seoyeon || 0) * 0.75);
+  const bondAtk = Math.floor((state.bonds.jang || 0) * 0.3);
+  const bondDef = Math.floor((state.bonds.yihwan || 0) * 0.16);
+  const bondCrit = Math.min(0.18, (state.bonds.jinho || 0) * 0.0018);
+
+  let affixCrit = 0;
+  let affixPosture = 0;
+  let affixQiHit = 0;
+  let affixAshRes = 0;
+  let affixMove = 0;
+  let affixYield = 0;
+
+  for (const it of items) {
+    if (!it.affix) continue;
+    if (it.affix.stat === 'crit') affixCrit += it.affix.value / 100;
+    if (it.affix.stat === 'postureBreak') affixPosture += it.affix.value / 100;
+    if (it.affix.stat === 'qiOnHit') affixQiHit += it.affix.value;
+    if (it.affix.stat === 'ashResist') affixAshRes += it.affix.value / 100;
+    if (it.affix.stat === 'moveBonus') affixMove += it.affix.value / 100;
+    if (it.affix.stat === 'yieldBonus') affixYield += it.affix.value / 100;
+  }
+
+  // Skill Tree passive totals
+  let skAtkPct = 0;
+  let skDef = 0;
+  let skHp = 0;
+  let skSt = 0;
+  let skQi = 0;
+  let skCrit = 0;
+  let skPosture = 0;
+  let skQiHit = 0;
+  let skAshRes = 0;
+  let skMove = 0;
+  let skYield = 0;
+  let skMasterwork = 0;
+
+  for (const node of SKILL_TREE) {
+    if (!state.skillsUnlocked[node.id]) continue;
+    const ef = node.effect;
+    if (ef.atkPct) skAtkPct += ef.atkPct;
+    if (ef.def) skDef += ef.def;
+    if (ef.maxHp) skHp += ef.maxHp;
+    if (ef.maxSt) skSt += ef.maxSt;
+    if (ef.maxQi) skQi += ef.maxQi;
+    if (ef.crit) skCrit += ef.crit;
+    if (ef.postureBonus) skPosture += ef.postureBonus;
+    if (ef.qiOnHit) skQiHit += ef.qiOnHit;
+    if (ef.ashResist) skAshRes += ef.ashResist;
+    if (ef.moveBonus) skMove += ef.moveBonus;
+    if (ef.yieldBonus) skYield += ef.yieldBonus;
+    if (ef.masterworkBonus) skMasterwork += ef.masterworkBonus;
+  }
+
+  // Hidden Jangseung Shrine permanent blessings
+  let shAtk = 0;
+  let shDef = 0;
+  let shHp = 0;
+  let shCrit = 0;
+  let shPosture = 0;
+  let shQiHit = 0;
+  let shAshRes = 0;
+
+  for (const sh of SHRINE_DEFS) {
+    if (!state.shrinesFound.includes(sh.id)) continue;
+    if (sh.stat.atk) shAtk += sh.stat.atk;
+    if (sh.stat.def) shDef += sh.stat.def;
+    if (sh.stat.maxHp) shHp += sh.stat.maxHp;
+    if (sh.stat.crit) shCrit += sh.stat.crit;
+    if (sh.stat.postureBonus) shPosture += sh.stat.postureBonus;
+    if (sh.stat.qiOnHit) shQiHit += sh.stat.qiOnHit;
+    if (sh.stat.ashResist) shAshRes += sh.stat.ashResist;
+  }
+
+  // Gear Set Bonuses (2-Piece & 3-Piece)
+  const activeSets = getActiveSetBonuses();
+  p.activeSets = activeSets;
+  let setAtkPct = 0;
+  let setDef = 0;
+  let setHp = 0;
+  let setCrit = 0;
+  let setPosture = 0;
+  let setQiHit = 0;
+  let setAshRes = 0;
+  let setMove = 0;
+
+  for (const { set, count } of activeSets) {
+    const bonuses = count >= 3 ? [set.twoPc, set.threePc] : [set.twoPc];
+    for (const b of bonuses) {
+      if (b.atkPct) setAtkPct += b.atkPct;
+      if (b.def) setDef += b.def;
+      if (b.maxHp) setHp += b.maxHp;
+      if (b.crit) setCrit += b.crit;
+      if (b.postureBonus) setPosture += b.postureBonus;
+      if (b.qiOnHit) setQiHit += b.qiOnHit;
+      if (b.ashResist) setAshRes += b.ashResist;
+      if (b.moveBonus) setMove += b.moveBonus;
+    }
+  }
+
+  const rawAtk =
+    9 + (p.lvl - 1) * 4 + (eq.weapon.atk || 0) + (eq.armor.atk || 0) + (eq.talisman.atk || 0) + bondAtk + shAtk;
+  const royalMult = p.allyRoyalBuff > 0 ? 1.2 : 1.0;
+  const baseAtk = Math.round(rawAtk * (1 + skAtkPct + setAtkPct) * royalMult);
+  const baseDef = Math.round(
+    (2 + (p.lvl - 1) * 2 + (eq.weapon.def || 0) + (eq.armor.def || 0) + (eq.talisman.def || 0) + bondDef + skDef + shDef + setDef) *
+      royalMult
+  );
+
+  p.maxHp =
+    115 + (p.lvl - 1) * 24 + (eq.weapon.hp || 0) + (eq.armor.hp || 0) + (eq.talisman.hp || 0) + bondHp + skHp + shHp + setHp;
+  p.maxSt = 100 + skSt;
+  p.maxQi = 100 + skQi;
+  p.atk = state.activeBuffs.atk > 0 ? Math.round(baseAtk * 1.35) : baseAtk;
+  p.def = state.activeBuffs.def > 0 ? baseDef + 12 : baseDef;
+
+  const bowCritBonus = wClass.id === 'gakgung' ? 0.12 : 0;
+  const allyCrit = p.allyCritBuff > 0 ? 0.25 : 0;
+  p.critChance = Math.min(0.85, 0.08 + bondCrit + affixCrit + skCrit + shCrit + setCrit + bowCritBonus + allyCrit);
+  p.postureBonus = (1.0 + affixPosture + skPosture + shPosture + setPosture) * wClass.posture;
+  p.qiOnHit = affixQiHit + skQiHit + shQiHit + setQiHit + Math.floor((state.bonds.yoon || 0) * 0.05);
+  p.ashResist = Math.min(0.95, affixAshRes + skAshRes + shAshRes + setAshRes);
+  p.moveBonus = 1.0 + affixMove + skMove + setMove + Math.min(0.1, (state.bonds.jinho || 0) * 0.001);
+  p.yieldAffixBonus = affixYield + skYield;
+  p.masterworkSkillBonus = skMasterwork;
+
+  if (p.hp > p.maxHp) p.hp = p.maxHp;
+  if (p.qi > p.maxQi) p.qi = p.maxQi;
+  if (p.st > p.maxSt) p.st = p.maxSt;
+  notifyAppearanceUpdate();
+}
+
+export function startNewGamePlus() {
+  state.ngPlus = (state.ngPlus || 0) + 1;
+  state.storyStep = 0;
+  state.clues = [];
+  state.puzzles = { bamboo: [], palace: [] };
+  state.sideQuests = {};
+  state.deductionsDone = [];
+  state.triage = {
+    chulsoo: { treats: 0, cured: false },
+    mina: { treats: 0, cured: false },
+    taeho: { treats: 0, cured: false }
+  };
+  state.player.x = 0;
+  state.player.z = 26;
+  state.player.hp = state.player.maxHp;
+  state.player.ashHeat = 0;
+  state.skillPoints = (state.skillPoints || 0) + 2;
+  state.materials.pearl = (state.materials.pearl || 0) + 2;
+  state.materials.jade = (state.materials.jade || 0) + 3;
+  saveGame();
+  notifyHudUpdate();
+  return state.ngPlus;
+}
+
+export function gainXp(amount) {
+  const p = state.player;
+  const yoonMult = 1 + Math.min(0.25, (state.bonds.yoon || 0) * 0.0025);
+  p.xp += Math.round(amount * yoonMult);
+  while (p.xp >= p.xpNext) {
+    p.xp -= p.xpNext;
+    p.lvl++;
+    state.skillPoints++;
+    p.xpNext = Math.floor(100 * Math.pow(1.36, p.lvl - 1));
+    recalcStats();
+    p.hp = p.maxHp;
+    p.st = p.maxSt;
+    p.ashHeat = 0;
+    playSfx('chime');
+    toast(`LEVEL UP! Reached LV.${p.lvl} (+1 Martial Skill Point!)`, '#f6d58e');
+  }
+  notifyHudUpdate();
+}
+
+export function hasSavedGame() {
+  try {
+    return Boolean(localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY));
+  } catch (e) {
+    return false;
+  }
+}
+
+export function clearSavedGame() {
+  try {
+    localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(LEGACY_SAVE_KEY);
+  } catch (e) {
+    // Ignore
+  }
+}
+
+export function saveGame() {
+  try {
+    const savePos = state.activeDungeon ? state.dungeonReturn : { x: state.player.x, z: state.player.z };
+    const data = {
+      ngPlus: state.ngPlus,
+      timeOfDay: state.timeOfDay,
+      totalHoursElapsed: state.totalHoursElapsed,
+      weather: state.weather,
+      weatherOverride: state.weatherOverride,
+      storyStep: state.storyStep,
+      clues: state.clues,
+      loreUnlocked: state.loreUnlocked,
+      bondEventsDone: state.bondEventsDone,
+      shrinesFound: state.shrinesFound,
+      endingSeen: state.endingSeen,
+      gauntletBestTime: state.gauntletBestTime,
+      relicAura: state.relicAura,
+      puzzles: state.puzzles,
+      sideQuests: state.sideQuests,
+      bounties: state.bounties,
+      triage: state.triage,
+      deductionsDone: state.deductionsDone,
+      equippedDye: state.equippedDye,
+      unlockedDyes: state.unlockedDyes,
+      gardenPlots: state.gardenPlots,
+      activeCompanion: state.activeCompanion,
+      settings: state.settings,
+      waystones: state.waystones,
+      dungeonsCleared: state.dungeonsCleared,
+      bonds: state.bonds,
+      standing: state.standing,
+      skillPoints: state.skillPoints,
+      skillsUnlocked: state.skillsUnlocked,
+      gold: state.gold,
+      elixirs: state.elixirs,
+      buffElixirs: state.buffElixirs,
+      activeBuffs: state.activeBuffs,
+      mastery: state.mastery,
+      materials: state.materials,
+      inventory: state.inventory,
+      equipped: state.equipped,
+      player: {
+        x: savePos.x,
+        z: savePos.z,
+        lvl: state.player.lvl,
+        xp: state.player.xp,
+        xpNext: state.player.xpNext,
+        hp: state.player.hp,
+        stance: state.player.stance
+      }
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch (e) {
+    // Ignore
+  }
+}
+
+export function loadGame() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY);
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    state.ngPlus = d.ngPlus || 0;
+    state.timeOfDay = d.timeOfDay ?? 8.5;
+    state.totalHoursElapsed = d.totalHoursElapsed ?? 0;
+    state.weather = d.weather || 'clear';
+    state.weatherOverride = d.weatherOverride || 'auto';
+    state.storyStep = d.storyStep ?? 0;
+    state.clues = d.clues || [];
+    state.loreUnlocked = d.loreUnlocked || ['lore_outbreak'];
+    state.bondEventsDone = d.bondEventsDone || [];
+    state.shrinesFound = d.shrinesFound || [];
+    state.endingSeen = d.endingSeen || null;
+    state.gauntletBestTime = d.gauntletBestTime ?? null;
+    state.relicAura = Boolean(d.relicAura);
+    state.puzzles = d.puzzles || { bamboo: [], palace: [] };
+    state.sideQuests = d.sideQuests || {};
+    state.bounties = d.bounties || {};
+    if (d.triage) state.triage = Object.assign(state.triage, d.triage);
+    state.deductionsDone = d.deductionsDone || [];
+    state.equippedDye = d.equippedDye || 'celadon';
+    state.unlockedDyes = d.unlockedDyes || ['celadon'];
+    if (Array.isArray(d.gardenPlots) && d.gardenPlots.length === 3) state.gardenPlots = d.gardenPlots;
+    state.activeCompanion = d.activeCompanion || 'seoyeon';
+    if (d.settings) state.settings = Object.assign(state.settings, d.settings);
+    state.waystones = d.waystones || { ws_miryang: true };
+    state.dungeonsCleared = d.dungeonsCleared || {};
+    state.bonds = Object.assign({ seoyeon: 20, jang: 15, jinho: 15, yihwan: 10, yoon: 15 }, d.bonds || {});
+    state.standing = Object.assign({ village: 10, court: 0 }, d.standing || {});
+    state.skillPoints = d.skillPoints ?? 1;
+    state.skillsUnlocked = d.skillsUnlocked || {};
+    state.gold = d.gold ?? 75;
+    state.elixirs = d.elixirs ?? 3;
+    state.buffElixirs = Object.assign({ atk: 0, def: 0, qi: 0 }, d.buffElixirs || {});
+    state.activeBuffs = Object.assign({ atk: 0, def: 0, qi: 0 }, d.activeBuffs || {});
+    state.mastery = Object.assign({ herbalism: 0, mining: 0, fishing: 0, smithing: 0 }, d.mastery || {});
+    state.materials = Object.assign(state.materials, d.materials || {});
+    state.inventory = (d.inventory || []).map((it) => ({
+      temper: 0,
+      affix: null,
+      ...(it.slot === 'weapon' && !it.weaponClass ? { weaponClass: 'hwando' } : {}),
+      ...it
+    }));
+    if (d.equipped) {
+      for (const slot of ['weapon', 'secondaryWeapon', 'armor', 'talisman']) {
+        if (d.equipped[slot]) {
+          state.equipped[slot] = {
+            temper: 0,
+            affix: null,
+            ...((slot === 'weapon' || slot === 'secondaryWeapon') && !d.equipped[slot].weaponClass
+              ? { weaponClass: 'hwando' }
+              : {}),
+            ...d.equipped[slot]
+          };
+        }
+      }
+    }
+    if (d.player) {
+      state.player.x = d.player.x ?? 0;
+      state.player.z = d.player.z ?? 26;
+      state.player.lvl = d.player.lvl ?? 1;
+      state.player.xp = d.player.xp ?? 0;
+      state.player.xpNext = d.player.xpNext ?? 100;
+      state.player.stance = d.player.stance || 'dragon';
+      recalcStats();
+      state.player.hp = Math.min(state.player.maxHp, d.player.hp ?? state.player.maxHp);
+    }
+    notifySettingsApply();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}

@@ -1,0 +1,547 @@
+import { SHRINE_DEFS, WAYSTONES } from '../core/constants.js';
+import { state } from '../core/state.js';
+import { getActiveEnemies } from '../combat/enemies.js';
+import { DUNGEON_DEFS } from '../dungeons/dungeonDefs.js';
+import { getActiveDungeonDef } from '../dungeons/dungeonSystem.js';
+import { npcs } from '../models/npcs.js';
+import { BOUNTY_DEFS } from '../quests/bounties.js';
+import { SIDE_QUESTS, STORY } from '../quests/storyData.js';
+import { worldBarriers, worldColliders } from '../world/collision.js';
+import { interactables, isNightMarketOpen } from '../world/landmarks.js';
+import {
+  BRIDGE_RX,
+  BRIDGE_Z,
+  DOCK_X,
+  DOCK_Z,
+  getGroundHeight,
+  getRegionAt,
+  riverCenterX
+} from '../world/topography.js';
+
+let mmCtx = null;
+let baseMapCanvas = null;
+
+const BASE_SIZE = 640; // 2px per world meter covering [-160, 160]
+const WORLD_SPAN = 320;
+const BASE_PPM = BASE_SIZE / WORLD_SPAN; // 2.0 px/m
+
+function worldToBase(wx, wz) {
+  return [(wx + 160) * BASE_PPM, (wz + 160) * BASE_PPM];
+}
+
+function getMinimapCtx() {
+  if (!mmCtx) {
+    const el = document.getElementById('minimap-canvas');
+    if (el) mmCtx = el.getContext('2d');
+  }
+  return mmCtx;
+}
+
+// Pre-bake a crisp 640x640 Joseon Daedongyeojido-style tactical terrain, road & architecture base layer once
+function ensureBaseMap() {
+  if (baseMapCanvas) return baseMapCanvas;
+  const c = document.createElement('canvas');
+  c.width = BASE_SIZE;
+  c.height = BASE_SIZE;
+  const g = c.getContext('2d');
+
+  // 1. Shaded biome & elevation terrain grid (4m cells, smooth ink-wash palette)
+  const step = 4;
+  for (let wz = -160; wz < 160; wz += step) {
+    for (let wx = -160; wx < 160; wx += step) {
+      const y = getGroundHeight(wx + 2, wz + 2);
+      let fill = '#2b3928'; // Miryang sage hills
+      if (wz < -104) fill = '#2b2429'; // Ashlands & Sanctum
+      else if (wz < -56 && Math.abs(wx) < 34) fill = '#4d483f'; // Gyeongbok Palace plateau
+      else if (wx > 36 && wz < 6) fill = '#3e322a'; // Scorched Eastern Kilns
+      else if (wx < -36 && wz < 14) fill = '#203b26'; // Whispering Bamboo Forest
+      else if (y > 3.2) fill = '#374831'; // Highland contour lift
+      else if (y > 1.8) fill = '#31422c';
+
+      const [bx, bz] = worldToBase(wx, wz);
+      g.fillStyle = fill;
+      g.fillRect(bx, bz, step * BASE_PPM + 0.5, step * BASE_PPM + 0.5);
+
+      // Subtle contour ridge ink line where elevation changes steeply
+      const yn = getGroundHeight(wx + 6, wz + 2);
+      if (Math.abs(yn - y) > 0.72) {
+        g.fillStyle = 'rgba(240, 226, 200, 0.08)';
+        g.fillRect(bx, bz, step * BASE_PPM, 1.5);
+      }
+    }
+  }
+
+  // 2. Dirt & Stone Roads
+  g.fillStyle = '#6c5c45';
+  // North-South King's Road (x=0, z from -106 to +35)
+  const [rx1, rz1] = worldToBase(-4.2, -106);
+  g.fillRect(rx1, rz1, 8.4 * BASE_PPM, 141 * BASE_PPM);
+  // East-West Road (z=-2, x from -68 to +68)
+  const [ex1, ez1] = worldToBase(-68, -6.0);
+  g.fillRect(ex1, ez1, 136 * BASE_PPM, 8.0 * BASE_PPM);
+
+  // Miryang Cobblestone Plaza
+  const [px, pz] = worldToBase(0, 22);
+  g.fillStyle = '#82735a';
+  g.beginPath();
+  g.arc(px, pz, 11.5 * BASE_PPM, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = 'rgba(217, 174, 89, 0.45)';
+  g.lineWidth = 2;
+  g.stroke();
+
+  // Gyeongbok Palace Courtyard & Royal Eodo Walkway
+  const [palX, palZ] = worldToBase(-17, -95);
+  g.fillStyle = '#736b5c';
+  g.fillRect(palX, palZ, 34 * BASE_PPM, 34 * BASE_PPM);
+  g.strokeStyle = 'rgba(217, 174, 89, 0.48)';
+  g.lineWidth = 2.2;
+  g.strokeRect(palX, palZ, 34 * BASE_PPM, 34 * BASE_PPM);
+
+  // 3. Flowing Miryang River + Pale Bank Rim
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  const strokeRiver = (width, color) => {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.beginPath();
+    for (let wz = -160; wz <= 160; wz += 4) {
+      const [mx, mz] = worldToBase(riverCenterX(wz), wz);
+      if (wz === -160) g.moveTo(mx, mz);
+      else g.lineTo(mx, mz);
+    }
+    g.stroke();
+  };
+  strokeRiver(13.2 * BASE_PPM, '#77a8aa');
+  strokeRiver(11.0 * BASE_PPM, '#246c7d');
+  strokeRiver(5.2 * BASE_PPM, '#2d8496');
+
+  // Hongyegyo Wooden Arch Bridge & Village Fishing Dock
+  const [brX, brZ] = worldToBase(BRIDGE_RX - 8.5, BRIDGE_Z - 3.6);
+  g.fillStyle = '#b48a54';
+  g.fillRect(brX, brZ, 17 * BASE_PPM, 7.2 * BASE_PPM);
+  g.strokeStyle = '#f0e2c8';
+  g.lineWidth = 1.6;
+  g.strokeRect(brX, brZ, 17 * BASE_PPM, 7.2 * BASE_PPM);
+
+  const [dkX, dkZ] = worldToBase(DOCK_X - 4.0, DOCK_Z - 2.6);
+  g.fillStyle = '#9c7548';
+  g.fillRect(dkX, dkZ, 8 * BASE_PPM, 5.2 * BASE_PPM);
+
+  // 4. Actual Building Footprints & Walls from worldColliders (OBB Hanoks, Clinic, Forge, Palace Halls)
+  for (const col of worldColliders) {
+    if (col.type !== 'box') continue;
+    const [bx, bz] = worldToBase(col.x, col.z);
+    g.save();
+    g.translate(bx, bz);
+    g.rotate(col.rot || 0);
+    g.fillStyle = '#2d333d';
+    g.strokeStyle = '#d9ae59';
+    g.lineWidth = 1.5;
+    g.fillRect(-col.hx * BASE_PPM, -col.hz * BASE_PPM, col.hx * 2 * BASE_PPM, col.hz * 2 * BASE_PPM);
+    g.strokeRect(-col.hx * BASE_PPM, -col.hz * BASE_PPM, col.hx * 2 * BASE_PPM, col.hz * 2 * BASE_PPM);
+    g.restore();
+  }
+
+  baseMapCanvas = c;
+  return baseMapCanvas;
+}
+
+function getActiveBountyTags() {
+  const tags = new Set();
+  for (const b of BOUNTY_DEFS) {
+    const st = state.bounties?.[b.id];
+    if (st && st.active && st.prog < b.need) tags.add(b.tag);
+  }
+  return tags;
+}
+
+function drawDiamond(ctx, x, y, r, fill, stroke = null) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = fill;
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-r, -r, r * 2, r * 2);
+  }
+  ctx.restore();
+}
+
+export function drawMinimap() {
+  const ctx = getMinimapCtx();
+  if (!ctx) return;
+
+  const W = 208;
+  const cx = W / 2;
+  const cy = W / 2;
+  const R = cx - 4;
+  const p = state.player;
+  const dg = getActiveDungeonDef();
+  const rotateMap = state.settings?.minimapRotate !== false;
+  // Camera looks from (+sin(yaw), +cos(yaw)) toward player => forward vector is (-sin(yaw), -cos(yaw)).
+  // Rotating world coordinates by +cam.yaw maps camera forward cleanly to straight UP (-Y on canvas)!
+  const mapRot = rotateMap ? state.cam.yaw : 0;
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
+
+  ctx.clearRect(0, 0, W, W);
+
+  // Clip everything inside circular lens
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.clip();
+
+  ctx.fillStyle = dg ? '#151218' : '#1d221c';
+  ctx.fillRect(0, 0, W, W);
+
+  // Apply world-space rotation around player center
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(mapRot);
+
+  if (dg) {
+    // Detailed Subterranean Dungeon Vault Schematic
+    const scale = 2.6;
+    const rx = (dg.bounds.minX - p.x) * scale;
+    const rz = (dg.bounds.minZ - p.z) * scale;
+    const rw = (dg.bounds.maxX - dg.bounds.minX) * scale;
+    const rh = (dg.bounds.maxZ - dg.bounds.minZ) * scale;
+
+    // Chamber floor & nave runner
+    ctx.fillStyle = '#241e26';
+    ctx.fillRect(rx, rz, rw, rh);
+    ctx.fillStyle = 'rgba(130, 102, 74, 0.35)';
+    ctx.fillRect(-p.x * scale - 2.2 * scale, rz + 8, 4.4 * scale, rh - 16);
+
+    // Flanking glowing energy channels
+    ctx.fillStyle = dg.isGauntlet ? 'rgba(251, 191, 36, 0.32)' : 'rgba(96, 165, 250, 0.32)';
+    ctx.fillRect(rx + 2, rz + 6, 4.5, rh - 12);
+    ctx.fillRect(rx + rw - 6.5, rz + 6, 4.5, rh - 12);
+
+    // Stone walls outline
+    ctx.strokeStyle = dg.isGauntlet ? '#fbbf24' : '#d9ae59';
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(rx, rz, rw, rh);
+
+    // Stone Pillars & Boss Dais Ring
+    ctx.fillStyle = '#5a4e46';
+    for (const pz of [2, -9, -20, -31]) {
+      for (const px of [-6.9, 6.9]) {
+        ctx.beginPath();
+        ctx.arc((px - p.x) * scale, (pz - p.z) * scale, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const daisZ = dg.isGauntlet ? -27.5 : -30;
+    ctx.strokeStyle = 'rgba(246, 213, 142, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(-p.x * scale, (daisZ - p.z) * scale, 6.5 * scale, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Reliquary Chest (Gold Star Diamond)
+    drawDiamond(ctx, (dg.chestPos.x - p.x) * scale, (dg.chestPos.z - p.z) * scale, 5.2, '#fbbf24', '#fff6e5');
+
+    // Exit Portal (Jade Circle)
+    ctx.fillStyle = '#7ee0c3';
+    ctx.beginPath();
+    ctx.arc((dg.exitPos.x - p.x) * scale, (dg.exitPos.z - p.z) * scale, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dungeon Enemies & Bosses
+    for (const e of getActiveEnemies()) {
+      if (e.dead) continue;
+      const ex = (e.x - p.x) * scale;
+      const ez = (e.z - p.z) * scale;
+      ctx.fillStyle = e.isBoss ? '#ef4444' : '#f87171';
+      ctx.beginPath();
+      ctx.arc(ex, ez, e.isBoss ? 5.6 : 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      if (e.isBoss) {
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+    }
+  } else {
+    // Detailed Overworld Pre-Baked Ink-Wash Base Layer
+    const scale = 1.45; // px per world meter on minimap
+    const base = ensureBaseMap();
+    const [pbx, pbz] = worldToBase(p.x, p.z);
+    const ratio = scale / BASE_PPM;
+    ctx.drawImage(base, -pbx * ratio, -pbz * ratio, BASE_SIZE * ratio, BASE_SIZE * ratio);
+
+    // Active Locked Story Talisman Barriers (dashed vermilion lines)
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 2.4;
+    for (const b of worldBarriers) {
+      if (state.storyStep >= b.minStep) continue;
+      const bx = (b.x - p.x) * scale;
+      const bz = (b.z - p.z) * scale;
+      ctx.beginPath();
+      if (b.hx >= b.hz) {
+        ctx.moveTo(bx - b.hx * scale, bz);
+        ctx.lineTo(bx + b.hx * scale, bz);
+      } else {
+        ctx.moveTo(bx, bz - b.hz * scale);
+        ctx.lineTo(bx, bz + b.hz * scale);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Waystones (Celadon Diamonds)
+    for (const ws of WAYSTONES) {
+      const wx = (ws.x - p.x) * scale;
+      const wz = (ws.z - p.z) * scale;
+      if (Math.hypot(wx, wz) > R + 10) continue;
+      const attuned = Boolean(state.waystones[ws.id]);
+      drawDiamond(ctx, wx, wz, 3.6, attuned ? '#7ee0c3' : '#2f3d39', '#d9ae59');
+    }
+
+    // Scout Jin-ho Gathering Radar (Affinity >= 25)
+    if ((state.bonds.jinho || 0) >= 25) {
+      for (const it of interactables) {
+        if (it.type !== 'gather' || it.cd > 0) continue;
+        const gx = (it.x - p.x) * scale;
+        const gz = (it.z - p.z) * scale;
+        if (Math.hypot(gx, gz) > R + 6) continue;
+        ctx.fillStyle = it.kind === 'herb' ? '#4ade80' : it.kind === 'fish' ? '#38bdf8' : '#cbd5e1';
+        ctx.fillRect(gx - 2, gz - 2, 4, 4);
+      }
+    }
+
+    // Hidden Jangseung Shrines (Golden Stars)
+    for (const sh of SHRINE_DEFS) {
+      if (state.shrinesFound.includes(sh.id)) continue;
+      const sx = (sh.x - p.x) * scale;
+      const sz = (sh.z - p.z) * scale;
+      if (Math.hypot(sx, sz) > R + 8) continue;
+      drawDiamond(ctx, sx, sz, 3.8, '#fbbf24', '#fff7cc');
+    }
+
+    // Night Market Stall Lantern (19:00–05:00)
+    if (isNightMarketOpen()) {
+      const nmx = (7.2 - p.x) * scale;
+      const nmz = (22.8 - p.z) * scale;
+      ctx.fillStyle = '#d8b4fe';
+      ctx.beginPath();
+      ctx.arc(nmx, nmz, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    // 4 Dungeon Portals (Purple / Gold Diamonds)
+    for (const d of DUNGEON_DEFS) {
+      const dx = (d.portalPos.x - p.x) * scale;
+      const dz = (d.portalPos.z - p.z) * scale;
+      if (Math.hypot(dx, dz) > R + 12) continue;
+      const col = d.isGauntlet ? '#fbbf24' : state.storyStep >= d.minStep ? '#c084fc' : '#64748b';
+      drawDiamond(ctx, dx, dz, 4.8, col, '#181410');
+    }
+
+    // Key Named NPCs, Clinic (+), Forge (Hammer), and Side-Quest (! / ?) Glyphs
+    for (const n of npcs) {
+      if (n.nightOnly && !isNightMarketOpen()) continue;
+      const nx = (n.x - p.x) * scale;
+      const nz = (n.z - p.z) * scale;
+      if (Math.hypot(nx, nz) > R + 12) continue;
+
+      // Counter-rotate glyph so symbols stay upright regardless of map rotation!
+      ctx.save();
+      ctx.translate(nx, nz);
+      ctx.rotate(-mapRot);
+      if (n.id === 'seoyeon') {
+        // Clinic emerald cross
+        ctx.fillStyle = '#112a22';
+        ctx.beginPath();
+        ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#6ee7b7';
+        ctx.fillRect(-1.6, -4.4, 3.2, 8.8);
+        ctx.fillRect(-4.4, -1.6, 8.8, 3.2);
+      } else if (n.id === 'jang') {
+        // Forge golden anvil marker
+        ctx.fillStyle = '#2d1c10';
+        ctx.beginPath();
+        ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-4.2, -2.2, 8.4, 2.8);
+        ctx.fillRect(-2.2, 0.4, 4.4, 3.2);
+      } else if (n.sqId) {
+        const sqDef = SIDE_QUESTS.find((q) => q.id === n.sqId);
+        const sqState = state.sideQuests[n.sqId];
+        if (sqDef && (!sqState || !sqState.done)) {
+          const ready =
+            sqState?.accepted &&
+            (sqDef.type === 'gather'
+              ? (state.materials[sqDef.mat] || 0) >= sqDef.need
+              : (sqState.prog || 0) >= sqDef.need);
+          ctx.fillStyle = ready ? '#14532d' : '#3a2210';
+          ctx.beginPath();
+          ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = ready ? '#6ee7b7' : '#fbbf24';
+          ctx.font = 'bold 11px Cinzel, serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(ready ? '?' : '!', 0, 0.5);
+        }
+      } else if (n.isStory) {
+        ctx.fillStyle = '#7ee0c3';
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#13100d';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Overworld Enemies + Active Bounty Target Pulsing Rings
+    const bountyTags = getActiveBountyTags();
+    for (const e of getActiveEnemies()) {
+      if (e.dead) continue;
+      const ex = (e.x - p.x) * scale;
+      const ez = (e.z - p.z) * scale;
+      if (Math.hypot(ex, ez) > R + 12) continue;
+      const isBounty = bountyTags.has(e.tag);
+
+      if (isBounty) {
+        ctx.strokeStyle = `rgba(251, 191, 36, ${0.55 + pulse * 0.45})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(ex, ez, 6.5 + pulse * 2.2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = e.isBoss ? '#ef4444' : '#f87171';
+      ctx.beginPath();
+      ctx.arc(ex, ez, e.isBoss ? 5.2 : 3.1, 0, Math.PI * 2);
+      ctx.fill();
+      if (e.isBoss) {
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+    }
+
+    // Story Objective Beacon (inside lens) OR Rim-Pinned Directional Chevron (outside lens)
+    const cur = STORY[Math.min(state.storyStep, STORY.length - 1)];
+    const tx = (cur.target.x - p.x) * scale;
+    const tz = (cur.target.z - p.z) * scale;
+    const tDist = Math.hypot(tx, tz);
+    if (tDist <= R - 12) {
+      ctx.strokeStyle = `rgba(246, 213, 142, ${0.45 + pulse * 0.55})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tx, tz, 6.5 + pulse * 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(tx, tz, 4.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const ang = Math.atan2(tz, tx);
+      const rimR = R - 10;
+      const pxRim = Math.cos(ang) * rimR;
+      const pzRim = Math.sin(ang) * rimR;
+      ctx.save();
+      ctx.translate(pxRim, pzRim);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = '#181410';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(8, 0);
+      ctx.lineTo(-5, -5.5);
+      ctx.lineTo(-2.5, 0);
+      ctx.lineTo(-5, 5.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  ctx.restore(); // End world rotation
+
+  // Subtle Camera View Cone (FOV wedge showing screen forward direction!)
+  const camScreenAngle = rotateMap ? -Math.PI / 2 : -Math.PI / 2 - state.cam.yaw;
+  ctx.save();
+  ctx.translate(cx, cy);
+  const coneGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 44);
+  coneGrad.addColorStop(0, 'rgba(126, 224, 195, 0.26)');
+  coneGrad.addColorStop(1, 'rgba(126, 224, 195, 0.0)');
+  ctx.fillStyle = coneGrad;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, 44, camScreenAngle - 0.52, camScreenAngle + 0.52);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Player Facing Arrow (accurate in both Rotate-with-Camera and Lock-North-Up modes!)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-p.facing + Math.PI + mapRot);
+  ctx.fillStyle = '#7ee0c3';
+  ctx.strokeStyle = '#13100d';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, -9.5);
+  ctx.lineTo(6.5, 6.5);
+  ctx.lineTo(0, 3.5);
+  ctx.lineTo(-6.5, 6.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // Subtle Inner Vignette Ring
+  const rimGrad = ctx.createRadialGradient(cx, cy, R - 18, cx, cy, R);
+  rimGrad.addColorStop(0, 'rgba(0,0,0,0)');
+  rimGrad.addColorStop(1, 'rgba(10,8,6,0.65)');
+  ctx.fillStyle = rimGrad;
+  ctx.fillRect(0, 0, W, W);
+
+  ctx.restore(); // End circular clip
+
+  // Rotating Brass Cardinal 'N' (북) Seal Marker on Outer Rim
+  const nAngle = -Math.PI / 2 + mapRot;
+  const nx = cx + Math.cos(nAngle) * (R - 7);
+  const ny = cy + Math.sin(nAngle) * (R - 7);
+  ctx.fillStyle = '#b52b23';
+  ctx.strokeStyle = '#f6d58e';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(nx, ny, 8.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#fff6e5';
+  ctx.font = '800 10px Cinzel, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('N', nx, ny + 0.5);
+
+  // Update Region + Objective Distance Pill under Minimap
+  const pill = document.getElementById('minimap-region-pill');
+  if (pill) {
+    if (dg) {
+      pill.textContent = dg.name;
+    } else {
+      const reg = getRegionAt(p.x, p.z);
+      const cur = STORY[Math.min(state.storyStep, STORY.length - 1)];
+      const distM = Math.round(Math.hypot(cur.target.x - p.x, cur.target.z - p.z));
+      pill.textContent = `${reg.en} · ${distM}m`;
+    }
+  }
+}

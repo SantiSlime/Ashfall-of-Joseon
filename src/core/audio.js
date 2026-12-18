@@ -1,0 +1,194 @@
+// Procedural Web Audio Synthesizer — Joseon martial, artisan & musical SFX (no external URLs)
+let audioCtx = null;
+let muted = false;
+
+export function isMuted() {
+  return muted;
+}
+
+export function toggleMute() {
+  muted = !muted;
+  return muted;
+}
+
+export function ensureAudio() {
+  if (muted) return null;
+  if (!audioCtx) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    audioCtx = new AudioCtx();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+export function playSfx(type) {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  if (type === 'slash' || type === 'heavy_slash' || type === 'spear') {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = type === 'spear' ? 'triangle' : 'sawtooth';
+    const startF = type === 'heavy_slash' ? 230 : type === 'spear' ? 480 : 340;
+    const endF = type === 'heavy_slash' ? 58 : type === 'spear' ? 140 : 95;
+    const dur = type === 'heavy_slash' ? 0.17 : 0.12;
+    osc.frequency.setValueAtTime(startF, now);
+    osc.frequency.exponentialRampToValueAtTime(endF, now + dur);
+    gain.gain.setValueAtTime(type === 'heavy_slash' ? 0.14 : 0.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.01);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  } else if (type === 'bow') {
+    // Gakgung composite horn bow string twang + arrow whistle
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.09);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  } else if (type === 'anvil' || type === 'mine') {
+    // Ringing Joseon blacksmith anvil / pickaxe resonance
+    const base = type === 'anvil' ? 860 : 520;
+    [base, base * 1.48, base * 2.15].forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.96, now + 0.28);
+      gain.gain.setValueAtTime(0.12 / (idx + 1), now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.start(now);
+      osc.stop(now + 0.32);
+    });
+  } else if (type === 'shrine') {
+    // Deep Korean temple bronze bell (Beomjong)
+    [196, 392, 587.33].forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      gain.gain.setValueAtTime(0.13 / (idx + 1), now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+      osc.start(now);
+      osc.stop(now + 1.2);
+    });
+  } else if (type === 'hit' || type === 'crit') {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(type === 'crit' ? 260 : 165, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+    gain.gain.setValueAtTime(type === 'crit' ? 0.22 : 0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.start(now);
+    osc.stop(now + 0.19);
+  } else if (type === 'parry' || type === 'execute') {
+    const freqs = type === 'execute' ? [740, 1110, 1660] : [980, 1480];
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now + idx * 0.025);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.42, now + 0.24);
+      gain.gain.setValueAtTime(0.14 / (idx + 1), now + idx * 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+      osc.start(now + idx * 0.025);
+      osc.stop(now + 0.36);
+    });
+  } else if (type === 'shadowstep' || type === 'stance') {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(type === 'shadowstep' ? 420 : 330, now);
+    osc.frequency.exponentialRampToValueAtTime(type === 'shadowstep' ? 880 : 523.25, now + 0.16);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.start(now);
+    osc.stop(now + 0.19);
+  } else if (type === 'chime' || type === 'portal') {
+    const notes = type === 'portal' ? [392, 440, 523.25, 659.25, 783.99] : [523.25, 659.25, 783.99];
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'sine';
+    notes.forEach((n, i) => osc.frequency.setValueAtTime(n, now + i * 0.09));
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + notes.length * 0.12 + 0.18);
+    osc.start(now);
+    osc.stop(now + notes.length * 0.12 + 0.2);
+  } else if (type === 'roar') {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(118, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.58);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+    osc.start(now);
+    osc.stop(now + 0.64);
+  } else if (type === 'boom') {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(98, now);
+    osc.frequency.exponentialRampToValueAtTime(26, now + 0.32);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+    osc.start(now);
+    osc.stop(now + 0.36);
+  } else if (type === 'shield_clang') {
+    // Heavy bronze Joseon Bangpae shield deflection clang
+    [420, 690, 1180].forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.88, now + 0.16);
+      gain.gain.setValueAtTime(0.13 / (idx + 1), now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.2);
+    });
+  } else if (type === 'ultimate') {
+    // Dramatic Ohaeng Awakening celestial gong + rising pentatonic chord
+    [146.83, 293.66, 440, 587.33, 880].forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = idx === 0 ? 'sawtooth' : 'sine';
+      osc.frequency.setValueAtTime(f, now + idx * 0.03);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.03, now + 0.72);
+      gain.gain.setValueAtTime(0.13 / (1 + idx * 0.35), now + idx * 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+      osc.start(now + idx * 0.03);
+      osc.stop(now + 0.9);
+    });
+  }
+}

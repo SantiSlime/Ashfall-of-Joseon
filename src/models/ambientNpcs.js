@@ -1,0 +1,344 @@
+import { overworldGroup } from '../core/scene.js';
+import { state } from '../core/state.js';
+import { getTerrainHeight } from '../world/topography.js';
+import { createJoseonCharacter } from './characterBuilder.js';
+
+// 10 Environmental Joseon Villagers, Patrol Guards, Scholars, Herbalists & Children with 24-Hour Daily Routines
+export const ambientNpcs = [];
+
+const AMBIENT_DEFS = [
+  {
+    id: 'amb_sunja',
+    name: 'Auntie Sun-ja',
+    role: 'Miryang Villager',
+    seal: '촌',
+    speed: 1.75,
+    look: { coat: 0x6b7b5c, trim: 0xf0e2c8, skirt: true, prop: 'basket' },
+    schedule: {
+      dawn: [{ x: -1.8, z: 21.8, act: 'Drawing fresh water at the Well' }, { x: 4.5, z: 27.5, act: 'Sweeping market square' }],
+      day: [{ x: 4.5, z: 27.5, act: 'Browsing market stalls' }, { x: -4.5, z: 28.5, act: 'Chatting with Weaver Ok-bun' }],
+      dusk: [{ x: 8.5, z: 18.0, act: 'Lighting evening prayers at Clinic' }],
+      night: [{ x: 10.5, z: 30.2, act: 'Resting by warm Hanok lanterns' }]
+    },
+    chatter: {
+      dawn: ['Fresh morning water... wait, why does the rope smell of cinnabar?', 'May the river stay cool today.'],
+      day: ['Ok-bun’s herbal sachets help the children sleep.', 'Have you heard? A rare peddler opens a stall after dusk!'],
+      dusk: ['Light the Seokdeung lanterns before night falls.', 'Three lanterns burn for Miryang’s sick tonight.'],
+      night: ['Stay warm by the Hanok eaves.', 'Did you see Peddler Im’s purple lantern glowing in the square?']
+    }
+  },
+  {
+    id: 'amb_minho',
+    name: 'Apprentice Min-ho',
+    role: 'Clinic Herbalist',
+    seal: '약',
+    speed: 2.0,
+    look: { coat: 0x3b6e64, trim: 0xe2d5b8, prop: 'basket' },
+    schedule: {
+      dawn: [{ x: 9.2, z: 13.8, act: 'Hanging herbs to dry' }, { x: 11.2, z: 17.5, act: 'Checking Seo-yeon’s mortar' }],
+      day: [{ x: 16.5, z: 6.5, act: 'Gathering wild Moon-Root' }, { x: 9.2, z: 13.8, act: 'Sorting medicinal bundles' }],
+      dusk: [{ x: 10.5, z: 17.2, act: 'Steeping evening decoctions' }],
+      night: [{ x: 11.5, z: 18.8, act: 'Keeping night watch at the Clinic' }]
+    },
+    chatter: {
+      dawn: ['Moon-Root Ginseng keeps its potency best when picked at dawn.', 'Healer Seo-yeon hasn’t slept since Day 1.'],
+      day: ['Simmering elixirs carefully yields extra bottles!', 'Ash-Bloom Mugwort grows thicker across the western bridge.'],
+      dusk: ['The evening brew is nearly ready.', 'Drink Blight-Ward Elixir before entering the Sunken Kilns!'],
+      night: ['Keeping the clinic braziers steady through the night.', 'Thank heavens you are unaffected by the ember-fever.']
+    }
+  },
+  {
+    id: 'amb_dohyun',
+    name: 'Watchman Do-hyun',
+    role: 'Miryang Night Watch',
+    seal: '순',
+    speed: 2.2,
+    carriesNightLantern: true,
+    look: { coat: 0x263547, trim: 0xc83b32, hat: 'gat', prop: 'hwando', lantern: true },
+    schedule: {
+      dawn: [{ x: -3.5, z: 4.5, act: 'Guarding the Jangseung Gate' }, { x: 3.5, z: 4.5, act: 'Inspecting North Road' }],
+      day: [{ x: -3.5, z: 4.5, act: 'Watching the village road' }, { x: -16.5, z: -1.0, act: 'Checking Hongyegyo approach' }],
+      dusk: [{ x: -4.2, z: 18.5, act: 'Lighting evening watch lantern' }, { x: 4.2, z: 9.5, act: 'Patrolling village square' }],
+      night: [
+        { x: -4.2, z: 25.0, act: 'Night patrol — South Square' },
+        { x: 4.2, z: 11.0, act: 'Night patrol — North Gate' },
+        { x: -3.5, z: 3.5, act: 'Night patrol — Jangseung Totems' }
+      ]
+    },
+    chatter: {
+      dawn: ['All quiet along the North Road at dawn.', 'Keep your blade honed—Ash Husks roam west of the river.'],
+      day: ['I heard a hidden Jangseung Shrine stands up the northern riverbend!', 'Watch for golden glints before enemy strikes—parry them!'],
+      dusk: ['Lanterns up! Watch the shadows past the bridge.', 'Peddler Im will set up his Night Market stall soon.'],
+      night: ['All’s well in Miryang! Stay within the lantern light.', 'My Cheongsachorong keeps the chill away on night patrol.']
+    }
+  },
+  {
+    id: 'amb_jeongwoo',
+    name: 'Scholar Jeong-woo',
+    role: 'Seowon Confucian Scholar',
+    seal: '학',
+    speed: 1.65,
+    look: { coat: 0xd8cdb8, trim: 0x2a4566, hat: 'gat', prop: 'scroll' },
+    schedule: {
+      dawn: [{ x: 3.2, z: 24.5, act: 'Reciting morning classics' }, { x: 8.5, z: 28.5, act: 'Discussing court news' }],
+      day: [{ x: 1.5, z: -38.0, act: 'Traveling the Royal Road' }, { x: 5.5, z: 24.0, act: 'Studying village inscriptions' }],
+      dusk: [{ x: -19.0, z: 3.0, act: 'Admiring dusk over the river' }],
+      night: [{ x: 2.8, z: 27.2, act: 'Reading scrolls by the Waystone' }]
+    },
+    chatter: {
+      dawn: ['The ancients wrote of Five-Element harmony: Water, Wood, Fire.', 'Lady Yoon Seo-ha knows more about Gyeongbok than she lets on.'],
+      day: ['Why would Chief Minister Cho silence the Royal Medicine Bureau?', 'Four ancient Jangseung Shrines lie hidden in Joseon’s hills.'],
+      dusk: ['Look how the Yudeung lanterns drift upon the dusk river...', 'Even in dark days, Joseon’s beauty endures.'],
+      night: ['Starlight over Miryang... may Day 7 never claim this valley.', 'The celadon Waystone hums softly after midnight.']
+    }
+  },
+  {
+    id: 'amb_jimin',
+    name: 'Young Ji-min',
+    role: 'Village Child',
+    seal: '동',
+    speed: 2.55,
+    look: { coat: 0xc95b6c, trim: 0xf6d58e, scale: 0.72 },
+    schedule: {
+      dawn: [{ x: -5.5, z: 26.5, act: 'Waking up in the square' }, { x: 2.5, z: 23.0, act: 'Chasing falling blossoms' }],
+      day: [
+        { x: -3.2, z: 25.5, act: 'Catching cherry petals' },
+        { x: 4.0, z: 20.5, act: 'Playing tag near the clinic' },
+        { x: -2.0, z: 16.5, act: 'Watching Master Jang’s sparks' }
+      ],
+      dusk: [{ x: -6.5, z: 30.0, act: 'Heading home before dark' }],
+      night: [{ x: -9.5, z: 30.5, act: 'Listening to bedtime folktales' }]
+    },
+    chatter: {
+      dawn: ['Look! Pink petals are falling everywhere!', 'Are you a real royal swordsman?!'],
+      day: ['Master Jang’s forge sparks fly like fireflies!', 'Catch a Spirit Koi for me, please!'],
+      dusk: ['Mother says I must come inside when the red lanterns light.', 'Goodnight, traveler!'],
+      night: ['Shh... I’m peeking out at the purple Night Market lantern!', 'The fireflies look like tiny stars!']
+    }
+  },
+  {
+    id: 'amb_guk',
+    name: 'Apprentice Guk',
+    role: 'Smithy Apprentice',
+    seal: '철',
+    speed: 1.9,
+    look: { coat: 0x4b382c, trim: 0xd9ae59, prop: 'hammer' },
+    schedule: {
+      dawn: [{ x: -8.0, z: 14.5, act: 'Stoking Master Jang’s hearth' }],
+      day: [{ x: -8.0, z: 14.5, act: 'Pumping the forge bellows' }, { x: -13.5, z: 21.5, act: 'Hauling Miryang iron ore' }],
+      dusk: [{ x: -5.5, z: 20.5, act: 'Cooling off by the well' }],
+      night: [{ x: -10.5, z: 15.0, act: 'Banking the forge coals' }]
+    },
+    chatter: {
+      dawn: ['Phew! Getting the charcoal white-hot before Master Jang strikes!', 'Bring Celadon Jade to temper past +2!'],
+      day: ['Hit the anvil right on the golden ring for a Masterwork Surge!', 'Master Jang can forge Jangchang spears and Gakgung bows too!'],
+      dusk: ['My arms ache, yet the forge fire feels comforting.', 'Salvage spare loot in your Satchel whenever you run low on iron.'],
+      night: ['Coals banked till sunrise.', 'Even at night the smithy hearth warms the lane.']
+    }
+  },
+  {
+    id: 'amb_dalsoo',
+    name: 'Angler Dal-soo',
+    role: 'River Fisherman',
+    seal: '어',
+    speed: 1.85,
+    look: { coat: 0x455a66, trim: 0xc9b898, hat: 'satgat', prop: 'staff' },
+    schedule: {
+      dawn: [{ x: -21.5, z: 6.0, act: 'Checking morning nets' }, { x: -24.5, z: 5.5, act: 'Walking to the dock' }],
+      day: [{ x: -24.5, z: 5.5, act: 'Watching Spirit Koi leap' }, { x: -21.0, z: -1.5, act: 'Admiring Hongyegyo Bridge' }],
+      dusk: [{ x: -22.5, z: 6.5, act: 'Floating a wish lantern' }],
+      night: [{ x: -12.5, z: 26.5, act: 'Returning to Miryang village' }]
+    },
+    chatter: {
+      dawn: ['Spirit Koi bite best when you reel smoothly inside the golden band!', 'Wait for a Moonlight Pearl—worth its weight in gold!'],
+      day: ['Higher Fishing Mastery widens your golden catch zone!', 'A shrine sits tucked further north along this riverbank.'],
+      dusk: ['The Yudeung lanterns carry our prayers downriver.', 'Rest easy tonight, friend.'],
+      night: ['The river mist rises thick after dark.', 'Good evening from the Miryang square!']
+    }
+  },
+  {
+    id: 'amb_haerin',
+    name: 'Peddler Hae-rin',
+    role: 'Silk & Pottery Merchant',
+    seal: '상',
+    speed: 1.75,
+    look: { coat: 0x8f4354, trim: 0xf6d58e, skirt: true },
+    schedule: {
+      dawn: [{ x: 5.2, z: 27.0, act: 'Arranging celadon bowls' }],
+      day: [{ x: 5.2, z: 27.0, act: 'Calling to market shoppers' }, { x: -5.2, z: 27.0, act: 'Trading silk bolts' }],
+      dusk: [{ x: 5.5, z: 23.0, act: 'Greeting Night Market arrivals' }],
+      night: [{ x: 5.0, z: 22.8, act: 'Admiring Peddler Im’s rare curios' }]
+    },
+    chatter: {
+      dawn: ['Finest Miryang silk and celadon bowls!', 'Trade slowed since the outbreak began...'],
+      day: ['If you clear the Hall of Nine Cinders, the whole province will sing your name!', 'Give companions their Loved gifts for twice the Inyeon affinity!'],
+      dusk: ['Peddler Im’s Night Market opens at 19:00—don’t miss his rare weapons!', 'Tap the Sun Dial if you wish to wait until nightfall.'],
+      night: ['Peddler Im carries spears, horn bows, and Moonlight Pearls!', 'Night markets bring hope back to Miryang.']
+    }
+  },
+  {
+    id: 'amb_palace_han',
+    name: 'Royal Guard Han',
+    role: 'Gyeongbok Sentry',
+    seal: '금',
+    speed: 2.1,
+    carriesNightLantern: true,
+    look: { coat: 0x82221e, trim: 0xf6d58e, hat: 'gat', prop: 'hwando', lantern: true },
+    schedule: {
+      dawn: [{ x: -4.8, z: -66.0, act: 'Morning watch at Palace Courtyard' }, { x: 4.8, z: -66.0, act: 'Inspecting royal steps' }],
+      day: [{ x: -4.8, z: -74.0, act: 'Standing guard by rank stones' }, { x: 4.8, z: -74.0, act: 'Patrolling Gyeongbok terrace' }],
+      dusk: [{ x: -4.8, z: -78.0, act: 'Lighting palace lanterns' }],
+      night: [{ x: -4.8, z: -68.0, act: 'Night watch — South Gate' }, { x: 4.8, z: -80.0, act: 'Night watch — Geunjeongjeon' }]
+    },
+    chatter: {
+      dawn: ['The Crown Prince awaits true proof from Miryang.', 'Stand tall in the royal courtyard.'],
+      day: ['Rumor says an unmarked shrine lies among the pines east of the palace.', 'Lord Cho’s faction watches every step we take.'],
+      dusk: ['Dusk falls over Geunjeongjeon.', 'Only the pure-hearted may unseal the courtyard braziers.'],
+      night: ['Hold your lantern high—shadow assassins prowl the Forbidden Archive.', 'For His Highness, Prince Yi Hwan!']
+    }
+  },
+  {
+    id: 'amb_yeon',
+    name: 'Grandmother Yeon',
+    role: 'Village Elder',
+    seal: '로',
+    speed: 1.3,
+    look: { coat: 0x7c7468, trim: 0xf0e2c8, skirt: true, prop: 'staff' },
+    schedule: {
+      dawn: [{ x: 11.5, z: 29.5, act: 'Warming in morning sunlight' }],
+      day: [{ x: 3.0, z: 30.5, act: 'Strolling past the market' }, { x: 11.0, z: 29.5, act: 'Tending courtyard jars' }],
+      dusk: [{ x: 9.0, z: 20.5, act: 'Checking on the clinic patients' }],
+      night: [{ x: 11.5, z: 30.5, act: 'Resting indoors by hearthlight' }]
+    },
+    chatter: {
+      dawn: ['Ah, twenty winters ago a royal physician carried a glowing infant to Miryang...', 'Your kindness reminds me of old Joseon.'],
+      day: ['Bless you for aiding Miryang’s folk.', 'If you seek truth, speak often with Lady Yoon Seo-ha.'],
+      dusk: ['Seven days pass swiftly as cherry blossoms in wind.', 'Come back safely from the northern palace, child.'],
+      night: ['May the ancestors guard your steps tonight.', 'Rest well when the moon is high.']
+    }
+  }
+];
+
+function getPhaseKey(hour) {
+  if (hour >= 5.5 && hour < 8.5) return 'dawn';
+  if (hour >= 8.5 && hour < 17.0) return 'day';
+  if (hour >= 17.0 && hour < 19.5) return 'dusk';
+  return 'night';
+}
+
+export function buildAmbientNpcs() {
+  for (const def of AMBIENT_DEFS) {
+    const startPt = def.schedule.day[0];
+    const rig = createJoseonCharacter(def.look);
+    const y = getTerrainHeight(startPt.x, startPt.z);
+    rig.root.position.set(startPt.x, y, startPt.z);
+    overworldGroup.add(rig.root);
+
+    ambientNpcs.push({
+      ...def,
+      rig,
+      x: startPt.x,
+      z: startPt.z,
+      y,
+      facing: 0,
+      wpIdx: 0,
+      waitTimer: 1 + Math.random() * 4,
+      animT: Math.random() * 6,
+      speech: '',
+      speechTimer: 0.5 + Math.random() * 3.5,
+      speechShowTimer: 0,
+      currentActivity: startPt.act,
+      isAmbient: true
+    });
+  }
+}
+
+export function getAmbientNpcDialogueText(npc) {
+  const phase = getPhaseKey(state.timeOfDay);
+  const pool = npc.chatter[phase] || npc.chatter.day;
+  const line = pool[Math.floor(Math.random() * pool.length)];
+  const dayNote =
+    state.storyStep >= 12
+      ? ' The Ashfall is finally over—Miryang celebrates your courage!'
+      : state.storyStep >= 8
+        ? ' The ash haze grows thicker each evening... please hurry to Gyeongbok!'
+        : '';
+  return `[${npc.currentActivity}] "${line}${dayNote}"`;
+}
+
+export function updateAmbientNpcs(dt, player) {
+  const phase = getPhaseKey(state.timeOfDay);
+  const isNight = phase === 'night' || phase === 'dusk';
+
+  for (const n of ambientNpcs) {
+    const route = n.schedule[phase] || n.schedule.day;
+    if (n.wpIdx >= route.length) n.wpIdx = 0;
+    const target = route[n.wpIdx];
+    n.currentActivity = target.act;
+
+    // Show handheld lantern only at dusk & night for patrol guards
+    if (n.rig.handLantern) {
+      n.rig.handLantern.visible = isNight;
+    }
+
+    const dxP = player.x - n.x;
+    const dzP = player.z - n.z;
+    const distP = Math.hypot(dxP, dzP);
+
+    // Pause and face protagonist politely when very close
+    if (distP < 3.4) {
+      n.facing = Math.atan2(dxP, dzP);
+      n.rig.leftLeg.rotation.x = 0;
+      n.rig.rightLeg.rotation.x = 0;
+      n.rig.leftArm.rotation.x = n.rig.handLantern?.visible ? -0.55 : 0;
+      n.rig.rightArm.rotation.x = 0;
+    } else {
+      const dx = target.x - n.x;
+      const dz = target.z - n.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.35) {
+        n.facing = Math.atan2(dx, dz);
+        const step = Math.min(d, n.speed * dt);
+        n.x += (dx / d) * step;
+        n.z += (dz / d) * step;
+        n.animT += dt;
+        const sw = Math.sin(n.animT * 7.2) * 0.55;
+        n.rig.leftLeg.rotation.x = sw;
+        n.rig.rightLeg.rotation.x = -sw;
+        n.rig.leftArm.rotation.x = n.rig.handLantern?.visible ? -0.65 : -sw * 0.55;
+        n.rig.rightArm.rotation.x = sw * 0.55;
+      } else {
+        n.rig.leftLeg.rotation.x = 0;
+        n.rig.rightLeg.rotation.x = 0;
+        n.rig.leftArm.rotation.x = n.rig.handLantern?.visible ? -0.6 : 0;
+        n.rig.rightArm.rotation.x = Math.sin(n.animT * 2.2) * 0.08;
+        n.animT += dt;
+        n.waitTimer -= dt;
+        if (n.waitTimer <= 0) {
+          n.waitTimer = 4.5 + Math.random() * 5.5;
+          n.wpIdx = (n.wpIdx + 1) % route.length;
+        }
+      }
+    }
+
+    // Periodic ambient overhead speech bubble when near player
+    if (n.speechShowTimer > 0) {
+      n.speechShowTimer -= dt;
+      if (n.speechShowTimer <= 0) n.speech = '';
+    } else {
+      n.speechTimer -= dt;
+      if (n.speechTimer <= 0) {
+        n.speechTimer = 11 + Math.random() * 14;
+        if (distP < 17) {
+          const pool = n.chatter[phase] || n.chatter.day;
+          n.speech = pool[Math.floor(Math.random() * pool.length)];
+          n.speechShowTimer = 4.5;
+        }
+      }
+    }
+
+    n.y = getTerrainHeight(n.x, n.z);
+    n.rig.root.position.set(n.x, n.y, n.z);
+    n.rig.root.rotation.y = n.facing;
+  }
+}

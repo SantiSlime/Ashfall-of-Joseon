@@ -1,0 +1,72 @@
+import * as THREE from 'three';
+import { playSfx } from '../core/audio.js';
+import { effectsGroup } from '../core/scene.js';
+import { state } from '../core/state.js';
+import { addCameraShake, spawnBurstVfx, spawnSlashVfx } from '../combat/vfx.js';
+import { popWorldText } from '../ui/notifications.js';
+import { getTerrainHeight } from '../world/topography.js';
+
+// Expanding crimson/ember ground AoE danger zones
+export const bossHazards = [];
+
+export function clearBossHazards() {
+  while (bossHazards.length) {
+    const h = bossHazards.pop();
+    effectsGroup.remove(h.outer, h.fill);
+  }
+}
+
+export function spawnBossHazard(x, z, radius, delay, dmg, color = 0xef4444) {
+  const y = getTerrainHeight(x, z) + 0.12;
+  const outer = new THREE.Mesh(
+    new THREE.RingGeometry(radius - 0.18, radius, 32),
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+  );
+  outer.rotation.x = -Math.PI / 2;
+  outer.position.set(x, y, z);
+
+  const fill = new THREE.Mesh(
+    new THREE.CircleGeometry(radius, 32),
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.34 })
+  );
+  fill.rotation.x = -Math.PI / 2;
+  fill.position.set(x, y - 0.02, z);
+  fill.scale.set(0.05, 0.05, 1);
+
+  effectsGroup.add(outer, fill);
+  bossHazards.push({ x, z, radius, delay, elapsed: 0, dmg, color, outer, fill });
+}
+
+export function updateBossHazards(dt, onDamagePlayer) {
+  const p = state.player;
+  for (let i = bossHazards.length - 1; i >= 0; i--) {
+    const h = bossHazards[i];
+    h.elapsed += dt;
+    const pct = Math.min(1, h.elapsed / h.delay);
+    h.fill.scale.set(pct, pct, 1);
+    if (h.elapsed >= h.delay) {
+      playSfx('boom');
+      addCameraShake(0.32);
+      const hy = getTerrainHeight(h.x, h.z);
+      spawnBurstVfx(h.x, hy + 0.6, h.z, h.color, 10);
+      const d = Math.hypot(p.x - h.x, p.z - h.z);
+      if (d <= h.radius + 0.45) {
+        if (p.dodgeTimer > 0) {
+          p.shadowstepBuff = 3.5;
+          p.qi = Math.min(p.maxQi, p.qi + 15);
+          p.st = Math.min(p.maxSt, p.st + 20);
+          playSfx('shadowstep');
+          popWorldText(p.x, p.y + 2.35, p.z, 'SHADOWSTEP!', '#7ee0c3', 19);
+        } else {
+          if (p.ashWardTimer <= 0) {
+            p.ashHeat = Math.min(100, p.ashHeat + Math.round(22 * (1 - p.ashResist)));
+          }
+          onDamagePlayer(h.dmg, false);
+        }
+      }
+      spawnSlashVfx(h.x, hy + 0.4, h.z, 0, h.radius, h.color);
+      effectsGroup.remove(h.outer, h.fill);
+      bossHazards.splice(i, 1);
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "ashfall-of-joseon",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ASHFALL OF JOSEON (재의 조선) — Open-World Joseon Action RPG built with Vite and Three.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "vite": "^6.1.0"
+  }
+}
