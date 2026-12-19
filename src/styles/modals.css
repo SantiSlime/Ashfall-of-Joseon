@@ -129,3 +129,51 @@
   height: 100%;
   transition: width 0.2s ease-out;
 }
+
+#title-screen .hanji-scroll,
+#intro-screen .hanji-scroll,
+#dialogue-modal .hanji-scroll,
+#fishing-modal .hanji-scroll {
+  max-height: 90dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 680px), (max-height: 540px) {
+  #title-screen,
+  #intro-screen {
+    padding: max(10px, var(--safe-t)) max(12px, var(--safe-r)) max(10px, var(--safe-b)) max(12px, var(--safe-l));
+  }
+
+  #title-screen .hanji-scroll,
+  #intro-screen .hanji-scroll {
+    padding: 14px 15px !important;
+  }
+
+  #intro-body,
+  #dlg-text {
+    font-size: 13.5px !important;
+    line-height: 1.45 !important;
+    margin-bottom: 10px !important;
+  }
+
+  #dialogue-modal {
+    padding: 8px max(10px, var(--safe-r)) max(10px, var(--safe-b)) max(10px, var(--safe-l));
+  }
+
+  #dialogue-modal .hanji-scroll {
+    padding: 11px 13px !important;
+    max-height: 76dvh;
+  }
+
+  #toast-wrap {
+    top: max(48px, calc(var(--safe-t) + 42px));
+    width: min(86dvw, 310px);
+    gap: 4px;
+  }
+
+  #toast-wrap .lacquer-panel {
+    padding: 4px 10px !important;
+    font-size: 11px !important;
+  }
+}

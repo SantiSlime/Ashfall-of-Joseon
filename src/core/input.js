@@ -172,7 +172,7 @@ export function initInput(canvas, handlers) {
   const joyKnob = document.getElementById('joystick-knob');
 
   function updateJoy(tx, ty) {
-    const maxR = 46;
+    const maxR = Math.max(28, (joyBase.offsetWidth || 100) * 0.38);
     let dx = tx - joy.cx;
     let dy = ty - joy.cy;
     const d = Math.hypot(dx, dy);
@@ -193,8 +193,8 @@ export function initInput(canvas, handlers) {
       const t = e.changedTouches[0];
       const zoneRect = joyZone.getBoundingClientRect();
       const baseHalf = joyBase.offsetWidth / 2;
-      const localX = Math.max(baseHalf + 12, Math.min(zoneRect.width - baseHalf - 8, t.clientX - zoneRect.left));
-      const localY = Math.max(baseHalf + 8, Math.min(zoneRect.height - baseHalf - 12, t.clientY - zoneRect.top));
+      const localX = Math.max(baseHalf + 6, Math.min(zoneRect.width - baseHalf - 6, t.clientX - zoneRect.left));
+      const localY = Math.max(baseHalf + 6, Math.min(zoneRect.height - baseHalf - 6, t.clientY - zoneRect.top));
       joyBase.style.left = `${localX - baseHalf}px`;
       joyBase.style.bottom = `${zoneRect.height - localY - baseHalf}px`;
       joy.id = t.identifier;

@@ -203,6 +203,14 @@ function boot() {
     });
   }
 
+  const coachTipBtn = document.getElementById('btn-coach-tip');
+  if (coachTipBtn) {
+    coachTipBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('guide-coach')?.classList.toggle('tip-open');
+    });
+  }
+
   initInput(canvas, {
     doAttack,
     doDodge,

@@ -17,9 +17,10 @@ export function applyMobileSettings() {
   const s = state.settings || { quality: 'high', hudScale: 1.0, leftHanded: false };
   applyGraphicsQuality(s.quality);
   document.body.classList.toggle('left-handed', Boolean(s.leftHanded));
+  document.documentElement.style.setProperty('--user-hud-scale', String(s.hudScale || 1.0));
   const cluster = document.getElementById('combat-cluster');
   if (cluster) {
-    cluster.style.transform = `scale(${s.hudScale || 1.0})`;
+    cluster.style.transform = '';
   }
 }
 

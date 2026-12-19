@@ -571,6 +571,20 @@
   display: none;
   pointer-events: none;
   transform-origin: bottom right;
+  transform: scale(calc(var(--cluster-base-scale) * var(--user-hud-scale)));
+}
+
+.coach-tip-toggle {
+  display: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  padding: 0;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--gold-bright);
+  align-items: center;
+  justify-content: center;
 }
 
 .c-btn {
@@ -734,44 +748,6 @@
   }
 }
 
-@media (orientation: portrait) {
-  .minimap-frame {
-    width: 88px;
-    height: 88px;
-  }
-  #joystick-base {
-    width: 108px;
-    height: 108px;
-    bottom: max(84px, calc(var(--safe-b) + 74px));
-    left: max(14px, var(--safe-l));
-  }
-  #combat-cluster {
-    transform: scale(0.88);
-    transform-origin: bottom right;
-    bottom: max(76px, calc(var(--safe-b) + 68px));
-  }
-  #tactical-dock {
-    bottom: max(12px, var(--safe-b));
-    gap: 8px;
-    padding: 5px 9px;
-  }
-  .interact-pill {
-    bottom: max(224px, calc(var(--safe-b) + 214px));
-  }
-}
-
-#btn-photo-exit {
-  position: fixed;
-  bottom: max(18px, var(--safe-b));
-  right: max(18px, var(--safe-r));
-  z-index: 60;
-  padding: 9px 16px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
 body.left-handed #joystick-capture {
   left: auto;
   right: 0;
@@ -786,4 +762,445 @@ body.left-handed #combat-cluster {
   right: auto;
   left: max(14px, var(--safe-l));
   transform-origin: bottom left;
+}
+
+/* =====================================================================
+   COMPACT MOBILE SHARED BASE (iPhone 18 Pro Max Portrait & Landscape)
+   ===================================================================== */
+@media (max-width: 680px), (max-height: 540px) {
+  #hud-layer {
+    padding: max(4px, var(--safe-t)) max(6px, var(--safe-r)) max(4px, var(--safe-b)) max(6px, var(--safe-l));
+  }
+
+  .status-wrap {
+    gap: 4px;
+    max-width: 184px;
+  }
+
+  .medallion-row {
+    padding: 4px 7px 4px 4px;
+    gap: 6px;
+    border-radius: 22px 8px 8px 22px;
+  }
+
+  .level-crest {
+    width: 30px;
+    height: 30px;
+  }
+
+  .crest-lbl {
+    font-size: 6.5px !important;
+  }
+
+  .crest-num {
+    font-size: 12.5px !important;
+  }
+
+  .bars-col {
+    min-width: 82px;
+    gap: 2.5px;
+  }
+
+  .act-seal {
+    font-size: 7.5px !important;
+    padding: 1.5px 4px !important;
+  }
+
+  .hud-gold {
+    font-size: 9.5px !important;
+  }
+
+  .taper-bar {
+    height: 6px;
+  }
+
+  .taper-bar.sm {
+    height: 3.5px;
+  }
+
+  .quest-ribbon {
+    padding: 3px 6px;
+    min-width: 0;
+  }
+
+  .quest-title {
+    font-size: 9px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .quest-dist {
+    font-size: 8.5px !important;
+    flex-shrink: 0;
+  }
+
+  .quest-obj {
+    display: none;
+  }
+
+  .wind-btn {
+    width: 26px;
+    font-size: 12px;
+  }
+
+  .buff-pill {
+    padding: 2px 6px;
+    font-size: 8.5px;
+  }
+
+  .guide-coach {
+    padding: 4px 7px;
+    gap: 3px;
+    border-radius: 7px;
+  }
+
+  .coach-tag {
+    font-size: 7.5px !important;
+    padding: 1.5px 4px !important;
+  }
+
+  .coach-title {
+    font-size: 9.5px !important;
+  }
+
+  .coach-tip-toggle {
+    display: inline-flex;
+  }
+
+  .coach-tip {
+    display: none;
+    font-size: 10px !important;
+    line-height: 1.28 !important;
+  }
+
+  .guide-coach.tip-open .coach-tip {
+    display: block;
+  }
+
+  .coach-tasks {
+    gap: 3px;
+  }
+
+  .coach-pill {
+    font-size: 7.5px;
+    padding: 1.5px 5px;
+  }
+
+  #boss-hud {
+    padding: 4px 8px;
+  }
+
+  .minimap-frame {
+    width: 64px;
+    height: 64px;
+    padding: 2.5px;
+  }
+
+  .minimap-region-pill {
+    font-size: 7.5px;
+    padding: 1px 6px;
+    max-width: 114px;
+  }
+
+  .time-dial {
+    min-width: 38px;
+    padding: 3px 5px;
+    border-radius: 8px;
+  }
+
+  .time-dial .time-phase {
+    display: none;
+  }
+
+  .icon-bar {
+    gap: 5px;
+  }
+
+  .hud-icon-btn {
+    width: 32px;
+    height: 32px;
+    margin-bottom: 9px;
+  }
+
+  .hud-icon-btn svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .hud-icon-btn span.tiny-lbl {
+    font-size: 7px;
+    bottom: -10px;
+  }
+
+  .sp-badge {
+    min-width: 14px;
+    height: 14px;
+    font-size: 8px;
+    top: -3px;
+    right: -3px;
+  }
+
+  .hud-drawer {
+    min-width: 112px;
+    padding: 5px;
+    gap: 4px;
+  }
+
+  .drawer-btn {
+    padding: 5px 8px;
+    font-size: 9.5px;
+    gap: 6px;
+  }
+
+  .dock-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .dock-btn svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .dock-sub {
+    font-size: 6.5px;
+  }
+
+  #swap-kr,
+  #stance-kr,
+  #ally-seal {
+    font-size: 10.5px !important;
+  }
+
+  .interact-pill {
+    height: 34px;
+    padding: 0 13px;
+    font-size: 10px;
+    gap: 6px;
+  }
+
+  #region-banner {
+    top: max(54px, calc(var(--safe-t) + 46px));
+    padding: 5px 18px;
+  }
+
+  #rb-en {
+    font-size: 15px !important;
+  }
+
+  .npc-tag {
+    transform: translate(-50%, -100%) scale(0.86);
+  }
+
+  .speech-bubble {
+    max-width: 145px;
+    font-size: 9.5px;
+    padding: 2px 7px;
+  }
+}
+
+/* =====================================================================
+   MOBILE PORTRAIT (e.g. iPhone 18 Pro Max 440x956)
+   2-Row Top Grid (Zero Horizontal Overlap) + Cleanly Separated Bottom Controls
+   ===================================================================== */
+@media (max-width: 680px) and (orientation: portrait) {
+  :root {
+    --cluster-base-scale: 0.68;
+  }
+
+  .hud-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 5px 6px;
+  }
+
+  .status-wrap {
+    grid-column: 1;
+    grid-row: 1;
+    max-width: 186px;
+  }
+
+  .top-right-wrap {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 5px;
+  }
+
+  .top-center-col {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    max-width: 100%;
+    width: 100%;
+  }
+
+  #boss-hud {
+    width: 100%;
+    max-width: 320px;
+  }
+
+  .minimap-row {
+    gap: 5px;
+    align-items: center;
+  }
+
+  #tactical-dock {
+    bottom: max(10px, var(--safe-b));
+    gap: 6px;
+    padding: 4px 8px;
+  }
+
+  #joystick-capture {
+    bottom: max(58px, calc(var(--safe-b) + 50px));
+    width: min(38dvw, 156px);
+    height: 156px;
+  }
+
+  #joystick-base {
+    width: 86px;
+    height: 86px;
+    left: max(12px, var(--safe-l));
+    bottom: 14px;
+  }
+
+  #joystick-knob {
+    width: 36px;
+    height: 36px;
+  }
+
+  #combat-cluster {
+    right: max(8px, var(--safe-r));
+    bottom: max(64px, calc(var(--safe-b) + 56px));
+  }
+
+  .interact-pill {
+    bottom: max(226px, calc(var(--safe-b) + 216px));
+  }
+
+  body.left-handed #joystick-capture {
+    left: auto;
+    right: 0;
+  }
+
+  body.left-handed #joystick-base {
+    left: auto;
+    right: max(12px, var(--safe-r));
+  }
+
+  body.left-handed #combat-cluster {
+    right: auto;
+    left: max(8px, var(--safe-l));
+  }
+}
+
+/* =====================================================================
+   MOBILE LANDSCAPE (e.g. iPhone 18 Pro Max 956x440)
+   Side-by-Side Top-Right Bar (82px Tall) + Compact 0.64 Cluster (Zero Edge Collision!)
+   ===================================================================== */
+@media (max-height: 540px) and (orientation: landscape) {
+  :root {
+    --cluster-base-scale: 0.64;
+  }
+
+  .hud-top {
+    gap: 6px;
+  }
+
+  .status-wrap {
+    max-width: 174px;
+  }
+
+  .top-center-col {
+    flex: 0 1 256px;
+    max-width: min(260px, 31dvw);
+  }
+
+  #boss-hud {
+    width: min(260px, 32dvw);
+  }
+
+  /* Place 4 compact menu icons beside the 64px minimap instead of stacking below it */
+  .top-right-wrap {
+    flex-direction: row-reverse;
+    align-items: flex-start;
+    gap: 6px;
+    position: relative;
+  }
+
+  .minimap-row {
+    gap: 5px;
+    align-items: flex-start;
+  }
+
+  .icon-bar {
+    margin-top: 2px;
+  }
+
+  .hud-drawer {
+    position: absolute;
+    top: 46px;
+    right: 72px;
+    z-index: 25;
+  }
+
+  #tactical-dock {
+    bottom: max(8px, var(--safe-b));
+    gap: 6px;
+    padding: 4px 8px;
+  }
+
+  .dock-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  #joystick-capture {
+    width: min(26dvw, 180px);
+    height: min(42dvh, 165px);
+  }
+
+  #joystick-base {
+    width: 84px;
+    height: 84px;
+    left: max(12px, var(--safe-l));
+    bottom: max(12px, var(--safe-b));
+  }
+
+  #joystick-knob {
+    width: 34px;
+    height: 34px;
+  }
+
+  #combat-cluster {
+    right: max(8px, var(--safe-r));
+    bottom: max(8px, var(--safe-b));
+  }
+
+  .interact-pill {
+    bottom: max(58px, calc(var(--safe-b) + 50px));
+  }
+
+  body.left-handed #joystick-base {
+    left: auto;
+    right: max(12px, var(--safe-r));
+  }
+
+  body.left-handed #combat-cluster {
+    right: auto;
+    left: max(8px, var(--safe-l));
+    transform-origin: bottom left;
+  }
+}
+
+#btn-photo-exit {
+  position: fixed;
+  bottom: max(18px, var(--safe-b));
+  right: max(18px, var(--safe-r));
+  z-index: 60;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }

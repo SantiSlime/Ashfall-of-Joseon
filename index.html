@@ -81,13 +81,13 @@
       <div class="status-wrap hud-interactive">
         <div class="lacquer-panel medallion-row">
           <div class="level-crest">
-            <span class="font-cinzel" style="font-size:8px; color:var(--gold);">LV</span>
-            <span id="hud-lvl" class="font-cinzel" style="font-size:16px; font-weight:800; color:var(--hanji); line-height:1;">1</span>
+            <span class="font-cinzel crest-lbl" style="font-size:8px; color:var(--gold);">LV</span>
+            <span id="hud-lvl" class="font-cinzel crest-num" style="font-size:16px; font-weight:800; color:var(--hanji); line-height:1;">1</span>
           </div>
           <div class="bars-col">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-              <span id="hud-act-seal" class="dojang-seal" style="font-size:9px; padding:2px 5px;">EVE OF ASH</span>
-              <span id="hud-gold" class="font-cinzel" style="font-size:11px; color:var(--gold-bright); font-weight:700;">75 냥</span>
+              <span id="hud-act-seal" class="dojang-seal act-seal" style="font-size:9px; padding:2px 5px;">EVE OF ASH</span>
+              <span id="hud-gold" class="font-cinzel hud-gold" style="font-size:11px; color:var(--gold-bright); font-weight:700;">75 냥</span>
             </div>
             <div class="taper-bar"><div id="bar-hp" class="taper-fill bar-hp-fill" style="width:100%"></div></div>
             <div class="taper-bar sm"><div id="bar-qi" class="taper-fill bar-qi-fill" style="width:45%"></div></div>
@@ -97,11 +97,11 @@
         </div>
         <div class="quest-row">
           <button id="btn-quest-ribbon" class="lacquer-panel quest-ribbon" style="border-top:none; border-right:none; border-bottom:1px solid rgba(217,174,89,0.28); flex:1;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <span id="hud-quest-title" class="font-cinzel" style="font-size:11px; font-weight:700; color:var(--gold-bright);">PROLOGUE · Eve of Ash</span>
-              <span id="hud-quest-dist" style="font-size:10px; color:var(--jade-bright); font-weight:700;">10m</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+              <span id="hud-quest-title" class="font-cinzel quest-title" style="font-size:11px; font-weight:700; color:var(--gold-bright);">PROLOGUE · Eve of Ash</span>
+              <span id="hud-quest-dist" class="quest-dist" style="font-size:10px; color:var(--jade-bright); font-weight:700;">10m</span>
             </div>
-            <div id="hud-quest-obj" style="font-size:12px; color:var(--hanji); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:214px;">
+            <div id="hud-quest-obj" class="quest-obj" style="font-size:12px; color:var(--hanji); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:214px;">
               Walk Miryang Square &amp; speak with Scout Jin-ho.
             </div>
           </button>
@@ -128,14 +128,17 @@
       <!-- TOP-CENTER SLOT: PROLOGUE COACH STRIP & BOSS HUD -->
       <div class="top-center-col">
         <div id="guide-coach" class="lacquer-panel guide-coach hud-interactive" style="display:none;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%;">
-            <div style="display:flex; align-items:center; gap:6px;">
-              <span id="coach-tag" class="dojang-seal" style="font-size:8.5px; padding:2px 5px;">PROLOGUE 1/6</span>
-              <span id="coach-title" class="font-cinzel" style="font-size:11.5px; font-weight:700; color:var(--gold-bright);">Awaken in Miryang</span>
+          <div class="coach-head" style="display:flex; justify-content:space-between; align-items:center; gap:6px; width:100%;">
+            <div style="display:flex; align-items:center; gap:5px; min-width:0;">
+              <span id="coach-tag" class="dojang-seal coach-tag" style="font-size:8.5px; padding:2px 5px; flex-shrink:0;">PROLOGUE 1/6</span>
+              <span id="coach-title" class="font-cinzel coach-title" style="font-size:11.5px; font-weight:700; color:var(--gold-bright); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Awaken in Miryang</span>
             </div>
-            <button id="btn-skip-prologue" class="gilded-btn font-cinzel" style="padding:2px 7px; border-radius:5px; font-size:8.5px; color:var(--hanji-dim);" title="Skip Prologue straight to Day 1/7">SKIP</button>
+            <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
+              <button id="btn-coach-tip" class="gilded-btn font-cinzel coach-tip-toggle" title="Toggle Hint Details">?</button>
+              <button id="btn-skip-prologue" class="gilded-btn font-cinzel" style="padding:2px 7px; border-radius:5px; font-size:8.5px; color:var(--hanji-dim);" title="Skip Prologue straight to Day 1/7">SKIP</button>
+            </div>
           </div>
-          <div id="coach-tip" style="font-size:11.5px; color:var(--hanji); line-height:1.32; text-align:left; width:100%;"></div>
+          <div id="coach-tip" class="coach-tip" style="font-size:11.5px; color:var(--hanji); line-height:1.32; text-align:left; width:100%;"></div>
           <div id="coach-tasks" class="coach-tasks"></div>
         </div>
 
@@ -160,7 +163,7 @@
           <button id="btn-time-dial" class="lacquer-panel time-dial" title="Tap to Advance Time (+4h)">
             <span id="time-icon" style="font-size:15px; line-height:1;">☀️</span>
             <span id="time-text" class="font-cinzel" style="font-size:10px; color:var(--gold-bright); font-weight:700; margin-top:2px;">08:30</span>
-            <span id="time-phase" style="font-size:9px; color:var(--hanji-dim);">Morning</span>
+            <span id="time-phase" class="time-phase" style="font-size:9px; color:var(--hanji-dim);">Morning</span>
           </button>
           <div class="minimap-col">
             <div id="btn-minimap" class="minimap-frame" title="Daedongyeojido World Map, Waystones & Vaults (M)">
@@ -255,7 +258,7 @@
   <!-- LEFT-THUMB FLOATING MULTI-TOUCH JOYSTICK -->
   <div id="joystick-capture">
     <div id="joystick-base">
-      <svg width="108" height="108" viewBox="0 0 100 100" style="position:absolute; opacity:0.45; pointer-events:none;">
+      <svg class="joy-compass" viewBox="0 0 100 100" style="width:88%; height:88%; position:absolute; opacity:0.45; pointer-events:none;">
         <circle cx="50" cy="50" r="46" fill="none" stroke="#d9ae59" stroke-width="1" stroke-dasharray="4 4"/>
         <path d="M50 4 L53 12 L47 12 Z M50 96 L53 88 L47 88 Z M4 50 L12 53 L12 47 Z M96 50 L88 53 L88 47 Z" fill="#d9ae59"/>
       </svg>
