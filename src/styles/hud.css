@@ -954,30 +954,30 @@ body.left-handed #combat-cluster {
   }
 
   .dock-btn {
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
   }
 
   .dock-btn svg {
-    width: 17px;
-    height: 17px;
+    width: 19px;
+    height: 19px;
   }
 
   .dock-sub {
-    font-size: 6.5px;
+    font-size: 7px;
   }
 
   #swap-kr,
   #stance-kr,
   #ally-seal {
-    font-size: 10.5px !important;
+    font-size: 12px !important;
   }
 
   .interact-pill {
-    height: 34px;
-    padding: 0 13px;
-    font-size: 10px;
-    gap: 6px;
+    height: 38px;
+    padding: 0 15px;
+    font-size: 11px;
+    gap: 7px;
   }
 
   #region-banner {
@@ -1002,11 +1002,11 @@ body.left-handed #combat-cluster {
 
 /* =====================================================================
    MOBILE PORTRAIT (e.g. iPhone 18 Pro Max 440x956)
-   2-Row Top Grid (Zero Horizontal Overlap) + Cleanly Separated Bottom Controls
+   2-Row Top Grid (Zero Horizontal Overlap) + Comfortable Scaled Bottom Controls
    ===================================================================== */
 @media (max-width: 680px) and (orientation: portrait) {
   :root {
-    --cluster-base-scale: 0.68;
+    --cluster-base-scale: 0.84;
   }
 
   .hud-top {
@@ -1047,35 +1047,35 @@ body.left-handed #combat-cluster {
 
   #tactical-dock {
     bottom: max(10px, var(--safe-b));
-    gap: 6px;
-    padding: 4px 8px;
+    gap: 8px;
+    padding: 5px 10px;
   }
 
   #joystick-capture {
-    bottom: max(58px, calc(var(--safe-b) + 50px));
-    width: min(38dvw, 156px);
-    height: 156px;
+    bottom: max(68px, calc(var(--safe-b) + 60px));
+    width: min(44dvw, 185px);
+    height: 185px;
   }
 
   #joystick-base {
-    width: 86px;
-    height: 86px;
-    left: max(12px, var(--safe-l));
+    width: 112px;
+    height: 112px;
+    left: max(14px, var(--safe-l));
     bottom: 14px;
   }
 
   #joystick-knob {
-    width: 36px;
-    height: 36px;
+    width: 46px;
+    height: 46px;
   }
 
   #combat-cluster {
     right: max(8px, var(--safe-r));
-    bottom: max(64px, calc(var(--safe-b) + 56px));
+    bottom: max(74px, calc(var(--safe-b) + 66px));
   }
 
   .interact-pill {
-    bottom: max(226px, calc(var(--safe-b) + 216px));
+    bottom: max(274px, calc(var(--safe-b) + 266px));
   }
 
   body.left-handed #joystick-capture {
@@ -1085,7 +1085,7 @@ body.left-handed #combat-cluster {
 
   body.left-handed #joystick-base {
     left: auto;
-    right: max(12px, var(--safe-r));
+    right: max(14px, var(--safe-r));
   }
 
   body.left-handed #combat-cluster {
@@ -1096,11 +1096,11 @@ body.left-handed #combat-cluster {
 
 /* =====================================================================
    MOBILE LANDSCAPE (e.g. iPhone 18 Pro Max 956x440)
-   Side-by-Side Top-Right Bar (82px Tall) + Compact 0.64 Cluster (Zero Edge Collision!)
+   Side-by-Side Top-Right Bar (82px Tall) + Ergonomic 0.80 Cluster (Zero Collision!)
    ===================================================================== */
 @media (max-height: 540px) and (orientation: landscape) {
   :root {
-    --cluster-base-scale: 0.64;
+    --cluster-base-scale: 0.8;
   }
 
   .hud-top {
@@ -1146,49 +1146,49 @@ body.left-handed #combat-cluster {
 
   #tactical-dock {
     bottom: max(8px, var(--safe-b));
-    gap: 6px;
-    padding: 4px 8px;
+    gap: 8px;
+    padding: 5px 9px;
   }
 
   .dock-btn {
-    width: 36px;
-    height: 36px;
+    width: 42px;
+    height: 42px;
   }
 
   #joystick-capture {
-    width: min(26dvw, 180px);
-    height: min(42dvh, 165px);
+    width: min(30dvw, 210px);
+    height: min(46dvh, 185px);
   }
 
   #joystick-base {
-    width: 84px;
-    height: 84px;
-    left: max(12px, var(--safe-l));
+    width: 108px;
+    height: 108px;
+    left: max(14px, var(--safe-l));
     bottom: max(12px, var(--safe-b));
   }
 
   #joystick-knob {
-    width: 34px;
-    height: 34px;
+    width: 44px;
+    height: 44px;
   }
 
   #combat-cluster {
-    right: max(8px, var(--safe-r));
-    bottom: max(8px, var(--safe-b));
+    right: max(10px, var(--safe-r));
+    bottom: max(10px, var(--safe-b));
   }
 
   .interact-pill {
-    bottom: max(58px, calc(var(--safe-b) + 50px));
+    bottom: max(68px, calc(var(--safe-b) + 60px));
   }
 
   body.left-handed #joystick-base {
     left: auto;
-    right: max(12px, var(--safe-r));
+    right: max(14px, var(--safe-r));
   }
 
   body.left-handed #combat-cluster {
     right: auto;
-    left: max(8px, var(--safe-l));
+    left: max(10px, var(--safe-l));
     transform-origin: bottom left;
   }
 }
