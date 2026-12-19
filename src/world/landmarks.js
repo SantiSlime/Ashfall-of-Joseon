@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { applyAnimeStylize } from '../core/animeShader.js';
 import { SHRINE_DEFS, WATER_Y, WAYSTONES } from '../core/constants.js';
 import { nightLights, overworldGroup, windowMats } from '../core/scene.js';
 import { state } from '../core/state.js';
+import { DUNGEON_DEFS } from '../dungeons/dungeonDefs.js';
 import { addBarrier, addBoxCol, addCircleCol } from './collision.js';
 import { TEX } from './textures.js';
 import { BRIDGE_RX, BRIDGE_Z, DOCK_X, DOCK_Z, getGroundHeight, getTerrainHeight } from './topography.js';
@@ -13,7 +15,69 @@ let nightMarketGroup = null;
 let vigilLanternGroup = null;
 let festivalLanternGroup = null;
 let royalBannersGroup = null;
+let mooredBoat = null;
 const swayingBanners = [];
+const swayingLanterns = [];
+const animatedFlames = [];
+
+function createSculptedSpiritFlame(colorHex, scale = 1.0) {
+  const grp = new THREE.Group();
+  const outerMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9 });
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
+  const mainPts = [
+    new THREE.Vector2(0.01, 0),
+    new THREE.Vector2(0.16, 0.08),
+    new THREE.Vector2(0.14, 0.24),
+    new THREE.Vector2(0.06, 0.44),
+    new THREE.Vector2(0.005, 0.56)
+  ];
+  const main = new THREE.Mesh(new THREE.LatheGeometry(mainPts, 10), outerMat);
+  const core = new THREE.Mesh(new THREE.LatheGeometry(mainPts, 8), coreMat);
+  core.scale.set(0.55, 0.68, 0.55);
+  core.position.y = 0.04;
+  grp.add(main, core);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const lick = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.34, 6), outerMat);
+    lick.position.set(Math.cos(a) * 0.09, 0.17, Math.sin(a) * 0.09);
+    lick.rotation.set(Math.sin(a) * 0.24, 0, -Math.cos(a) * 0.24);
+    grp.add(lick);
+  }
+  grp.scale.setScalar(scale);
+  animatedFlames.push({ grp, baseScale: scale, phase: Math.random() * 6.28 });
+  return grp;
+}
+
+function createHangingJoseonLantern(silkHex, glowHex, tasselHex) {
+  const grp = new THREE.Group();
+  const darkWood = new THREE.MeshStandardMaterial({ color: 0x261a14, roughness: 0.72 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xd9ae59, metalness: 0.72, roughness: 0.28 });
+  const silk = new THREE.MeshBasicMaterial({ color: silkHex });
+  // Curved hexagonal lantern roof cap
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.16, 6), darkWood);
+  roof.position.y = 0.24;
+  const collarTop = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.05, 6), brass);
+  collarTop.position.y = 0.15;
+  // Ribbed lantern silk drum (LatheGeometry silhouette)
+  const drumPts = [
+    new THREE.Vector2(0.17, -0.18),
+    new THREE.Vector2(0.24, -0.06),
+    new THREE.Vector2(0.24, 0.08),
+    new THREE.Vector2(0.19, 0.15)
+  ];
+  const drum = new THREE.Mesh(new THREE.LatheGeometry(drumPts, 6), silk);
+  const collarBot = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.15, 0.05, 6), brass);
+  collarBot.position.y = -0.19;
+  const tassel = new THREE.Mesh(
+    new THREE.ConeGeometry(0.055, 0.28, 6),
+    new THREE.MeshStandardMaterial({ color: tasselHex, roughness: 0.78 })
+  );
+  tassel.position.y = -0.34;
+  const halo = makeGlowHalo(glowHex, 2.25, 0.56);
+  grp.add(roof, collarTop, drum, collarBot, tassel, halo);
+  swayingLanterns.push({ grp, phase: Math.random() * 6.28 });
+  return grp;
+}
 
 // Sculpted concave curved Joseon Paljak-jibung (hip-and-gable) roof mesh with smooth high-res eave curve
 function createCurvedRoofMesh(w, d, roofH, giwaMat) {
@@ -365,8 +429,8 @@ export function addSeokdeung(x, z, withLight = false) {
   }
   const cap = new THREE.Mesh(sharedLanternCapGeo, stoneMat);
   cap.position.y = 2.68;
-  const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshBasicMaterial({ color: 0xffd584 }));
-  flame.position.y = 2.46;
+  const flame = createSculptedSpiritFlame(0xffd584, 0.56);
+  flame.position.y = 2.28;
   const halo = makeGlowHalo(0xffb454, 2.25, 0.58);
   halo.position.y = 2.46;
   g.add(plinth, lotusBase, post, deck, cap, flame, halo);
@@ -412,27 +476,48 @@ function addJangseung(x, z, rot = 0) {
 function addHiddenShrine(def) {
   const y = getGroundHeight(def.x, def.z);
   const g = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({ map: TEX.stone, bumpMap: TEX.stoneBump, bumpScale: 0.16 });
-  const altar = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.35, 0.55, 8), stoneMat);
-  altar.position.y = 0.27;
-  g.add(altar);
+  const stoneMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ map: TEX.stone, bumpMap: TEX.stoneBump, bumpScale: 0.16 }),
+    { rimStrength: 0.24, celBlend: 0.32 }
+  );
+  const altar = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.38, 0.56, 8), stoneMat);
+  altar.position.y = 0.28;
+  const altarLip = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 1.12, 0.18, 8), stoneMat);
+  altarLip.position.y = 0.62;
+  g.add(altar, altarLip);
 
   const totem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.26, 0.34, 2.6, 8),
+    new THREE.CylinderGeometry(0.26, 0.35, 2.45, 10),
     new THREE.MeshStandardMaterial({ map: TEX.wood, bumpMap: TEX.woodBump, bumpScale: 0.14 })
   );
   totem.position.y = 1.65;
   totem.castShadow = true;
-  g.add(totem);
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.36, 10), new THREE.MeshStandardMaterial({ color: 0x262220, roughness: 0.65 }));
+  hat.position.y = 2.95;
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 6, 14), new THREE.MeshStandardMaterial({ color: 0xc83b32, roughness: 0.7 }));
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.y = 2.08;
+  g.add(totem, hat, scarf);
 
-  const orb = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.34),
-    new THREE.MeshBasicMaterial({ color: 0x7ee0c3 })
+  // Sculpted Floating Celadon Spirit Pearl encircled by a gilded Ohaeng Halo Ring
+  const orbGrp = new THREE.Group();
+  const pearl = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 14, 12),
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({ color: 0x7ee0c3, emissive: 0x3ba88c, emissiveIntensity: 0.85, roughness: 0.15, metalness: 0.25 }),
+      { rimStrength: 0.55, celBlend: 0.3 }
+    )
   );
-  orb.position.y = 3.35;
-  const halo = makeGlowHalo(0x7ee0c3, 2.9, 0.72);
-  halo.position.y = 3.35;
-  g.add(orb, halo);
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.42, 0.036, 8, 22),
+    new THREE.MeshStandardMaterial({ color: 0xf6d58e, metalness: 0.8, roughness: 0.2 })
+  );
+  ring.rotation.x = 0.55;
+  orbGrp.add(pearl, ring);
+  orbGrp.position.y = 3.55;
+  const halo = makeGlowHalo(0x7ee0c3, 3.0, 0.72);
+  halo.position.y = 3.55;
+  g.add(orbGrp, halo);
 
   g.position.set(def.x, y, def.z);
   overworldGroup.add(g);
@@ -441,7 +526,7 @@ function addHiddenShrine(def) {
   interactables.push({
     type: 'shrine',
     ...def,
-    mesh: orb
+    mesh: orbGrp
   });
 }
 
@@ -930,7 +1015,7 @@ export function buildOpenWorldLandmarks() {
   // Solid collider matching the other two stalls whenever the Night Market is open!
   addBoxCol(0, 31.0, 1.85, 1.0, 0, isNightMarketOpen);
 
-  // Dynamic 7-Day World State Props (Sick-Ward Vigil Lanterns, Festival Cure Lanterns, Royal Patrol Banners)
+  // Dynamic 7-Day World State Props (Ornate Ribbed Silk Vigil & Festival Lanterns on Curved Lamp Poles, Royal Patrol Banners)
   vigilLanternGroup = new THREE.Group();
   festivalLanternGroup = new THREE.Group();
   royalBannersGroup = new THREE.Group();
@@ -942,19 +1027,24 @@ export function buildOpenWorldLandmarks() {
     [5.5, 27]
   ]) {
     const vy = getGroundHeight(vx, vz);
-    // Vigil red ash-ward lanterns (Days 1–7 outbreak)
-    const vOrb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshBasicMaterial({ color: 0xff6a33 }));
-    vOrb.position.set(vx, vy + 2.8, vz);
-    const vHalo = makeGlowHalo(0xff6a33, 2.0, 0.5);
-    vHalo.position.copy(vOrb.position);
-    vigilLanternGroup.add(vOrb, vHalo);
+    const poleMat = new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.85 });
 
-    // Golden-jade dawn celebration lanterns (Epilogue cured!)
-    const fOrb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), new THREE.MeshBasicMaterial({ color: 0x7ee0c3 }));
-    fOrb.position.set(vx, vy + 3.0, vz);
-    const fHalo = makeGlowHalo(0xf6d58e, 2.5, 0.65);
-    fHalo.position.copy(fOrb.position);
-    festivalLanternGroup.add(fOrb, fHalo);
+    // Vigil vermilion ash-ward hanging lantern on slim curved pole (Days 1–7 outbreak)
+    const vPost = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 3.05, 7), poleMat);
+    vPost.position.set(vx, vy + 1.52, vz);
+    const vArm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.56, 6), poleMat);
+    vArm.rotation.z = Math.PI / 2;
+    vArm.position.set(vx + (vx < 0 ? 0.24 : -0.24), vy + 3.02, vz);
+    const vLantern = createHangingJoseonLantern(0xff7842, 0xff6a33, 0x991b1b);
+    vLantern.position.set(vx + (vx < 0 ? 0.46 : -0.46), vy + 2.72, vz);
+    vigilLanternGroup.add(vPost, vArm, vLantern);
+
+    // Golden-jade dawn celebration hanging lantern (Lantern Eve & Epilogue cured!)
+    const fPost = vPost.clone();
+    const fArm = vArm.clone();
+    const fLantern = createHangingJoseonLantern(0x88ebd0, 0xf6d58e, 0xd9ae59);
+    fLantern.position.set(vx + (vx < 0 ? 0.46 : -0.46), vy + 2.76, vz);
+    festivalLanternGroup.add(fPost, fArm, fLantern);
   }
   vigilLanternGroup.visible = false;
   festivalLanternGroup.visible = false;
@@ -966,7 +1056,7 @@ export function buildOpenWorldLandmarks() {
   royalBannersGroup.visible = false;
   overworldGroup.add(vigilLanternGroup, festivalLanternGroup, royalBannersGroup);
 
-  // Hongyegyo Bridge & River Dock
+  // Hongyegyo Bridge, Miryang River Dock & Sculpted Moored Joseon Sampan Skiff!
   addHongyegyoBridge();
   const dockY = WATER_Y + 0.55;
   const dock = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.26, 3.1), woodMat);
@@ -980,6 +1070,51 @@ export function buildOpenWorldLandmarks() {
       overworldGroup.add(post);
     }
   }
+  // Sculpted Wooden Joseon Narutbae (Sampan River Skiff) gently bobbing beside Miryang River Dock!
+  mooredBoat = new THREE.Group();
+  const boatWood = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ map: TEX.wood, normalMap: TEX.woodNormal, color: 0x7c5333, roughness: 0.78 }),
+    { rimStrength: 0.25, celBlend: 0.32 }
+  );
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(0, -1.85);
+  hullShape.quadraticCurveTo(0.76, -0.75, 0.72, 0.2);
+  hullShape.quadraticCurveTo(0.62, 1.25, 0, 1.98);
+  hullShape.quadraticCurveTo(-0.62, 1.25, -0.72, 0.2);
+  hullShape.quadraticCurveTo(-0.76, -0.75, 0, -1.85);
+  const hullOuter = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(hullShape, { depth: 0.44, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2 }),
+    boatWood
+  );
+  hullOuter.rotation.x = Math.PI / 2;
+  hullOuter.position.y = 0.22;
+  hullOuter.castShadow = true;
+  const hullDeck = new THREE.Mesh(
+    new THREE.ShapeGeometry(hullShape, 8),
+    new THREE.MeshStandardMaterial({ color: 0x452c1b, roughness: 0.9 })
+  );
+  hullDeck.rotation.x = -Math.PI / 2;
+  hullDeck.scale.set(0.84, 0.88, 1);
+  hullDeck.position.y = 0.18;
+  // Wooden rowing thwarts (benches) + curved upturned prow + resting bamboo sculling oar + warm bow lantern
+  for (const bz of [-0.75, 0.1, 0.92]) {
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.08, 0.26), boatWood);
+    bench.position.set(0, 0.25, bz);
+    mooredBoat.add(bench);
+  }
+  const prow = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.7, 6), boatWood);
+  prow.rotation.x = 0.65;
+  prow.position.set(0, 0.46, 1.92);
+  const oarShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 2.8, 6), boatWood);
+  oarShaft.rotation.set(Math.PI / 2 - 0.08, 0.22, 0);
+  oarShaft.position.set(0.32, 0.34, -0.15);
+  const boatLantern = createHangingJoseonLantern(0xffd782, 0xffc460, 0xc83b32);
+  boatLantern.scale.setScalar(0.68);
+  boatLantern.position.set(0, 0.88, 1.98);
+  mooredBoat.add(hullOuter, hullDeck, prow, oarShaft, boatLantern);
+  mooredBoat.position.set(DOCK_X - 2.6, WATER_Y + 0.06, DOCK_Z + 2.85);
+  mooredBoat.rotation.y = 0.28;
+  overworldGroup.add(mooredBoat);
 
   // 5-Tier Mossy Pagoda in Whispering Bamboo Woods
   const px = -64;
@@ -1125,70 +1260,82 @@ export function buildOpenWorldLandmarks() {
     addHiddenShrine(sh);
   }
 
-  // 4 Instanced 3D Dungeon Portals (3 Story Vaults + End-Game Hall of Nine Cinders Boss Rush)
-  addDungeonPortal({
-    id: 'd_catacombs',
-    name: 'Miryang Cinder Catacombs',
-    minStep: 1,
-    x: -9.5,
-    z: 22.5,
-    rot: 0.5,
-    color: 0x4fa890
-  });
-  addDungeonPortal({
-    id: 'd_foundry',
-    name: 'Kiln Cataclysm Foundry',
-    minStep: 7,
-    x: 69,
-    z: -28,
-    rot: -0.7,
-    color: 0xff6a33
-  });
-  addDungeonPortal({
-    id: 'd_archive',
-    name: 'Forbidden Archive of the Censer',
-    minStep: 10,
-    x: -11,
-    z: -89,
-    rot: 0.35,
-    color: 0xc084fc
-  });
-  addDungeonPortal({
-    id: 'd_gauntlet',
-    name: 'Hall of Nine Cinders (End-Game Boss Rush)',
-    minStep: 12,
-    x: 11.5,
-    z: 7.5,
-    rot: -0.6,
-    color: 0xfbbf24
-  });
+  // 4 Instanced 3D Dungeon Portals (names & minStep driven directly from DUNGEON_DEFS so UI & world NEVER diverge!)
+  const portalVisuals = {
+    d_catacombs: { rot: 0.5, color: 0x4fa890 },
+    d_foundry: { rot: -0.7, color: 0xff6a33 },
+    d_archive: { rot: 0.35, color: 0xc084fc },
+    d_gauntlet: { rot: -0.6, color: 0xfbbf24 }
+  };
+  for (const dg of DUNGEON_DEFS) {
+    const pv = portalVisuals[dg.id] || { rot: 0, color: 0xc084fc };
+    addDungeonPortal({
+      id: dg.id,
+      name: dg.name,
+      minStep: dg.minStep,
+      x: dg.portalPos.x,
+      z: dg.portalPos.z,
+      rot: pv.rot,
+      color: pv.color
+    });
+  }
 
-  // Fast-Travel Waystones (Sculpted faceted jade obelisk on lotus pedestal)
+  // Fast-Travel Waystones (Fluted Celadon Jade Tablet + Orbiting Brass Ohaeng Ring on Stepped Lotus Pedestal)
+  const wsTabletPts = [
+    new THREE.Vector2(0.01, -0.78),
+    new THREE.Vector2(0.28, -0.45),
+    new THREE.Vector2(0.42, 0.0),
+    new THREE.Vector2(0.32, 0.48),
+    new THREE.Vector2(0.14, 0.72),
+    new THREE.Vector2(0.01, 0.88)
+  ];
+  const wsTabletGeo = new THREE.LatheGeometry(wsTabletPts, 6);
+  const wsJadeMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      color: 0x4fa890,
+      emissive: 0x1d6856,
+      emissiveIntensity: 0.48,
+      roughness: 0.16,
+      metalness: 0.32
+    }),
+    { rimStrength: 0.55, celBlend: 0.35, rimColor: 0xa7f3d0 }
+  );
   for (const ws of WAYSTONES) {
     const wy2 = getGroundHeight(ws.x, ws.z);
-    const st = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.76, 1),
-      new THREE.MeshStandardMaterial({ color: 0x4fa890, emissive: 0x1d5e4d, roughness: 0.18, metalness: 0.38 })
-    );
-    st.scale.set(0.75, 1.35, 0.75);
-    st.position.set(ws.x, wy2 + 1.75, ws.z);
-    overworldGroup.add(st);
-    const halo = makeGlowHalo(0x7ee0c3, 2.4, 0.55);
-    halo.position.set(ws.x, wy2 + 1.75, ws.z);
+    const stGrp = new THREE.Group();
+    const tablet = new THREE.Mesh(wsTabletGeo, wsJadeMat);
+    tablet.castShadow = true;
+    const brassRing = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.036, 8, 24), goldTrimMat);
+    brassRing.rotation.x = 0.55;
+    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.025, 6, 18), goldTrimMat);
+    innerRing.rotation.set(-0.45, 0.6, 0);
+    stGrp.add(tablet, brassRing, innerRing);
+    stGrp.position.set(ws.x, wy2 + 1.92, ws.z);
+    overworldGroup.add(stGrp);
+
+    const halo = makeGlowHalo(0x7ee0c3, 2.6, 0.58);
+    halo.position.set(ws.x, wy2 + 1.92, ws.z);
     overworldGroup.add(halo);
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 1.02, 1.15, 12), stoneMat);
-    ped.position.set(ws.x, wy2 + 0.25, ws.z);
-    overworldGroup.add(ped);
-    addCircleCol(ws.x, ws.z, 0.9);
-    interactables.push({ type: 'waystone', id: ws.id, name: ws.name, x: ws.x, z: ws.z, mesh: st });
+
+    // Tiered octagonal granite lotus pedestal
+    const ped1 = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 1.08, 0.46, 8), stoneMat);
+    ped1.position.set(ws.x, wy2 + 0.23, ws.z);
+    const ped2 = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.84, 0.44, 8), stoneMat);
+    ped2.position.set(ws.x, wy2 + 0.68, ws.z);
+    const pedCollar = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.06, 6, 16), goldTrimMat);
+    pedCollar.rotation.x = Math.PI / 2;
+    pedCollar.position.set(ws.x, wy2 + 0.90, ws.z);
+    overworldGroup.add(ped1, ped2, pedCollar);
+    addCircleCol(ws.x, ws.z, 0.95);
+    interactables.push({ type: 'waystone', id: ws.id, name: ws.name, x: ws.x, z: ws.z, mesh: stGrp, baseY: wy2 + 1.92 });
   }
 
   // Story Progression Talisman Barriers
   addBarrier('b_bridge', 3, BRIDGE_RX + 9.2, BRIDGE_Z, 1.0, 3.2, 'Seal Active: Forge a Tempered Iron Hwando first (EP I).');
-  addBarrier('b_north', 5, -56, -42, 16, 1.2, 'Seal Active: Solve the Bamboo Woods Ohaeng Seal (WATER → WOOD → FIRE).');
+  addBarrier('b_north', 5, -56, -42, 16, 1.2, 'Seal Active: Solve the Ohaeng Pagoda Seal (Water Plinth → Wood Plinth → Fire Plinth).');
   addBarrier('b_kiln', 7, 36, -24, 1.2, 26, 'Seal Active: Brew a Blight-Ward Elixir first (EP III).');
-  addBarrier('b_palace', 9, 0, -56, 11, 1.2, 'Seal Active: Defeat The Kiln Warden in the Sunken Kiln Ruins or Foundry.');
-  addBarrier('b_sanctum', 11, 0, -104, 11, 1.2, 'Seal Active: Light the 3 Palace Braziers (JADE → GOLD → VERMILION).');
+  addBarrier('b_palace', 9, 0, -56, 11, 1.2, 'Seal Active: Defeat The Kiln Warden in Sunken Kiln Ruins or Kiln Cataclysm Foundry.');
+  addBarrier('b_sanctum', 11, 0, -104, 11, 1.2, 'Seal Active: Light the 3 Braziers (Jade Brazier → Gold Brazier → Vermilion Brazier).');
 
   // Sculpted Botanical Herbs, Crystalline Mineral Veins & Rippling Fishing Dock (11 nodes)
   const nodes = [
@@ -1199,20 +1346,23 @@ export function buildOpenWorldLandmarks() {
     { kind: 'herb', mat: 'mugwort', name: 'Ash-Bloom Mugwort', x: 24, z: -10, color: 0xf472b6 },
     { kind: 'ore', mat: 'iron', name: 'Miryang Iron Vein', x: -17, z: 24, color: 0x94a3b8 },
     { kind: 'ore', mat: 'iron', name: 'Miryang Iron Vein', x: 22, z: 20, color: 0x94a3b8 },
-    { kind: 'ore', mat: 'coal', name: 'Kiln Cinder Coal', x: 46, z: -14, color: 0xfb923c },
+    { kind: 'ore', mat: 'coal', name: 'Kiln Cinder Coal Vein', x: 46, z: -14, color: 0xfb923c },
     { kind: 'ore', mat: 'jade', name: 'Celadon Jade Vein', x: -58, z: -38, color: 0x2dd4bf },
     { kind: 'ore', mat: 'jade', name: 'Celadon Jade Vein', x: 52, z: -36, color: 0x2dd4bf },
-    { kind: 'fish', mat: 'koi', name: 'River Fishing Dock', x: DOCK_X - 1.5, z: DOCK_Z, color: 0x38bdf8 }
+    { kind: 'fish', mat: 'koi', name: 'Miryang River Dock', x: DOCK_X - 1.5, z: DOCK_Z, color: 0x38bdf8 }
   ];
   for (const n of nodes) {
     const ny = getGroundHeight(n.x, n.z);
     const nodeGrp = new THREE.Group();
     if (n.kind === 'herb') {
-      const leafMat = new THREE.MeshStandardMaterial({
-        color: n.mat === 'ginseng' ? 0x2f7d47 : 0x466b52,
-        roughness: 0.65,
-        side: THREE.DoubleSide
-      });
+      const leafMat = applyAnimeStylize(
+        new THREE.MeshStandardMaterial({
+          color: n.mat === 'ginseng' ? 0x2f8249 : 0x466b52,
+          roughness: 0.62,
+          side: THREE.DoubleSide
+        }),
+        { rimStrength: 0.34, celBlend: 0.38 }
+      );
       const bloomMat = new THREE.MeshStandardMaterial({
         color: n.color,
         emissive: n.color,
@@ -1246,13 +1396,16 @@ export function buildOpenWorldLandmarks() {
       rockBase.position.y = 0.28;
       rockBase.castShadow = true;
       nodeGrp.add(rockBase);
-      const crystalMat = new THREE.MeshStandardMaterial({
-        color: n.color,
-        emissive: n.color,
-        emissiveIntensity: 0.36,
-        metalness: n.mat === 'iron' ? 0.85 : 0.35,
-        roughness: n.mat === 'jade' ? 0.18 : 0.34
-      });
+      const crystalMat = applyAnimeStylize(
+        new THREE.MeshStandardMaterial({
+          color: n.color,
+          emissive: n.color,
+          emissiveIntensity: 0.36,
+          metalness: n.mat === 'iron' ? 0.85 : 0.35,
+          roughness: n.mat === 'jade' ? 0.18 : 0.34
+        }),
+        { rimStrength: 0.46, celBlend: 0.35 }
+      );
       const shards = [
         [0, 0.65, 0, 0.18, 0.72, 0.08, 0.05],
         [-0.28, 0.52, 0.18, 0.13, 0.54, 0.32, -0.35],
@@ -1293,12 +1446,12 @@ export function buildOpenWorldLandmarks() {
     interactables.push({ type: 'gather', ...n, mesh: nodeGrp, cd: 0 });
   }
 
-  // 4 Investigation Clues
+  // 4 Investigation Clues — Sculpted Floating Unrolled Hanji Calligraphy Scrolls with Vermilion Wax Seals!
   const clueDefs = [
     {
       id: 'c_well',
       step: 1,
-      name: 'Inspect Miryang Well',
+      name: 'Miryang Village Well',
       x: -4,
       z: 19.6,
       loreId: 'lore_cinnabar',
@@ -1307,7 +1460,7 @@ export function buildOpenWorldLandmarks() {
     {
       id: 'c_pagoda',
       step: 3,
-      name: 'Inspect Pagoda Stele',
+      name: 'Ohaeng Pagoda Stele',
       x: -64,
       z: -21,
       loreId: 'lore_ohaeng',
@@ -1316,7 +1469,7 @@ export function buildOpenWorldLandmarks() {
     {
       id: 'c_carriage',
       step: 5,
-      name: 'Inspect Royal Carriage',
+      name: 'Shattered Royal Carriage',
       x: -54,
       z: -48.5,
       loreId: 'lore_bureau',
@@ -1325,22 +1478,48 @@ export function buildOpenWorldLandmarks() {
     {
       id: 'c_ledger',
       step: 7,
-      name: 'Inspect Kiln Ledger',
+      name: 'Sunken Kiln Ledger',
       x: 64,
       z: -26,
       loreId: 'lore_minister',
       text: 'The ledger bears the personal vermilion seal of Chief State Councilor Lord Cho: shipments of cursed ash-incense fired inside the Kiln Cataclysm Foundry and routed straight to Gyeongbok Palace!'
     }
   ];
+  const scrollPaperMat = new THREE.MeshStandardMaterial({
+    color: 0xfaeccd,
+    emissive: 0xd9ae59,
+    emissiveIntensity: 0.45,
+    roughness: 0.65,
+    side: THREE.DoubleSide
+  });
+  const scrollRodMat = new THREE.MeshStandardMaterial({ color: 0x4b2416, roughness: 0.5 });
+  const sealWaxMat = new THREE.MeshBasicMaterial({ color: 0xc83b32 });
+
   for (const cl of clueDefs) {
     const cy = getTerrainHeight(cl.x, cl.z);
-    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshBasicMaterial({ color: 0xf6d58e }));
-    orb.position.set(cl.x, cy + 1.35, cl.z);
-    overworldGroup.add(orb);
-    interactables.push({ type: 'clue', ...cl, mesh: orb });
+    const scrollGrp = new THREE.Group();
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.52), scrollPaperMat);
+    for (const sx of [-0.35, 0.35]) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.64, 8), scrollRodMat);
+      rod.position.x = sx;
+      scrollGrp.add(rod);
+      for (const sy of [-0.33, 0.33]) {
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.052, 7, 7), goldTrimMat);
+        cap.position.set(sx, sy, 0);
+        scrollGrp.add(cap);
+      }
+    }
+    const waxSeal = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.03, 10), sealWaxMat);
+    waxSeal.rotation.x = Math.PI / 2;
+    waxSeal.position.set(0, -0.05, 0.02);
+    const halo = makeGlowHalo(0xf6d58e, 1.85, 0.54);
+    scrollGrp.add(sheet, waxSeal, halo);
+    scrollGrp.position.set(cl.x, cy + 1.4, cl.z);
+    overworldGroup.add(scrollGrp);
+    interactables.push({ type: 'clue', ...cl, mesh: scrollGrp, baseY: cy + 1.4 });
   }
 
-  // 2 Elemental Seal Puzzles
+  // 2 Elemental Seal Puzzles — Carved Bronze Lotus Bowls holding Sculpted Multi-Tongue Spirit Flames!
   const puzzleNodes = [
     { puzzle: 'bamboo', elem: 'WATER', label: 'Water Plinth', color: 0x38bdf8, x: -70, z: -18 },
     { puzzle: 'bamboo', elem: 'WOOD', label: 'Wood Plinth', color: 0x4ade80, x: -64, z: -14 },
@@ -1349,22 +1528,25 @@ export function buildOpenWorldLandmarks() {
     { puzzle: 'palace', elem: 'GOLD', label: 'Gold Brazier', color: 0xfbbf24, x: 0, z: -86 },
     { puzzle: 'palace', elem: 'VERMILION', label: 'Vermilion Brazier', color: 0xef4444, x: 9, z: -84 }
   ];
+  const bronzeBowlMat = new THREE.MeshStandardMaterial({ color: 0x7c5a2d, metalness: 0.72, roughness: 0.32 });
   for (const pn of puzzleNodes) {
     const py2 = getTerrainHeight(pn.x, pn.z);
     const grp = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 1.3, 6), stoneMat);
-    base.position.y = 0.65;
-    grp.add(base);
-    const gem = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.36),
-      new THREE.MeshStandardMaterial({ color: pn.color, emissive: pn.color, emissiveIntensity: 0.5 })
-    );
-    gem.position.y = 1.65;
-    grp.add(gem);
+    const plinthBase = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 0.36, 8), stoneMat);
+    plinthBase.position.y = 0.18;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.56, 0.92, 8), stoneMat);
+    shaft.position.y = 0.78;
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.34, 0.32, 10), bronzeBowlMat);
+    bowl.position.y = 1.38;
+    const flame = createSculptedSpiritFlame(pn.color, 1.05);
+    flame.position.y = 1.48;
+    const halo = makeGlowHalo(pn.color, 2.2, 0.55);
+    halo.position.y = 1.78;
+    grp.add(plinthBase, shaft, bowl, flame, halo);
     grp.position.set(pn.x, py2, pn.z);
     overworldGroup.add(grp);
     addCircleCol(pn.x, pn.z, 0.75);
-    interactables.push({ type: 'puzzle', ...pn, mesh: gem });
+    interactables.push({ type: 'puzzle', ...pn, mesh: flame });
   }
 
   // Live 3D Wayfinding Objective Beacon Pillar (guides players visibly through Prologue & all 7 Days!)
@@ -1390,10 +1572,14 @@ export function buildOpenWorldLandmarks() {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.35, 24), ringMat);
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.16;
-  const orb = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.32),
-    new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.88 })
+  // Gilded rotating lotus sigil floating above objective beacon (replaces bare octahedron!)
+  const orb = new THREE.Group();
+  const orbRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 8, 20), goldTrimMat);
+  const orbCore = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 12, 10),
+    new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.92 })
   );
+  orb.add(orbRing, orbCore);
   orb.position.y = 3.2;
   objectiveBeacon.add(beam, ring, orb);
   objectiveBeacon.userData = { beam, beamMat, ring, ringMat, orb, phase: 0 };
@@ -1429,17 +1615,39 @@ export function isNightMarketOpen() {
   return h >= 19.0 || h < 5.0;
 }
 
+let envAnimT = 0;
+
 export function updateInteractables(dt) {
+  envAnimT += dt;
+  const windGust = state.weather === 'rain' || state.weather === 'ashstorm' ? 1.85 : 1.0;
+
   // Dynamic 7-Day World State & Night Market visibility
   if (nightMarketGroup) nightMarketGroup.visible = isNightMarketOpen();
   if (vigilLanternGroup) vigilLanternGroup.visible = state.prologueStep >= 7 && state.storyStep >= 1 && state.storyStep < 12;
   if (festivalLanternGroup) festivalLanternGroup.visible = state.storyStep >= 12 || state.prologueStep === 5;
   if (royalBannersGroup) royalBannersGroup.visible = state.standing.court >= 12 || state.storyStep >= 6;
 
-  // Subtle wind sway on Joseon royal banners
+  // Smooth multi-frequency wind gusts on Joseon royal banners & hanging silk lanterns
   for (const b of swayingBanners) {
-    b.phase += dt * 2.4;
-    b.cloth.rotation.y = Math.sin(b.phase) * 0.14;
+    b.phase += dt * 2.1 * windGust;
+    b.cloth.rotation.y = Math.sin(b.phase) * 0.16 + Math.sin(b.phase * 2.3) * 0.05;
+    b.cloth.rotation.x = Math.cos(b.phase * 1.4) * 0.04;
+  }
+  for (const l of swayingLanterns) {
+    l.phase += dt * 1.8 * windGust;
+    l.grp.rotation.z = Math.sin(l.phase) * 0.08 * windGust;
+    l.grp.rotation.x = Math.cos(l.phase * 0.78) * 0.05 * windGust;
+  }
+  for (const f of animatedFlames) {
+    f.phase += dt * 6.4;
+    const flick = 0.92 + Math.sin(f.phase) * 0.1 + Math.cos(f.phase * 1.7) * 0.05;
+    f.grp.scale.set(f.baseScale * (1.02 - (flick - 0.95) * 0.2), f.baseScale * flick, f.baseScale * (1.02 - (flick - 0.95) * 0.2));
+  }
+  // Gentle water bobbing & roll on moored Joseon Sampan skiff beside Miryang River Dock
+  if (mooredBoat) {
+    mooredBoat.position.y = WATER_Y + 0.06 + Math.sin(envAnimT * 1.45) * 0.045;
+    mooredBoat.rotation.z = Math.sin(envAnimT * 1.15) * 0.045;
+    mooredBoat.rotation.x = Math.cos(envAnimT * 0.95) * 0.025;
   }
 
   for (const it of interactables) {
@@ -1447,8 +1655,11 @@ export function updateInteractables(dt) {
       it.cd -= dt;
       if (it.cd <= 0) it.mesh.visible = true;
     }
-    if (it.mesh && (it.type === 'waystone' || it.type === 'clue' || it.type === 'puzzle' || it.type === 'shrine')) {
-      it.mesh.rotation.y += dt * 1.4;
+    if (it.mesh && (it.type === 'waystone' || it.type === 'clue' || it.type === 'shrine')) {
+      it.mesh.rotation.y += dt * 1.15;
+      if (it.baseY !== undefined) {
+        it.mesh.position.y = it.baseY + Math.sin(envAnimT * 2.0 + it.x) * 0.08;
+      }
     }
     if (it.mesh && it.type === 'dungeon') {
       it.mesh.rotation.z += dt * 1.8;

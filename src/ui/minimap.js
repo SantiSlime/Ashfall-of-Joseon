@@ -6,7 +6,8 @@ import { getActiveDungeonDef } from '../dungeons/dungeonSystem.js';
 import { npcs } from '../models/npcs.js';
 import { BOUNTY_DEFS } from '../quests/bounties.js';
 import { getActiveObjectiveTarget } from '../quests/prologue.js';
-import { SIDE_QUESTS, STORY } from '../quests/storyData.js';
+import { canCompleteSideQuest } from '../quests/questSystem.js';
+import { SIDE_QUESTS } from '../quests/storyData.js';
 import { worldBarriers, worldColliders } from '../world/collision.js';
 import { interactables, isNightMarketOpen } from '../world/landmarks.js';
 import {
@@ -381,12 +382,8 @@ export function drawMinimap() {
       } else if (n.sqId) {
         const sqDef = SIDE_QUESTS.find((q) => q.id === n.sqId);
         const sqState = state.sideQuests[n.sqId];
-        if (sqDef && (!sqState || !sqState.done)) {
-          const ready =
-            sqState?.accepted &&
-            (sqDef.type === 'gather'
-              ? (state.materials[sqDef.mat] || 0) >= sqDef.need
-              : (sqState.prog || 0) >= sqDef.need);
+        if (sqDef && (!sqState || sqState.status !== 'done')) {
+          const ready = sqState?.status === 'active' && canCompleteSideQuest(sqDef);
           ctx.fillStyle = ready ? '#14532d' : '#3a2210';
           ctx.beginPath();
           ctx.arc(0, 0, 6.2, 0, Math.PI * 2);

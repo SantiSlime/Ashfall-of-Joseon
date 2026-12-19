@@ -290,12 +290,21 @@ export function updateEnemies(dt, onDamagePlayer) {
   const activeList = getActiveEnemies();
   let activeBoss = null;
   let anyParryAlert = false;
+  const poseSmooth = 1 - Math.exp(-13 * dt);
+  const turnSmooth = 1 - Math.exp(-9.5 * dt);
+
+  const smoothTurn = (cur, target, alpha) => {
+    let diff = target - cur;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return cur + diff * alpha;
+  };
 
   for (const e of activeList) {
     if (e.dead) {
       if (e.stateTimer > 0) {
         e.stateTimer -= dt;
-        e.rig.root.rotation.x = THREE.MathUtils.lerp(e.rig.root.rotation.x, -Math.PI / 2, 0.16);
+        e.rig.root.rotation.x = THREE.MathUtils.lerp(e.rig.root.rotation.x, -Math.PI / 2, 1 - Math.exp(-9 * dt));
       } else {
         e.rig.root.visible = false;
         if (!e.isDungeon && !e.isDummy) {
@@ -324,7 +333,7 @@ export function updateEnemies(dt, onDamagePlayer) {
     if (e.invuln > 0) e.invuln -= dt;
     if (e.stunTimer > 0) {
       e.stunTimer -= dt;
-      e.rig.torso.rotation.x = 0.25;
+      e.rig.torso.rotation.x = THREE.MathUtils.lerp(e.rig.torso.rotation.x, 0.28, poseSmooth);
       e.rig.root.position.set(e.x, getTerrainHeight(e.x, e.z), e.z);
       continue;
     }
@@ -347,28 +356,24 @@ export function updateEnemies(dt, onDamagePlayer) {
     // Stationary non-lethal Prologue Sparring Post (허수아비)
     if (e.isDummy) {
       if (e.hp < e.maxHp * 0.55) e.hp = e.maxHp; // Auto-refills so training never ends early
-      e.facing = Math.atan2(dx, dz);
+      e.facing = smoothTurn(e.facing, Math.atan2(dx, dz), turnSmooth);
+      let dTorsoX = 0;
+      let dArmX = Math.sin(e.animT * 2.1) * 0.08;
       if (e.aiState === 'hit_recoil') {
         e.stateTimer -= dt;
-        e.rig.torso.rotation.x = -0.32;
-        if (e.stateTimer <= 0) {
-          e.rig.torso.rotation.x = 0;
-          e.aiState = 'idle';
-        }
+        dTorsoX = -0.34;
+        if (e.stateTimer <= 0) e.aiState = 'idle';
       } else if (e.aiState === 'staggered') {
         e.stateTimer -= dt;
-        e.rig.torso.rotation.x = 0.35;
-        if (e.stateTimer <= 0) {
-          e.rig.torso.rotation.x = 0;
-          e.aiState = 'idle';
-        }
+        dTorsoX = 0.36;
+        if (e.stateTimer <= 0) e.aiState = 'idle';
       } else if (state.prologueStep === 2 && dist < 8.5) {
         // Chapter 3: gentle telegraphed practice swings so the player can safely practice Parry & Dodge!
         if (e.aiState === 'windup') {
           e.stateTimer -= dt;
           e.rig.teleRing.visible = true;
           e.rig.teleRing.material.color.setHex(0xfbbf24);
-          e.rig.rightArm.rotation.x = -1.65;
+          dArmX = -1.70;
           if (dist < 6.0) anyParryAlert = true;
           if (e.stateTimer <= 0) {
             e.aiState = 'strike';
@@ -383,7 +388,7 @@ export function updateEnemies(dt, onDamagePlayer) {
           }
         } else if (e.aiState === 'strike') {
           e.stateTimer -= dt;
-          e.rig.rightArm.rotation.x = 0.9;
+          dArmX = 0.92;
           if (e.stateTimer <= 0) {
             e.aiState = 'idle';
             e.atkCd = 2.6;
@@ -392,50 +397,74 @@ export function updateEnemies(dt, onDamagePlayer) {
           e.aiState = 'windup';
           e.stateTimer = 0.95; // Generous golden telegraph window for learning Chyeonaegi Parry!
         } else {
-          e.rig.rightArm.rotation.x = Math.sin(e.animT * 2.5) * 0.14;
+          dArmX = Math.sin(e.animT * 2.5) * 0.14;
         }
-      } else {
-        e.rig.rightArm.rotation.x = Math.sin(e.animT * 2) * 0.08;
       }
+      e.rig.torso.rotation.x = THREE.MathUtils.lerp(e.rig.torso.rotation.x, dTorsoX, poseSmooth);
+      e.rig.rightArm.rotation.x = THREE.MathUtils.lerp(e.rig.rightArm.rotation.x, dArmX, poseSmooth);
       e.y = getTerrainHeight(e.x, e.z);
       e.rig.root.position.set(e.x, e.y, e.z);
       e.rig.root.rotation.y = e.facing;
       continue;
     }
 
+    const isTiger = e.archetype === 'tiger';
+    const baseTorsoY = (isTiger ? 0.76 : 0.85) * (e.scale || 1);
+    let targetTorsoY = baseTorsoY + Math.sin(e.animT * 2.4) * 0.018 * (e.scale || 1);
+    let targetTorsoX = 0;
+    let targetLLegX = 0;
+    let targetRLegX = 0;
+    let targetLArmX = 0;
+    let targetRArmX = Math.sin(e.animT * 2.0) * 0.1;
+    let tigerHeadX = 0;
+    let tigerJawX = 0.05;
+    let tigerTailY = Math.sin(e.animT * 2.6) * 0.35;
+    let tigerTailZ = Math.cos(e.animT * 2.1) * 0.12;
+
     if (e.aiState === 'phase_roar') {
       e.stateTimer -= dt;
-      e.rig.leftArm.rotation.x = -2.2;
-      e.rig.rightArm.rotation.x = -2.2;
+      targetLArmX = -2.2;
+      targetRArmX = -2.2;
+      targetTorsoX = -0.18;
       if (e.stateTimer <= 0) e.aiState = 'chase';
     } else if (e.aiState === 'staggered') {
       e.stateTimer -= dt;
-      e.rig.torso.position.y = 0.55 * (e.scale || 1);
-      e.rig.torso.rotation.x = 0.42;
-      if (e.stateTimer <= 0) {
-        e.rig.torso.position.y = (e.archetype === 'tiger' ? 0.76 : 0.85) * (e.scale || 1);
-        e.rig.torso.rotation.x = 0;
-        e.aiState = 'chase';
-      }
+      targetTorsoY = 0.56 * (e.scale || 1);
+      targetTorsoX = 0.42;
+      tigerHeadX = 0.28;
+      if (e.stateTimer <= 0) e.aiState = 'chase';
     } else if (e.aiState === 'hit_recoil') {
       e.stateTimer -= dt;
-      e.rig.torso.rotation.x = -0.35;
-      if (e.stateTimer <= 0) {
-        e.rig.torso.rotation.x = 0;
-        e.aiState = 'chase';
-      }
+      targetTorsoX = -0.34;
+      tigerHeadX = -0.22;
+      if (e.stateTimer <= 0) e.aiState = 'chase';
     } else if (e.aiState === 'windup') {
       e.stateTimer -= dt;
-      e.facing = Math.atan2(dx, dz);
+      e.facing = smoothTurn(e.facing, Math.atan2(dx, dz), 1 - Math.exp(-13 * dt));
       e.rig.teleRing.visible = true;
       // Gold ring = Parryable (Chyeonaegi!), Crimson ring = UNBLOCKABLE (Shadowstep Dodge!)
       e.rig.teleRing.material.color.setHex(e.unblockable ? 0xef4444 : 0xf6d58e);
-      e.rig.rightArm.rotation.x = -2.15;
+      if (isTiger) {
+        // Predatory feline crouch before explosive pounce, mouth snarling open, tail whipping!
+        targetTorsoY = 0.58 * (e.scale || 1);
+        targetTorsoX = 0.24;
+        targetLLegX = -0.52;
+        targetRLegX = -0.52;
+        targetLArmX = 0.58;
+        targetRArmX = 0.58;
+        tigerHeadX = -0.16;
+        tigerJawX = 0.48;
+        tigerTailY = Math.sin(e.animT * 14) * 0.52;
+      } else {
+        targetRArmX = -2.15;
+        targetLArmX = -0.55;
+        targetTorsoX = -0.12;
+      }
       if (dist < 5.0 && !e.unblockable) anyParryAlert = true;
       if (e.stateTimer <= 0) {
         e.aiState = 'strike';
         e.stateTimer = 0.28;
-        const lunge = e.archetype === 'tiger' ? 2.55 : e.unblockable ? 2.15 : e.archetype === 'stalker' || e.archetype === 'assassin' ? 1.75 : 1.05;
+        const lunge = isTiger ? 2.55 : e.unblockable ? 2.15 : e.archetype === 'stalker' || e.archetype === 'assassin' ? 1.75 : 1.05;
         e.x += Math.sin(e.facing) * lunge;
         e.z += Math.cos(e.facing) * lunge;
         resolveWorldCollision(e, 0.75);
@@ -447,19 +476,32 @@ export function updateEnemies(dt, onDamagePlayer) {
       }
     } else if (e.aiState === 'strike') {
       e.stateTimer -= dt;
-      e.rig.rightArm.rotation.x = 1.1;
+      if (isTiger) {
+        // Mid-leap claw swipe & snapping jaws
+        targetTorsoY = 0.90 * (e.scale || 1);
+        targetTorsoX = -0.22;
+        targetLLegX = -0.92;
+        targetRLegX = -0.84;
+        targetLArmX = 0.85;
+        targetRArmX = 0.85;
+        tigerJawX = 0.62;
+        tigerTailY = Math.sin(e.animT * 16) * 0.35;
+      } else {
+        targetRArmX = 1.15;
+        targetTorsoX = 0.16;
+      }
       if (e.stateTimer <= 0) {
         e.aiState = 'chase';
         e.unblockable = false;
-        const isAgile = e.archetype === 'stalker' || e.archetype === 'assassin' || e.archetype === 'tiger';
+        const isAgile = e.archetype === 'stalker' || e.archetype === 'assassin' || isTiger;
         e.atkCd = e.phase === 3 ? 0.78 : e.phase === 2 ? 0.96 : isAgile ? 1.08 : 1.32;
       }
     } else if (dist < aggroR) {
       e.aiState = 'chase';
-      e.facing = Math.atan2(dx, dz);
-      const isAgile = e.archetype === 'stalker' || e.archetype === 'assassin' || e.archetype === 'tiger';
-      const spd = (e.isBoss ? 4.4 : e.archetype === 'tiger' ? 5.6 : isAgile ? 5.0 : 3.75) * (e.phase === 3 ? 1.32 : e.phase === 2 ? 1.18 : 1.0);
-      const stopR = e.isBoss ? 2.8 : e.archetype === 'tiger' ? 2.6 : 2.15;
+      e.facing = smoothTurn(e.facing, Math.atan2(dx, dz), turnSmooth);
+      const isAgile = e.archetype === 'stalker' || e.archetype === 'assassin' || isTiger;
+      const spd = (e.isBoss ? 4.4 : isTiger ? 5.6 : isAgile ? 5.0 : 3.75) * (e.phase === 3 ? 1.32 : e.phase === 2 ? 1.18 : 1.0);
+      const stopR = e.isBoss ? 2.8 : isTiger ? 2.6 : 2.15;
 
       // Ranged ember/cinnabar/Dokkaebibul orb volleys for Cultists, Apothecary & Dokkaebi
       const isCaster = e.archetype === 'cultist' || e.archetype === 'apothecary' || e.archetype === 'dokkaebi';
@@ -489,25 +531,63 @@ export function updateEnemies(dt, onDamagePlayer) {
         e.x += (dx / dist) * spd * dt;
         e.z += (dz / dist) * spd * dt;
         resolveWorldCollision(e, 0.75);
-        const sw = Math.sin(e.animT * (isAgile ? 10.5 : 8.2)) * 0.65;
-        e.rig.leftLeg.rotation.x = sw;
-        e.rig.rightLeg.rotation.x = -sw;
-        e.rig.leftArm.rotation.x = -sw * 0.7;
-        e.rig.rightArm.rotation.x = sw * 0.7;
+        if (isTiger) {
+          // Authentic Bounding Feline Gallop: paired front legs opposing hind legs + flexing spine + leaping bounce!
+          const g = e.animT * 11.8;
+          targetLLegX = Math.sin(g) * 0.86;
+          targetRLegX = Math.sin(g + 0.45) * 0.86;
+          targetLArmX = -Math.sin(g + 0.35) * 0.90;
+          targetRArmX = -Math.sin(g + 0.80) * 0.90;
+          targetTorsoX = Math.cos(g) * 0.14;
+          targetTorsoY = (0.76 + Math.max(0, Math.sin(g)) * 0.12) * (e.scale || 1);
+          tigerHeadX = -targetTorsoX * 0.7 + 0.08;
+          tigerJawX = 0.22 + Math.sin(g) * 0.08;
+          tigerTailY = Math.sin(g * 0.6) * 0.45;
+          tigerTailZ = Math.cos(g) * 0.18;
+        } else {
+          const gFreq = isAgile ? 10.5 : 8.2;
+          const sw = Math.sin(e.animT * gFreq) * 0.66;
+          targetLLegX = sw;
+          targetRLegX = -sw;
+          targetLArmX = -sw * 0.72;
+          targetRArmX = sw * 0.72;
+          targetTorsoX = 0.10;
+          targetTorsoY = baseTorsoY + Math.abs(Math.sin(e.animT * gFreq)) * 0.045 * (e.scale || 1);
+        }
       } else if (e.atkCd <= 0) {
         e.swingCount = (e.swingCount || 0) + 1;
         // Tigers (every 2nd pounce) & Phase II/III Bosses (every 3rd heavy) unleash UNBLOCKABLE Crimson strikes!
         e.unblockable =
-          (e.archetype === 'tiger' && e.swingCount % 2 === 0) ||
+          (isTiger && e.swingCount % 2 === 0) ||
           (e.isBoss && e.phase >= 2 && e.swingCount % 3 === 0);
         e.aiState = 'windup';
         e.stateTimer = e.unblockable ? 0.66 : e.isBoss ? 0.56 : isAgile ? 0.44 : 0.52;
       }
     } else {
       e.aiState = 'idle';
-      e.rig.leftLeg.rotation.x = 0;
-      e.rig.rightLeg.rotation.x = 0;
-      e.rig.rightArm.rotation.x = Math.sin(e.animT * 2) * 0.1;
+      if (isTiger) {
+        // Calm prowling breathing & sweeping feline tail
+        targetTorsoY = (0.76 + Math.sin(e.animT * 2.1) * 0.022) * (e.scale || 1);
+        tigerTailY = Math.sin(e.animT * 2.2) * 0.42;
+      }
+    }
+
+    // Apply Smooth Exponential Pose Damping
+    const atkFast = e.aiState === 'windup' || e.aiState === 'strike' ? 1 - Math.exp(-20 * dt) : poseSmooth;
+    e.rig.torso.position.y = THREE.MathUtils.lerp(e.rig.torso.position.y, targetTorsoY, atkFast);
+    e.rig.torso.rotation.x = THREE.MathUtils.lerp(e.rig.torso.rotation.x, targetTorsoX, atkFast);
+    e.rig.leftLeg.rotation.x = THREE.MathUtils.lerp(e.rig.leftLeg.rotation.x, targetLLegX, atkFast);
+    e.rig.rightLeg.rotation.x = THREE.MathUtils.lerp(e.rig.rightLeg.rotation.x, targetRLegX, atkFast);
+    e.rig.leftArm.rotation.x = THREE.MathUtils.lerp(e.rig.leftArm.rotation.x, targetLArmX, atkFast);
+    e.rig.rightArm.rotation.x = THREE.MathUtils.lerp(e.rig.rightArm.rotation.x, targetRArmX, atkFast);
+
+    if (isTiger) {
+      if (e.rig.headGrp) e.rig.headGrp.rotation.x = THREE.MathUtils.lerp(e.rig.headGrp.rotation.x, tigerHeadX, atkFast);
+      if (e.rig.jawPivot) e.rig.jawPivot.rotation.x = THREE.MathUtils.lerp(e.rig.jawPivot.rotation.x, tigerJawX, atkFast);
+      if (e.rig.tailPivot) {
+        e.rig.tailPivot.rotation.y = THREE.MathUtils.lerp(e.rig.tailPivot.rotation.y, tigerTailY, poseSmooth);
+        e.rig.tailPivot.rotation.z = THREE.MathUtils.lerp(e.rig.tailPivot.rotation.z, tigerTailZ, poseSmooth);
+      }
     }
 
     e.y = getTerrainHeight(e.x, e.z);

@@ -737,6 +737,133 @@ const dungeonFloorPair = makeCanvasPair(
   { strength: 2.7, minR: 0.34, maxR: 0.92 }
 );
 
+// 13. Painted Kohaku/Sanke River Koi Calico Scale Texture (pearl white + vermilion saddles + sumi spots)
+const koiCalicoPair = makeCanvasPair(
+  256,
+  (g, b, s) => {
+    const rng = makeRng(1313);
+    // Pearlescent ivory carp body
+    const gr = g.createLinearGradient(0, 0, 0, s);
+    gr.addColorStop(0, '#fff9ee');
+    gr.addColorStop(0.5, '#f6ebd4');
+    gr.addColorStop(1, '#fffaf2');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, s, s);
+    b.fillStyle = '#808080';
+    b.fillRect(0, 0, s, s);
+
+    // Vibrant vermilion-orange Kohaku dorsal blotches
+    g.fillStyle = '#eb4b1f';
+    const blotches = [
+      [s * 0.28, s * 0.28, 44, 30, 0.25],
+      [s * 0.62, s * 0.42, 52, 34, -0.18],
+      [s * 0.44, s * 0.72, 38, 28, 0.14],
+      [s * 0.84, s * 0.24, 28, 22, -0.22]
+    ];
+    for (const [cx, cy, rx, ry, rot] of blotches) {
+      g.beginPath();
+      g.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2);
+      g.fill();
+    }
+    // Deep sumi-ink Sanke spots
+    g.fillStyle = '#1b1716';
+    for (let i = 0; i < 6; i++) {
+      g.beginPath();
+      g.ellipse(24 + rng() * (s - 48), 24 + rng() * (s - 48), 9 + rng() * 8, 7 + rng() * 6, rng() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+    // Delicate translucent overlapping anime fish scales
+    g.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+    g.lineWidth = 1.4;
+    b.strokeStyle = '#bcbcbc';
+    b.lineWidth = 1.6;
+    for (let y = 0; y < s; y += 14) {
+      const off = ((y / 14) % 2) * 8;
+      for (let x = -8; x < s + 16; x += 16) {
+        g.beginPath();
+        g.arc(x + off, y, 8, 0, Math.PI);
+        g.stroke();
+        b.beginPath();
+        b.arc(x + off, y, 8, 0, Math.PI);
+        b.stroke();
+      }
+    }
+  },
+  1,
+  1,
+  { strength: 1.4, minR: 0.18, maxR: 0.42 }
+);
+
+// 14. Layered Snowy Crane Plumage Texture
+const craneFeatherPair = makeCanvasPair(
+  256,
+  (g, b, s) => {
+    const gr = g.createLinearGradient(0, 0, 0, s);
+    gr.addColorStop(0, '#ffffff');
+    gr.addColorStop(0.75, '#eef3f7');
+    gr.addColorStop(1, '#dce5ee');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, s, s);
+    b.fillStyle = '#888888';
+    b.fillRect(0, 0, s, s);
+
+    for (let y = 0; y < s; y += 16) {
+      const off = ((y / 16) % 2) * 10;
+      for (let x = -10; x < s + 20; x += 20) {
+        g.strokeStyle = 'rgba(130, 154, 178, 0.28)';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.arc(x + off, y, 10, 0.1 * Math.PI, 0.9 * Math.PI);
+        g.stroke();
+        b.strokeStyle = '#bababa';
+        b.lineWidth = 1.8;
+        b.beginPath();
+        b.arc(x + off, y, 10, 0.1 * Math.PI, 0.9 * Math.PI);
+        b.stroke();
+      }
+    }
+  },
+  1,
+  1,
+  { strength: 1.3, minR: 0.56, maxR: 0.84 }
+);
+
+// 15. Korean Mountain Roe Deer Tawny Dappled Fur Texture
+const deerCoatPair = makeCanvasPair(
+  256,
+  (g, b, s) => {
+    const rng = makeRng(1515);
+    const gr = g.createLinearGradient(0, 0, 0, s);
+    gr.addColorStop(0, '#9c6334');
+    gr.addColorStop(0.55, '#b87d48');
+    gr.addColorStop(1, '#e8d7bc');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, s, s);
+    b.fillStyle = '#808080';
+    b.fillRect(0, 0, s, s);
+
+    // Subtle soft cream fawn dapples along the upper flanks
+    g.fillStyle = 'rgba(248, 236, 214, 0.52)';
+    for (let i = 0; i < 16; i++) {
+      g.beginPath();
+      g.ellipse(20 + rng() * (s - 40), 22 + rng() * (s * 0.45), 6 + rng() * 4, 4 + rng() * 3, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    // Fine fur grain
+    for (let i = 0; i < 800; i++) {
+      const x = rng() * s;
+      const y = rng() * s;
+      g.fillStyle = i % 2 ? 'rgba(255,235,205,0.14)' : 'rgba(65,36,16,0.14)';
+      g.fillRect(x, y, 2, 6);
+      b.fillStyle = i % 2 ? '#9c9c9c' : '#646464';
+      b.fillRect(x, y, 2, 6);
+    }
+  },
+  1,
+  1,
+  { strength: 1.4, minR: 0.68, maxR: 0.92 }
+);
+
 const glowSpriteTex = makeGlowSpriteTex();
 
 // Release temporary Canvas2D backing stores immediately so iOS Safari stays far below its Canvas memory cap!
@@ -782,6 +909,12 @@ export const TEX = {
   clothRough: clothPair.roughnessMap,
   tigerFur: tigerFurPair.map,
   tigerFurNormal: tigerFurPair.normalMap,
+  koiCalico: koiCalicoPair.map,
+  koiCalicoNormal: koiCalicoPair.normalMap,
+  craneFeather: craneFeatherPair.map,
+  craneFeatherNormal: craneFeatherPair.normalMap,
+  deerCoat: deerCoatPair.map,
+  deerCoatNormal: deerCoatPair.normalMap,
   water: waterPair.map,
   waterBump: waterPair.bumpMap,
   dungeonFloor: dungeonFloorPair.map,

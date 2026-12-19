@@ -59,7 +59,7 @@ export function recordBountyKill(tag) {
     if (st && st.active && def.tag === tag && st.prog < def.need) {
       st.prog++;
       if (st.prog >= def.need) {
-        toast(`Bounty Complete: ${def.title}! Claim your reward in Chronicle → Bounties.`, '#fbbf24');
+        toast(`Bounty Complete: ${def.title}! Claim your reward in LORE (Chronicle) → BOUNTIES.`, '#fbbf24');
       }
     }
   }

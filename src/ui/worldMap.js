@@ -89,12 +89,12 @@ export function renderDaedongMap(canvas, onSelectWaystone) {
 
   // 6. Joseon Region Labels
   ctx.fillStyle = '#2d2015';
-  ctx.font = 'bold 11px Cinzel, serif';
+  ctx.font = 'bold 10.5px Cinzel, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('SANCTUM OF THE CENSER', toX(0), toY(-131));
+  ctx.fillText('SANCTUM OF THE ETERNAL CENSER', toX(0), toY(-131));
   ctx.fillText('GYEONGBOK PALACE', toX(0), toY(-99));
-  ctx.fillText('BAMBOO WOODS', toX(-66), toY(-42));
-  ctx.fillText('SUNKEN KILNS', toX(68), toY(-42));
+  ctx.fillText('WHISPERING BAMBOO & PINE WOODS', toX(-64), toY(-42));
+  ctx.fillText('SUNKEN KILN RUINS', toX(68), toY(-42));
   ctx.fillText('MIRYANG VILLAGE', toX(2), toY(42));
 
   // 7. Living Ambient Villagers (tiny indigo dots)

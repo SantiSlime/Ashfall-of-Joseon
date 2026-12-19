@@ -80,9 +80,10 @@ export function getRegionAt(x, z) {
   if (state.activeDungeon === 'd_catacombs') return { en: 'Miryang Cinder Catacombs', kr: '밀양 지하 석굴' };
   if (state.activeDungeon === 'd_foundry') return { en: 'Kiln Cataclysm Foundry', kr: '가마터 용광로' };
   if (state.activeDungeon === 'd_archive') return { en: 'Forbidden Archive of the Censer', kr: '금서고 · 영원한 향로' };
+  if (state.activeDungeon === 'd_gauntlet') return { en: 'Hall of Nine Cinders', kr: '구재의 회랑' };
   if (z < -104) return { en: 'Sanctum of the Eternal Censer', kr: '영원한 향로의 성소' };
-  if (z < -56 && Math.abs(x) < 42) return { en: 'Gyeongbok Palace Courtyard', kr: '경복궁 근정전 뜰' };
+  if (z < -56 && Math.abs(x) < 42) return { en: 'Gyeongbok Palace', kr: '경복궁 근정전 뜰' };
   if (x < -40 && z < 12) return { en: 'Whispering Bamboo & Pine Woods', kr: '대나무와 소나무 숲' };
-  if (x > 38 && z < 8) return { en: 'The Sunken Kiln Ruins', kr: '가라앉은 가마터' };
+  if (x > 38 && z < 8) return { en: 'Sunken Kiln Ruins', kr: '가라앉은 가마터' };
   return { en: 'Miryang Village', kr: '밀양 마을' };
 }

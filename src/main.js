@@ -352,7 +352,7 @@ function boot() {
       updateActiveBuffs(dt);
       updateAshHeat(dt);
 
-      // Camera-relative movement -> unified +Z facing
+      // Camera-relative movement with fluid momentum & shortest-arc turning (+Z facing)
       let ix = joy.dx;
       let iz = joy.dy;
       if (keys.KeyW || keys.ArrowUp) iz -= 1;
@@ -361,6 +361,17 @@ function boot() {
       if (keys.KeyD || keys.ArrowRight) ix += 1;
       const mag = Math.hypot(ix, iz);
       p.moving = mag > 0.08;
+
+      if (p.vx === undefined) {
+        p.vx = 0;
+        p.vz = 0;
+        p.stridePhase = 0;
+        p.turnLean = 0;
+      }
+
+      let targetVx = 0;
+      let targetVz = 0;
+      let turnDelta = 0;
       if (p.moving) {
         const nx = ix / Math.max(1, mag);
         const nz = iz / Math.max(1, mag);
@@ -368,11 +379,29 @@ function boot() {
         const cosY = Math.cos(state.cam.yaw);
         const wx = nx * cosY + nz * sinY;
         const wz = -nx * sinY + nz * cosY;
-        p.facing = Math.atan2(wx, wz);
+        const desiredFacing = Math.atan2(wx, wz);
+        let fDiff = desiredFacing - p.facing;
+        while (fDiff > Math.PI) fDiff -= Math.PI * 2;
+        while (fDiff < -Math.PI) fDiff += Math.PI * 2;
+        turnDelta = fDiff;
+        const turnAlpha = 1 - Math.exp(-(p.dodgeTimer > 0 ? 22 : 14) * dt);
+        p.facing += fDiff * turnAlpha;
         const spd = (p.dodgeTimer > 0 ? 11.8 : 7.6) * (p.moveBonus || 1.0);
-        const stepDist = spd * dt;
-        p.x += wx * stepDist;
-        p.z += wz * stepDist;
+        targetVx = wx * spd;
+        targetVz = wz * spd;
+      }
+
+      const accelRate = p.moving ? (p.dodgeTimer > 0 ? 22 : 16) : 13;
+      const velAlpha = 1 - Math.exp(-accelRate * dt);
+      p.vx += (targetVx - p.vx) * velAlpha;
+      p.vz += (targetVz - p.vz) * velAlpha;
+      const curSpeed = Math.hypot(p.vx, p.vz);
+      const speedNorm = Math.min(1.4, curSpeed / 7.6);
+
+      if (curSpeed > 0.05) {
+        const stepDist = curSpeed * dt;
+        p.x += p.vx * dt;
+        p.z += p.vz * dt;
         resolveWorldCollision(p, 0.72, true);
 
         if (isPrologueActive() && !state.prologueChecks.move) {
@@ -381,10 +410,13 @@ function boot() {
         }
 
         footstepTimer -= dt;
-        if (footstepTimer <= 0 && state.settings?.quality !== 'battery') {
+        if (footstepTimer <= 0 && curSpeed > 1.8 && state.settings?.quality !== 'battery') {
           footstepTimer = p.dodgeTimer > 0 ? 0.14 : 0.34;
           spawnFootstepVfx(p.x, p.y, p.z, !state.activeDungeon && state.weather === 'rain');
         }
+      } else {
+        p.vx = 0;
+        p.vz = 0;
       }
 
       // Target Lock-On ground reticle & gentle camera yaw assist
@@ -402,110 +434,173 @@ function boot() {
         playerRig.lockRing.visible = false;
       }
 
-      // Expressive Articulated Joseon Animation (Elbows, Knees, 3-Step Combo, Parry Guard & True Vertical Gakgung Draw!)
+      // Fluid Physics-Damped Anime Articulated Animation (Stride Momentum, Turn Banking, Elbows/Knees, Combat Transitions & Flowing Hair/Coat!)
       p.animTime += dt;
+      if (speedNorm > 0.04) {
+        p.stridePhase += dt * (7.8 + speedNorm * 4.2);
+      }
       const wClass = getEquippedWeaponClass().id;
-      const sw = p.moving ? Math.sin(p.animTime * 11.5) * 0.64 : 0;
-      playerRig.leftLeg.rotation.x = sw;
-      playerRig.rightLeg.rotation.x = -sw;
+      const strideAmp = Math.min(1, speedNorm);
+      const sw = Math.sin(p.stridePhase) * 0.66 * strideAmp;
+      const isCombatPose =
+        (p.bowAnim > 0 && wClass === 'gakgung') || p.parryTimer > 0 || (p.atkCd > 0.04 && wClass !== 'gakgung');
+      const poseAlpha = 1 - Math.exp(-(isCombatPose ? 26 : 15) * dt);
+      const limbAlpha = 1 - Math.exp(-16 * dt);
+
+      const targetLeftLegX = sw;
+      const targetRightLegX = -sw;
+      const targetLeftShinX = strideAmp > 0.06 ? Math.max(0, -Math.sin(p.stridePhase) * 0.68 * strideAmp) + 0.04 : 0.04;
+      const targetRightShinX = strideAmp > 0.06 ? Math.max(0, Math.sin(p.stridePhase) * 0.68 * strideAmp) + 0.04 : 0.04;
+
+      playerRig.leftLeg.rotation.x = THREE.MathUtils.lerp(playerRig.leftLeg.rotation.x, targetLeftLegX, limbAlpha);
+      playerRig.rightLeg.rotation.x = THREE.MathUtils.lerp(playerRig.rightLeg.rotation.x, targetRightLegX, limbAlpha);
       if (playerRig.leftShin) {
-        playerRig.leftShin.rotation.x = p.moving ? Math.max(0, -Math.sin(p.animTime * 11.5) * 0.62) : 0.04;
-        playerRig.rightShin.rotation.x = p.moving ? Math.max(0, Math.sin(p.animTime * 11.5) * 0.62) : 0.04;
+        playerRig.leftShin.rotation.x = THREE.MathUtils.lerp(playerRig.leftShin.rotation.x, targetLeftShinX, limbAlpha);
+        playerRig.rightShin.rotation.x = THREE.MathUtils.lerp(playerRig.rightShin.rotation.x, targetRightShinX, limbAlpha);
       }
 
-      let torsoRotX = p.dodgeTimer > 0 ? 0.34 : p.moving ? 0.10 : 0;
+      const targetLean = p.moving ? THREE.MathUtils.clamp(-turnDelta * 0.28, -0.17, 0.17) : 0;
+      p.turnLean = THREE.MathUtils.lerp(p.turnLean, targetLean, 1 - Math.exp(-10 * dt));
+
+      let torsoRotX = p.dodgeTimer > 0 ? 0.36 : 0.12 * strideAmp;
       let torsoRotY = 0;
+      let torsoRotZ = p.turnLean;
+      let headRotY = THREE.MathUtils.clamp(turnDelta * 0.32, -0.35, 0.35);
+
+      let lArmX = 0, lArmY = 0, lArmZ = 0.08;
+      let lForeX = -0.24, lForeZ = 0;
+      let rArmX = -0.12, rArmY = 0, rArmZ = -0.08;
+      let rForeX = -0.34, rForeZ = 0;
+      let bowYaw = 0, bowRoll = -0.06, bowPitchOffset = 0.16;
+      let bowPull = 0, bowShowArrow = false;
       const wm = playerRig.weaponMeshes;
 
       if (p.bowAnim > 0 && wClass === 'gakgung') {
         // Authentic Joseon Gungdo Archery Draw Stance: Sideways torso, VERTICAL horn bow in left hand, right elbow drawing string!
         const drawT = Math.min(1, p.bowAnim / 0.36);
         torsoRotY = -0.36;
-        playerRig.leftArm.rotation.set(-1.52, 0.28, 0.04);
-        playerRig.leftForearm.rotation.set(-0.04, 0, 0);
-        playerRig.rightArm.rotation.set(-1.32, -0.34, -0.22);
-        playerRig.rightForearm.rotation.set(-0.72 - drawT * 0.56, 0, -0.34);
-        if (wm && wm.bowGrp) {
-          // Counter-rotate bow X pitch so Gakgung stands 100% VERTICAL in world space!
-          wm.bowGrp.rotation.set(-(playerRig.leftArm.rotation.x + playerRig.leftForearm.rotation.x), -0.28, -0.06);
-          const pull = drawT > 0.35 ? (drawT - 0.35) * 0.52 : 0;
-          wm.bowStrTop.position.z = -0.14 - pull * 0.5;
-          wm.bowStrTop.rotation.x = -pull * 0.72;
-          wm.bowStrBot.position.z = -0.14 - pull * 0.5;
-          wm.bowStrBot.rotation.x = pull * 0.72;
-          wm.nockedArrow.visible = drawT > 0.42;
-          wm.nockedArrow.position.z = -pull;
-        }
+        torsoRotZ = 0;
+        headRotY = 0.34;
+        lArmX = -1.52; lArmY = 0.28; lArmZ = 0.04;
+        lForeX = -0.04;
+        rArmX = -1.32; rArmY = -0.34; rArmZ = -0.22;
+        rForeX = -0.72 - drawT * 0.56; rForeZ = -0.34;
+        bowPitchOffset = 0;
+        bowYaw = -0.28;
+        bowRoll = -0.06;
+        bowPull = drawT > 0.35 ? (drawT - 0.35) * 0.52 : 0;
+        bowShowArrow = drawT > 0.42;
       } else if (p.parryTimer > 0) {
         // Diagonal Chyeonaegi Defensive Guard Pose
         torsoRotY = 0.26;
         torsoRotX = 0.08;
-        playerRig.rightArm.rotation.set(-1.18, -0.48, -0.42);
-        playerRig.rightForearm.rotation.set(-0.62, 0, -0.26);
-        playerRig.leftArm.rotation.set(-0.90, 0.42, 0.32);
-        playerRig.leftForearm.rotation.set(-0.55, 0, 0);
-        if (wm && wm.bowGrp && wClass === 'gakgung') {
-          wm.bowGrp.rotation.set(-(playerRig.leftArm.rotation.x + playerRig.leftForearm.rotation.x), 0, -0.12);
-          wm.bowStrTop.position.z = -0.14;
-          wm.bowStrTop.rotation.x = 0;
-          wm.bowStrBot.position.z = -0.14;
-          wm.bowStrBot.rotation.x = 0;
-          wm.nockedArrow.visible = false;
-        }
+        torsoRotZ = 0;
+        rArmX = -1.18; rArmY = -0.48; rArmZ = -0.42;
+        rForeX = -0.62; rForeZ = -0.26;
+        lArmX = -0.90; lArmY = 0.42; lArmZ = 0.32;
+        lForeX = -0.55;
+        bowPitchOffset = 0;
+        bowRoll = -0.12;
       } else if (p.atkCd > 0.04 && wClass !== 'gakgung') {
         const tAtk = Math.max(0, Math.min(1, 1 - p.atkCd / 0.34));
+        torsoRotZ = 0;
         if (wClass === 'jangchang') {
           // Explosive Two-Hand Jangchang War Spear Forward Lunge
           torsoRotY = -0.28 + tAtk * 0.58;
           torsoRotX = 0.14;
-          playerRig.rightArm.rotation.set(-1.42, 0, -0.08);
-          playerRig.rightForearm.rotation.set(-0.68 + tAtk * 0.65, 0, 0);
-          playerRig.leftArm.rotation.set(-1.14, 0.42, 0.24);
-          playerRig.leftForearm.rotation.set(-0.34, 0, 0);
+          rArmX = -1.42; rArmY = 0; rArmZ = -0.08;
+          rForeX = -0.68 + tAtk * 0.65;
+          lArmX = -1.14; lArmY = 0.42; lArmZ = 0.24;
+          lForeX = -0.34;
         } else {
           // 3-Step Sweeping Hwando Saber Combo Arcs
           const step = p.combo % 3;
           if (step === 0) {
             torsoRotY = -0.44 + tAtk * 0.94;
-            playerRig.rightArm.rotation.set(-1.72 + tAtk * 2.15, -0.34 + tAtk * 0.85, -0.42 + tAtk * 0.62);
+            rArmX = -1.72 + tAtk * 2.15; rArmY = -0.34 + tAtk * 0.85; rArmZ = -0.42 + tAtk * 0.62;
           } else if (step === 1) {
             torsoRotY = 0.44 - tAtk * 0.92;
-            playerRig.rightArm.rotation.set(-0.72 - tAtk * 0.95, 0.42 - tAtk * 0.88, 0.34 - tAtk * 0.58);
+            rArmX = -0.72 - tAtk * 0.95; rArmY = 0.42 - tAtk * 0.88; rArmZ = 0.34 - tAtk * 0.58;
           } else {
             torsoRotX = -0.08 + tAtk * 0.38;
-            playerRig.rightArm.rotation.set(-2.32 + tAtk * 2.75, 0, 0.12);
+            rArmX = -2.32 + tAtk * 2.75; rArmY = 0; rArmZ = 0.12;
           }
-          playerRig.rightForearm.rotation.set(-0.26, 0, 0);
-          playerRig.leftArm.rotation.set(-0.44, 0.22, 0.24);
-          playerRig.leftForearm.rotation.set(-0.56, 0, 0);
+          rForeX = -0.26;
+          lArmX = -0.44; lArmY = 0.22; lArmZ = 0.24;
+          lForeX = -0.56;
         }
       } else {
-        // Natural Idle & Running Stance with Bent Elbows & Upright Bow Carry
-        playerRig.leftArm.rotation.set(wClass === 'gakgung' ? -0.24 - sw * 0.35 : -sw * 0.56, 0, 0.08);
-        playerRig.leftForearm.rotation.set(wClass === 'gakgung' ? -0.34 : -0.24 - Math.max(0, sw) * 0.28, 0, 0);
-        playerRig.rightArm.rotation.set(sw * 0.48 - (wClass === 'jangchang' ? 0.32 : 0.12), 0, -0.08);
-        playerRig.rightForearm.rotation.set(wClass === 'jangchang' ? -0.48 : -0.34 - Math.max(0, -sw) * 0.24, 0, 0);
-        if (wm && wm.bowGrp) {
-          // Upright heroic carry posture when walking/idle with Gakgung
-          wm.bowGrp.rotation.set(-(playerRig.leftArm.rotation.x + playerRig.leftForearm.rotation.x) + 0.16, 0, -0.06);
-          wm.bowStrTop.position.z = -0.14;
-          wm.bowStrTop.rotation.x = 0;
-          wm.bowStrBot.position.z = -0.14;
-          wm.bowStrBot.rotation.x = 0;
-          wm.nockedArrow.visible = false;
+        // Natural Idle & Running Stance with Smooth Breathing, Bent Elbows & Upright Bow Carry
+        const idleBreath = Math.sin(p.animTime * 2.2) * 0.04 * (1 - strideAmp);
+        lArmX = wClass === 'gakgung' ? -0.24 - sw * 0.32 : -sw * 0.58 + idleBreath;
+        lArmZ = 0.08 + idleBreath * 0.4;
+        lForeX = wClass === 'gakgung' ? -0.34 : -0.24 - Math.max(0, sw) * 0.30;
+        rArmX = sw * 0.50 - (wClass === 'jangchang' ? 0.32 : 0.12) - idleBreath;
+        rArmZ = -0.08 - idleBreath * 0.4;
+        rForeX = wClass === 'jangchang' ? -0.48 : -0.34 - Math.max(0, -sw) * 0.26;
+      }
+
+      playerRig.leftArm.rotation.x = THREE.MathUtils.lerp(playerRig.leftArm.rotation.x, lArmX, poseAlpha);
+      playerRig.leftArm.rotation.y = THREE.MathUtils.lerp(playerRig.leftArm.rotation.y, lArmY, poseAlpha);
+      playerRig.leftArm.rotation.z = THREE.MathUtils.lerp(playerRig.leftArm.rotation.z, lArmZ, poseAlpha);
+      playerRig.leftForearm.rotation.x = THREE.MathUtils.lerp(playerRig.leftForearm.rotation.x, lForeX, poseAlpha);
+      playerRig.leftForearm.rotation.z = THREE.MathUtils.lerp(playerRig.leftForearm.rotation.z, lForeZ, poseAlpha);
+
+      playerRig.rightArm.rotation.x = THREE.MathUtils.lerp(playerRig.rightArm.rotation.x, rArmX, poseAlpha);
+      playerRig.rightArm.rotation.y = THREE.MathUtils.lerp(playerRig.rightArm.rotation.y, rArmY, poseAlpha);
+      playerRig.rightArm.rotation.z = THREE.MathUtils.lerp(playerRig.rightArm.rotation.z, rArmZ, poseAlpha);
+      playerRig.rightForearm.rotation.x = THREE.MathUtils.lerp(playerRig.rightForearm.rotation.x, rForeX, poseAlpha);
+      playerRig.rightForearm.rotation.z = THREE.MathUtils.lerp(playerRig.rightForearm.rotation.z, rForeZ, poseAlpha);
+
+      // Keep Gakgung Horn Bow 100% VERTICAL in world space using live smoothed arm/forearm angles!
+      if (wm && wm.bowGrp && wClass === 'gakgung') {
+        wm.bowGrp.rotation.x = -(playerRig.leftArm.rotation.x + playerRig.leftForearm.rotation.x) + bowPitchOffset;
+        wm.bowGrp.rotation.y = THREE.MathUtils.lerp(wm.bowGrp.rotation.y, bowYaw, poseAlpha);
+        wm.bowGrp.rotation.z = THREE.MathUtils.lerp(wm.bowGrp.rotation.z, bowRoll, poseAlpha);
+        wm.bowStrTop.position.z = -0.14 - bowPull * 0.5;
+        wm.bowStrTop.rotation.x = -bowPull * 0.72;
+        wm.bowStrBot.position.z = -0.14 - bowPull * 0.5;
+        wm.bowStrBot.rotation.x = bowPull * 0.72;
+        wm.nockedArrow.visible = bowShowArrow;
+        wm.nockedArrow.position.z = -bowPull;
+      }
+
+      playerRig.torso.rotation.x = THREE.MathUtils.lerp(playerRig.torso.rotation.x, torsoRotX, poseAlpha);
+      playerRig.torso.rotation.y = THREE.MathUtils.lerp(playerRig.torso.rotation.y, torsoRotY, poseAlpha);
+      playerRig.torso.rotation.z = THREE.MathUtils.lerp(playerRig.torso.rotation.z, torsoRotZ, poseAlpha);
+      if (playerRig.head) {
+        playerRig.head.rotation.y = THREE.MathUtils.lerp(playerRig.head.rotation.y, headRotY, 1 - Math.exp(-10 * dt));
+      }
+
+      // Secondary Anime Cloth & Flowing Hair Physics (reacting to stride, dodge surge, wind & banking!)
+      const windWave = Math.sin(p.animTime * 2.7) * 0.045 + Math.cos(p.animTime * 1.4) * 0.02;
+      if (playerRig.coatTailBack) {
+        const targetTailLift =
+          (p.dodgeTimer > 0 ? 0.62 : 0.28 * strideAmp + Math.sin(p.stridePhase) * 0.12 * strideAmp) + windWave;
+        playerRig.coatTailBack.rotation.x = THREE.MathUtils.lerp(playerRig.coatTailBack.rotation.x, targetTailLift, 1 - Math.exp(-12 * dt));
+        playerRig.coatTailBack.rotation.z = THREE.MathUtils.lerp(playerRig.coatTailBack.rotation.z, -p.turnLean * 0.85, 1 - Math.exp(-9 * dt));
+        if (playerRig.coatTailFront) {
+          playerRig.coatTailFront.rotation.x = THREE.MathUtils.lerp(
+            playerRig.coatTailFront.rotation.x,
+            -targetTailLift * 0.52,
+            1 - Math.exp(-12 * dt)
+          );
         }
       }
-
-      playerRig.torso.rotation.x = torsoRotX;
-      playerRig.torso.rotation.y = torsoRotY;
-
-      if (playerRig.coatTailBack) {
-        const tailLift = p.dodgeTimer > 0 ? 0.58 : p.moving ? 0.24 + Math.sin(p.animTime * 11.5) * 0.12 : Math.sin(p.animTime * 2) * 0.04;
-        playerRig.coatTailBack.rotation.x = tailLift;
-        if (playerRig.coatTailFront) playerRig.coatTailFront.rotation.x = -tailLift * 0.55;
+      if (playerRig.hairTail) {
+        const targetHairLift =
+          (p.dodgeTimer > 0 ? 0.72 : 0.34 * strideAmp + Math.sin(p.stridePhase - 0.8) * 0.14 * strideAmp) + windWave * 1.35;
+        playerRig.hairTail.rotation.x = THREE.MathUtils.lerp(playerRig.hairTail.rotation.x, targetHairLift, 1 - Math.exp(-10 * dt));
+        playerRig.hairTail.rotation.z = THREE.MathUtils.lerp(
+          playerRig.hairTail.rotation.z,
+          -p.turnLean * 1.35 + Math.sin(p.animTime * 2.1) * 0.04,
+          1 - Math.exp(-8 * dt)
+        );
       }
-      playerRig.torso.position.y =
-        0.86 + (p.moving ? Math.abs(Math.sin(p.animTime * 11.5)) * 0.04 : Math.sin(p.animTime * 2.4) * 0.015);
+
+      const targetTorsoY =
+        0.86 + Math.abs(Math.sin(p.stridePhase)) * 0.042 * strideAmp + Math.sin(p.animTime * 2.3) * 0.014 * (1 - strideAmp);
+      playerRig.torso.position.y = THREE.MathUtils.lerp(playerRig.torso.position.y, targetTorsoY, 1 - Math.exp(-16 * dt));
       if (playerRig.relicAuraGroup && playerRig.relicAuraGroup.visible) {
         playerRig.relicAuraGroup.rotation.y += dt * 1.45;
       }

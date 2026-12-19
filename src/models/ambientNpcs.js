@@ -269,12 +269,19 @@ export function getAmbientNpcDialogueText(npc) {
 export function updateAmbientNpcs(dt, player) {
   const phase = getPhaseKey(state.timeOfDay);
   const isNight = phase === 'night' || phase === 'dusk';
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const poseSmooth = 1 - Math.exp(-11 * dt);
+  const turnSmooth = 1 - Math.exp(-6.5 * dt);
 
   for (const n of ambientNpcs) {
     const route = n.schedule[phase] || n.schedule.day;
     if (n.wpIdx >= route.length) n.wpIdx = 0;
     const target = route[n.wpIdx];
     n.currentActivity = target.act;
+    if (n.curSpeed === undefined) {
+      n.curSpeed = 0;
+      n.stridePhase = Math.random() * 6.28;
+    }
 
     // Show handheld lantern only at dusk & night for patrol guards
     if (n.rig.handLantern) {
@@ -284,41 +291,117 @@ export function updateAmbientNpcs(dt, player) {
     const dxP = player.x - n.x;
     const dzP = player.z - n.z;
     const distP = Math.hypot(dxP, dzP);
+    const angToPlayer = Math.atan2(dxP, dzP);
+    n.animT += dt;
+
+    let desiredSpeed = 0;
+    let targetFacing = n.facing;
 
     // Pause and face protagonist politely when very close
     if (distP < 3.4) {
-      n.facing = Math.atan2(dxP, dzP);
-      n.rig.leftLeg.rotation.x = 0;
-      n.rig.rightLeg.rotation.x = 0;
-      n.rig.leftArm.rotation.x = n.rig.handLantern?.visible ? -0.55 : 0;
-      n.rig.rightArm.rotation.x = 0;
+      targetFacing = angToPlayer;
+      desiredSpeed = 0;
     } else {
       const dx = target.x - n.x;
       const dz = target.z - n.z;
       const d = Math.hypot(dx, dz);
       if (d > 0.35) {
-        n.facing = Math.atan2(dx, dz);
-        const step = Math.min(d, n.speed * dt);
-        n.x += (dx / d) * step;
-        n.z += (dz / d) * step;
-        n.animT += dt;
-        const sw = Math.sin(n.animT * 7.2) * 0.55;
-        n.rig.leftLeg.rotation.x = sw;
-        n.rig.rightLeg.rotation.x = -sw;
-        n.rig.leftArm.rotation.x = n.rig.handLantern?.visible ? -0.65 : -sw * 0.55;
-        n.rig.rightArm.rotation.x = sw * 0.55;
+        targetFacing = Math.atan2(dx, dz);
+        // Smooth arrival slowdown within 1.4m of waypoint
+        desiredSpeed = n.speed * Math.min(1, d / 1.4);
       } else {
-        n.rig.leftLeg.rotation.x = 0;
-        n.rig.rightLeg.rotation.x = 0;
-        n.rig.leftArm.rotation.x = n.rig.handLantern?.visible ? -0.6 : 0;
-        n.rig.rightArm.rotation.x = Math.sin(n.animT * 2.2) * 0.08;
-        n.animT += dt;
+        desiredSpeed = 0;
         n.waitTimer -= dt;
         if (n.waitTimer <= 0) {
           n.waitTimer = 4.5 + Math.random() * 5.5;
           n.wpIdx = (n.wpIdx + 1) % route.length;
         }
       }
+    }
+
+    // Smooth shortest-arc turning + acceleration/deceleration
+    let fDiff = targetFacing - n.facing;
+    while (fDiff > Math.PI) fDiff -= Math.PI * 2;
+    while (fDiff < -Math.PI) fDiff += Math.PI * 2;
+    n.facing += fDiff * turnSmooth;
+
+    n.curSpeed = lerp(n.curSpeed, desiredSpeed, 1 - Math.exp(-5.5 * dt));
+    if (n.curSpeed > 0.04) {
+      const dx = target.x - n.x;
+      const dz = target.z - n.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.1) {
+        const step = Math.min(d, n.curSpeed * dt);
+        n.x += (dx / d) * step;
+        n.z += (dz / d) * step;
+      }
+      n.stridePhase += dt * (4.8 + (n.curSpeed / Math.max(1, n.speed)) * 3.2);
+    }
+
+    const speedNorm = Math.min(1.1, n.curSpeed / Math.max(1.2, n.speed));
+    const sw = Math.sin(n.stridePhase) * 0.56 * speedNorm;
+    const isTalking = n.speechShowTimer > 0;
+    const lanternUp = Boolean(n.rig.handLantern?.visible);
+
+    // Smoothly articulated legs, knees, arms & elbows
+    n.rig.leftLeg.rotation.x = lerp(n.rig.leftLeg.rotation.x, sw, poseSmooth);
+    n.rig.rightLeg.rotation.x = lerp(n.rig.rightLeg.rotation.x, -sw, poseSmooth);
+    if (n.rig.leftShin) {
+      n.rig.leftShin.rotation.x = lerp(
+        n.rig.leftShin.rotation.x,
+        speedNorm > 0.05 ? Math.max(0, -Math.sin(n.stridePhase) * 0.54 * speedNorm) + 0.04 : 0.04,
+        poseSmooth
+      );
+      n.rig.rightShin.rotation.x = lerp(
+        n.rig.rightShin.rotation.x,
+        speedNorm > 0.05 ? Math.max(0, Math.sin(n.stridePhase) * 0.54 * speedNorm) + 0.04 : 0.04,
+        poseSmooth
+      );
+    }
+
+    const talkWave = isTalking ? Math.sin(n.animT * 5.2) * 0.16 : 0;
+    const targetLArmX = lanternUp ? -0.66 + Math.sin(n.animT * 2.1) * 0.06 : -sw * 0.55 - (isTalking ? 0.22 - talkWave * 0.5 : 0);
+    const targetRArmX = speedNorm > 0.08 ? sw * 0.55 : isTalking ? -0.34 + talkWave : Math.sin(n.animT * 1.9) * 0.06 - 0.08;
+
+    n.rig.leftArm.rotation.x = lerp(n.rig.leftArm.rotation.x, targetLArmX, poseSmooth);
+    n.rig.rightArm.rotation.x = lerp(n.rig.rightArm.rotation.x, targetRArmX, poseSmooth);
+    if (n.rig.leftForearm) {
+      n.rig.leftForearm.rotation.x = lerp(n.rig.leftForearm.rotation.x, lanternUp ? -0.45 : -0.26 - Math.max(0, sw) * 0.24, poseSmooth);
+    }
+    if (n.rig.rightForearm) {
+      n.rig.rightForearm.rotation.x = lerp(
+        n.rig.rightForearm.rotation.x,
+        isTalking ? -0.58 + talkWave * 0.7 : -0.28 - Math.max(0, -sw) * 0.24,
+        poseSmooth
+      );
+    }
+
+    // Natural stride bob, gentle forward lean & breathing
+    const targetTorsoY =
+      0.86 + Math.abs(Math.sin(n.stridePhase)) * 0.032 * speedNorm + Math.sin(n.animT * 2.2) * 0.012 * (1 - speedNorm);
+    n.rig.torso.position.y = lerp(n.rig.torso.position.y, targetTorsoY, poseSmooth);
+    n.rig.torso.rotation.x = lerp(n.rig.torso.rotation.x, 0.07 * speedNorm, poseSmooth);
+
+    // Polite head glance toward protagonist when passing nearby, or gentle nod while chatting
+    if (n.rig.head) {
+      let headY = Math.sin(n.animT * 0.7) * 0.12;
+      if (distP < 7.5) {
+        let hDiff = angToPlayer - n.facing;
+        while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+        while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+        headY = Math.max(-0.55, Math.min(0.55, hDiff));
+      }
+      n.rig.head.rotation.y = lerp(n.rig.head.rotation.y, headY, 1 - Math.exp(-8 * dt));
+      n.rig.head.rotation.x = lerp(n.rig.head.rotation.x, isTalking ? Math.sin(n.animT * 4.4) * 0.08 : 0, 1 - Math.exp(-8 * dt));
+    }
+
+    // Flowing Hanbok coat tail & hair motion
+    const breeze = Math.sin(n.animT * 1.8) * 0.045;
+    if (n.rig.coatTailBack) {
+      n.rig.coatTailBack.rotation.x = lerp(n.rig.coatTailBack.rotation.x, 0.16 * speedNorm + breeze, poseSmooth);
+    }
+    if (n.rig.hairTail) {
+      n.rig.hairTail.rotation.x = lerp(n.rig.hairTail.rotation.x, 0.22 * speedNorm + breeze * 1.3, poseSmooth);
     }
 
     // Periodic ambient overhead speech bubble when near player

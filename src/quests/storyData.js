@@ -14,8 +14,8 @@ export const STORY = [
     ep: 'EP I',
     day: 'DAY 1/7',
     title: 'The Poisoned Well',
-    obj: 'Inspect Miryang Well & explore the Cinder Catacombs below.',
-    summary: 'Seo-yeon suspects the village water supply. Uncover the source at the Miryang Well and its subterranean cistern.',
+    obj: 'Inspect Miryang Village Well & explore the Miryang Cinder Catacombs below.',
+    summary: 'Seo-yeon suspects the village water supply. Uncover the source at the Miryang Village Well and its subterranean cistern.',
     target: { x: -4, z: 22 }
   },
   {
@@ -23,7 +23,7 @@ export const STORY = [
     ep: 'EP I',
     day: 'DAY 2/7',
     title: 'Steel for the Road',
-    obj: 'Forge a Tempered Iron Hwando (Craft Menu / Master Jang).',
+    obj: 'Forge a Tempered Iron Hwando (CRAFT → FORGE & ALCHEMY / Master Jang).',
     summary: 'Royal-stamped cinnabar was planted in Miryang’s well. Master Jang warns you need properly folded Joseon steel before crossing the bridge.',
     target: { x: -10, z: 16 }
   },
@@ -32,7 +32,7 @@ export const STORY = [
     ep: 'EP II',
     day: 'DAY 2/7',
     title: 'Echoes in the Bamboo',
-    obj: 'Cross Hongyegyo Bridge & inspect the Pagoda Stele.',
+    obj: 'Cross Hongyegyo Bridge & inspect the Ohaeng Pagoda Stele.',
     summary: 'Follow the carriage tracks west into the Whispering Bamboo & Pine Woods where ancient Ohaeng wards bar the northern highway.',
     target: { x: -64, z: -24 }
   },
@@ -41,7 +41,7 @@ export const STORY = [
     ep: 'EP II',
     day: 'DAY 3/7',
     title: 'The Ohaeng Pagoda Seal',
-    obj: 'Activate Bamboo Plinths in order: WATER → WOOD → FIRE.',
+    obj: 'Activate Plinths in order: Water Plinth → Wood Plinth → Fire Plinth.',
     summary: 'Awaken the Five-Element harmony around the mossy 5-tier pagoda to shatter the barrier sealing the royal road.',
     target: { x: -68, z: -20 }
   },
@@ -59,8 +59,8 @@ export const STORY = [
     ep: 'EP III',
     day: 'DAY 4/7',
     title: 'Remedy of the River',
-    obj: 'Catch a Spirit Koi & brew a Blight-Ward Elixir.',
-    summary: 'Day 4 dawns hot with ash. Angle a Spirit Koi at the Miryang Dock and synthesize Seo-yeon’s Blight-Ward Elixir to endure the Eastern Kilns.',
+    obj: 'Catch a Spirit Koi at Miryang River Dock & brew a Blight-Ward Elixir.',
+    summary: 'Day 4 dawns hot with ash. Angle a Spirit Koi at Miryang River Dock and synthesize Seo-yeon’s Blight-Ward Elixir to endure the Sunken Kiln Ruins.',
     target: { x: -26, z: 6 }
   },
   {
@@ -68,8 +68,8 @@ export const STORY = [
     ep: 'EP III',
     day: 'DAY 5/7',
     title: 'Trail to the Sunken Kiln',
-    obj: 'Inspect the Kiln Ledger Pedestal in the Eastern Ruins.',
-    summary: 'Trace the cursed celadon amphorae east to the Sunken Kiln Ruins and uncover who financed the ash-incense shipments.',
+    obj: 'Inspect the Sunken Kiln Ledger in Sunken Kiln Ruins.',
+    summary: 'Trace the cursed celadon amphorae east to Sunken Kiln Ruins and uncover who financed the ash-incense shipments.',
     target: { x: 64, z: -26 }
   },
   {
@@ -77,8 +77,8 @@ export const STORY = [
     ep: 'EP IV',
     day: 'DAY 5/7',
     title: 'Heart of the Furnace',
-    obj: 'Defeat The Kiln Warden (Eastern Ruins or Kiln Foundry Dungeon).',
-    summary: 'The ledger bears Chief State Councilor Lord Cho’s seal. Shatter his molten guardian to claim proof for the Crown Prince.',
+    obj: 'Defeat The Kiln Warden (Sunken Kiln Ruins or Kiln Cataclysm Foundry).',
+    summary: 'The ledger bears Chief State Councilor Lord Cho’s seal. Shatter his molten guardian to claim proof for Prince Yi Hwan.',
     target: { x: 74, z: -36 }
   },
   {
@@ -86,7 +86,7 @@ export const STORY = [
     ep: 'EP IV',
     day: 'DAY 6/7',
     title: 'Audience at Gyeongbok',
-    obj: 'Present your evidence to Crown Prince Yi Hwan in the Palace Courtyard.',
+    obj: 'Present your evidence to Prince Yi Hwan in Gyeongbok Palace.',
     summary: 'With Miryang’s survivors entering Day 6, march north to Gyeongbok Palace and expose Lord Cho’s court conspiracy before the throne.',
     target: { x: 0, z: -76 }
   },
@@ -95,8 +95,8 @@ export const STORY = [
     ep: 'EP V',
     day: 'DAY 6/7',
     title: 'The Royal Courtyard Seal',
-    obj: 'Light the 3 Palace Braziers: JADE → GOLD → VERMILION (and raid the Forbidden Archive).',
-    summary: 'Lord Cho locked the North Sanctum behind royal talismans. Unseal the courtyard braziers—and uncover his Forbidden Archive vault.',
+    obj: 'Light Braziers: Jade Brazier → Gold Brazier → Vermilion Brazier (and raid Forbidden Archive).',
+    summary: 'Lord Cho locked the North Sanctum behind royal talismans. Unseal the courtyard braziers—and uncover his Forbidden Archive of the Censer vault.',
     target: { x: 0, z: -84 }
   },
   {

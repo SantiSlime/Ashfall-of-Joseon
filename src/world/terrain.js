@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyAnimeStylize } from '../core/animeShader.js';
 import { WATER_Y } from '../core/constants.js';
 import { overworldGroup, scene, skyUniforms } from '../core/scene.js';
 import { state } from '../core/state.js';
@@ -346,22 +347,49 @@ export function buildFoliageAndNature() {
   grassMesh.count = gi;
   overworldGroup.add(grassMesh);
 
-  // 2. Multi-Hue Joseon Meadow Wildflowers (Azalea Pink, Forsythia Gold, Mountain Ivory)
-  const flGeo = new THREE.OctahedronGeometry(0.14, 1);
-  flGeo.scale(1.15, 0.52, 1.15);
-  const flMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  applyWindSway(flMat, 0.14);
-  const flMesh = new THREE.InstancedMesh(flGeo, flMat, 260);
-  const flowerPalette = [new THREE.Color(0xf7d86a), new THREE.Color(0xf294b4), new THREE.Color(0xfbf5e6)];
+  // 2. Sculpted 5-Petal Joseon Meadow Wildflowers (Azalea Pink, Forsythia Gold, Mountain Ivory — zero octahedrons!)
+  function createFivePetalFlowerGeo() {
+    const pos = [];
+    const nrm = [];
+    for (let p = 0; p < 5; p++) {
+      const a = (p / 5) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const px = -sa;
+      const pz = ca;
+      const rIn = 0.025;
+      const rMid = 0.11;
+      const rTip = 0.18;
+      const w = 0.058;
+      const y0 = 0.02;
+      const y1 = 0.065;
+      const y2 = 0.05;
+      const v0 = [ca * rIn, y0, sa * rIn];
+      const vL = [ca * rMid - px * w, y1, sa * rMid - pz * w];
+      const vR = [ca * rMid + px * w, y1, sa * rMid + pz * w];
+      const vT = [ca * rTip, y2, sa * rTip];
+      pos.push(...v0, ...vL, ...vT, ...v0, ...vT, ...vR);
+      for (let k = 0; k < 6; k++) nrm.push(ca * 0.25, 0.96, sa * 0.25);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    return g;
+  }
+  const flGeo = createFivePetalFlowerGeo();
+  const flMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  applyWindSway(flMat, 0.16);
+  const flMesh = new THREE.InstancedMesh(flGeo, flMat, 280);
+  const flowerPalette = [new THREE.Color(0xfce068), new THREE.Color(0xf79ec0), new THREE.Color(0xfff8ea)];
   let fi = 0;
-  for (let i = 0; i < 520 && fi < 260; i++) {
+  for (let i = 0; i < 560 && fi < 280; i++) {
     const x = (Math.random() - 0.5) * 165;
     const z = -42 + Math.random() * 114;
     const y = getGroundHeight(x, z);
     if (y < 1.2 || Math.hypot(x, z - 22) < 13.2 || Math.abs(x) < 4.5) continue;
-    dummy.position.set(x, y + 0.24, z);
-    dummy.rotation.set(0, Math.random() * 6, 0);
-    const s = 0.72 + Math.random() * 0.85;
+    dummy.position.set(x, y + 0.22, z);
+    dummy.rotation.set((Math.random() - 0.5) * 0.25, Math.random() * 6, (Math.random() - 0.5) * 0.25);
+    const s = 0.78 + Math.random() * 0.85;
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
     flMesh.setMatrixAt(fi, dummy.matrix);
@@ -378,8 +406,11 @@ export function buildFoliageAndNature() {
   const bamLeafGeo = new THREE.DodecahedronGeometry(1.15, 1);
   bamLeafGeo.scale(1.35, 0.48, 1.35);
   bamLeafGeo.translate(0, 8.2, 0);
-  const bamMat = new THREE.MeshStandardMaterial({ color: 0x4b8f45, roughness: 0.58 });
-  const bamCrownMat = new THREE.MeshLambertMaterial({ color: 0x377238 });
+  const bamMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x4b9445, roughness: 0.56 }), {
+    rimStrength: 0.28,
+    celBlend: 0.35
+  });
+  const bamCrownMat = new THREE.MeshLambertMaterial({ color: 0x3b7c3c });
   applyWindSway(bamMat, 0.09);
   applyWindSway(bamCrownMat, 0.09);
   const bamMesh = new THREE.InstancedMesh(bamGeo, bamMat, 240);
@@ -404,19 +435,36 @@ export function buildFoliageAndNature() {
   bamCrownMesh.count = bi;
   overworldGroup.add(bamMesh, bamCrownMesh);
 
-  // 4. Sculpted Organic Curved Hero Cherry Blossoms & Korean Red Pines (TubeGeometry trunks + layered wind-swayed clouds!)
-  const barkMat = new THREE.MeshStandardMaterial({
-    map: TEX.wood,
-    normalMap: TEX.woodNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughnessMap: TEX.woodRough,
-    color: 0x6e4730,
-    roughness: 0.9
+  // 4. Sculpted Organic Curved Hero Cherry Blossoms & Korean Red Pines (anime cel-lit canopies + gnarled trunks!)
+  const barkMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      map: TEX.wood,
+      normalMap: TEX.woodNormal,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: TEX.woodRough,
+      color: 0x6e4730,
+      roughness: 0.9
+    }),
+    { rimStrength: 0.22, celBlend: 0.35 }
+  );
+  const pineDark = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x225233, roughness: 0.85 }), {
+    rimStrength: 0.32,
+    celBlend: 0.45
   });
-  const pineDark = new THREE.MeshStandardMaterial({ color: 0x1f492d, roughness: 0.88 });
-  const pineLight = new THREE.MeshStandardMaterial({ color: 0x31663d, roughness: 0.84 });
-  const blossomPink = new THREE.MeshStandardMaterial({ color: 0xf7b2c6, roughness: 0.78 });
-  const blossomPale = new THREE.MeshStandardMaterial({ color: 0xfee5ed, roughness: 0.75 });
+  const pineLight = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x387846, roughness: 0.8 }), {
+    rimStrength: 0.38,
+    celBlend: 0.45
+  });
+  const blossomPink = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xf9b4cb, roughness: 0.72 }), {
+    rimStrength: 0.48,
+    celBlend: 0.48,
+    rimColor: 0xffeef4
+  });
+  const blossomPale = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xffebf2, roughness: 0.68 }), {
+    rimStrength: 0.52,
+    celBlend: 0.48,
+    rimColor: 0xffffff
+  });
   applyWindSway(pineDark, 0.045);
   applyWindSway(pineLight, 0.055);
   applyWindSway(blossomPink, 0.055);
@@ -644,92 +692,291 @@ export function buildFoliageAndNature() {
   reedInst.count = rdi;
   overworldGroup.add(reedInst);
 
-  // 6. Sculpted Swimming River Koi (tapered fish body + forked tail fin) + Lotus Pads
-  const koiBodyPts = [
-    new THREE.Vector2(0.01, -0.38),
-    new THREE.Vector2(0.09, -0.22),
-    new THREE.Vector2(0.16, 0.04),
-    new THREE.Vector2(0.15, 0.22),
-    new THREE.Vector2(0.09, 0.34),
-    new THREE.Vector2(0.01, 0.4)
+  // 6. True Anatomical Multi-Segment Sculpted River Koi Carp (Nishikigoi — zero simple cones!)
+  // Laterally compressed fusiform front torso (head -> mid-flank) facing +Z
+  const koiFrontPts = [
+    new THREE.Vector2(0.115, -0.14),
+    new THREE.Vector2(0.155, -0.02),
+    new THREE.Vector2(0.162, 0.14),
+    new THREE.Vector2(0.135, 0.28),
+    new THREE.Vector2(0.085, 0.39),
+    new THREE.Vector2(0.032, 0.45),
+    new THREE.Vector2(0.006, 0.47)
   ];
-  const koiBodyGeo = new THREE.LatheGeometry(koiBodyPts, 10);
-  koiBodyGeo.rotateX(Math.PI / 2);
-  const koiTailGeo = new THREE.ConeGeometry(0.14, 0.26, 4);
-  koiTailGeo.scale(0.28, 1, 1);
-  koiTailGeo.rotateX(-Math.PI / 2);
-  for (let i = 0; i < 10; i++) {
+  const koiFrontGeo = new THREE.LatheGeometry(koiFrontPts, 14);
+  koiFrontGeo.rotateX(Math.PI / 2);
+  koiFrontGeo.scale(0.68, 1.0, 1.0);
+
+  // Articulated rear body tapering cleanly into the caudal peduncle
+  const koiMidPts = [
+    new THREE.Vector2(0.036, -0.34),
+    new THREE.Vector2(0.068, -0.22),
+    new THREE.Vector2(0.102, -0.08),
+    new THREE.Vector2(0.118, 0.02)
+  ];
+  const koiMidGeo = new THREE.LatheGeometry(koiMidPts, 12);
+  koiMidGeo.rotateX(Math.PI / 2);
+  koiMidGeo.scale(0.64, 0.96, 1.0);
+
+  // Flowing crescent-forked caudal tail fin blade
+  const caudalShape = new THREE.Shape();
+  caudalShape.moveTo(0, 0.04);
+  caudalShape.quadraticCurveTo(0.14, 0.17, 0.34, 0.23);
+  caudalShape.quadraticCurveTo(0.24, 0.07, 0.15, 0.0);
+  caudalShape.quadraticCurveTo(0.24, -0.07, 0.34, -0.23);
+  caudalShape.quadraticCurveTo(0.14, -0.17, 0, -0.04);
+  caudalShape.closePath();
+  const caudalGeo = new THREE.ShapeGeometry(caudalShape, 8);
+  caudalGeo.rotateY(Math.PI / 2); // Aligns in YZ plane stretching toward -Z!
+
+  // Sweeping translucent pectoral fin blade
+  const pectShape = new THREE.Shape();
+  pectShape.moveTo(0, 0);
+  pectShape.quadraticCurveTo(0.14, 0.06, 0.28, -0.06);
+  pectShape.quadraticCurveTo(0.16, -0.16, 0.02, -0.14);
+  pectShape.closePath();
+  const pectGeo = new THREE.ShapeGeometry(pectShape, 6);
+  pectGeo.rotateX(-Math.PI / 2);
+
+  // Flowing arched dorsal fin ridge along spine
+  const dorsalShape = new THREE.Shape();
+  dorsalShape.moveTo(0.18, 0);
+  dorsalShape.quadraticCurveTo(0.06, 0.16, -0.18, 0.14);
+  dorsalShape.quadraticCurveTo(-0.22, 0.05, -0.14, 0);
+  dorsalShape.closePath();
+  const dorsalGeo = new THREE.ShapeGeometry(dorsalShape, 6);
+  dorsalGeo.rotateY(-Math.PI / 2);
+
+  const koiEyeMat = new THREE.MeshBasicMaterial({ color: 0x101012 });
+  const koiGlintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const koiBarbelMat = new THREE.MeshStandardMaterial({ color: 0xf7cfa0, roughness: 0.45 });
+
+  // 3 Authentic Korean/Japanese Koi varieties: Kohaku/Sanke Calico, Golden Yamabuki, Celadon Spirit Koi
+  const koiVariants = [
+    { tint: 0xffffff, finHex: 0xfff2dc, useCalico: true, emissive: 0x261006 },
+    { tint: 0xffb338, finHex: 0xffe49e, useCalico: false, emissive: 0x3b1b04 },
+    { tint: 0xf77042, finHex: 0xffd5b8, useCalico: true, emissive: 0x2d0d05 },
+    { tint: 0x7ee0c3, finHex: 0xcffaf0, useCalico: false, emissive: 0x103b32 }
+  ];
+
+  for (let i = 0; i < 12; i++) {
+    const v = koiVariants[i % koiVariants.length];
     const koiGrp = new THREE.Group();
-    const koiMat = new THREE.MeshStandardMaterial({
-      color: i % 2 ? 0xf97316 : 0xfef3c7,
-      emissive: 0x451a03,
-      emissiveIntensity: 0.2,
-      roughness: 0.25
+
+    const bodyMat = applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        color: v.tint,
+        map: v.useCalico ? TEX.koiCalico : null,
+        normalMap: TEX.koiCalicoNormal,
+        normalScale: new THREE.Vector2(0.7, 0.7),
+        emissive: v.emissive,
+        emissiveIntensity: 0.25,
+        roughness: 0.22,
+        metalness: 0.08
+      }),
+      { rimStrength: 0.42, celBlend: 0.36 }
+    );
+    const finMat = new THREE.MeshStandardMaterial({
+      color: v.finHex,
+      transparent: true,
+      opacity: 0.84,
+      roughness: 0.32,
+      side: THREE.DoubleSide
     });
-    const body = new THREE.Mesh(koiBodyGeo, koiMat);
-    const tail = new THREE.Mesh(koiTailGeo, koiMat);
-    tail.position.z = -0.44;
-    koiGrp.add(body, tail);
-    const z = -26 + i * 7;
-    koiGrp.position.set(riverCenterX(z), WATER_Y + 0.04, z);
+
+    const frontBody = new THREE.Mesh(koiFrontGeo, bodyMat);
+    const dorsal = new THREE.Mesh(dorsalGeo, finMat);
+    dorsal.position.set(0, 0.145, 0.04);
+    koiGrp.add(frontBody, dorsal);
+
+    // Glossy eyes with white anime specular dot + delicate curved whisker barbels
+    for (const sx of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), koiEyeMat);
+      eye.position.set(sx * 0.068, 0.036, 0.34);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 6), koiGlintMat);
+      glint.position.set(sx * 0.078, 0.044, 0.354);
+      const barbel = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.085, 5), koiBarbelMat);
+      barbel.rotation.set(0.35, 0, sx * 0.85);
+      barbel.position.set(sx * 0.046, -0.024, 0.43);
+      koiGrp.add(eye, glint, barbel);
+    }
+
+    // Sweeping paired pectoral fins + smaller pelvic fins
+    const leftPect = new THREE.Group();
+    leftPect.position.set(0.095, -0.04, 0.16);
+    const lpMesh = new THREE.Mesh(pectGeo, finMat);
+    lpMesh.rotation.z = -0.18;
+    leftPect.add(lpMesh);
+
+    const rightPect = new THREE.Group();
+    rightPect.position.set(-0.095, -0.04, 0.16);
+    const rpMesh = new THREE.Mesh(pectGeo, finMat);
+    rpMesh.scale.x = -1;
+    rpMesh.rotation.z = 0.18;
+    rightPect.add(rpMesh);
+
+    for (const sx of [-1, 1]) {
+      const pelv = new THREE.Mesh(pectGeo, finMat);
+      pelv.scale.set(sx * 0.52, 0.52, 0.52);
+      pelv.position.set(sx * 0.055, -0.105, -0.04);
+      koiGrp.add(pelv);
+    }
+    koiGrp.add(leftPect, rightPect);
+
+    // 2-Joint Articulated Mid-Rear Body + Flowing Forked Caudal Tail Fin!
+    const midPivot = new THREE.Group();
+    midPivot.position.set(0, 0, -0.12);
+    const midBody = new THREE.Mesh(koiMidGeo, bodyMat);
+    midPivot.add(midBody);
+
+    const tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0, -0.32);
+    const caudalFin = new THREE.Mesh(caudalGeo, finMat);
+    tailPivot.add(caudalFin);
+    midPivot.add(tailPivot);
+    koiGrp.add(midPivot);
+
+    const scale = 0.82 + (i % 4) * 0.13;
+    koiGrp.scale.setScalar(scale);
+
+    const z = -28 + i * 5.8;
+    const x = riverCenterX(z) + (i % 2 ? -1.4 : 1.4);
+    koiGrp.position.set(x, WATER_Y - 0.03, z);
     overworldGroup.add(koiGrp);
-    koiFish.push({ mesh: koiGrp, tail, baseZ: z, phase: Math.random() * 6.28 });
+    koiFish.push({
+      mesh: koiGrp,
+      midPivot,
+      tailPivot,
+      leftPect,
+      rightPect,
+      baseZ: z,
+      x,
+      z,
+      facing: 0,
+      phase: i * 1.15,
+      speed: 0.72 + (i % 3) * 0.18,
+      ampX: 1.55 + (i % 3) * 0.45,
+      ampZ: 3.1 + (i % 4) * 0.7
+    });
   }
 
-  const lotusPadMat = new THREE.MeshStandardMaterial({ color: 0x2b7a4f, roughness: 0.65 });
-  const lotusFlowerMat = new THREE.MeshStandardMaterial({
-    color: 0xf9a8d4,
-    emissive: 0x5c1838,
-    emissiveIntensity: 0.3
+  // Sculpted Cleft Lotus Lily Pads + Layered Blooming Pink Lotus Flowers with Golden Stamens!
+  const padShape = new THREE.Shape();
+  padShape.moveTo(0, 0);
+  padShape.absarc(0, 0, 0.58, 0.18, Math.PI * 2 - 0.18, false);
+  padShape.closePath();
+  const padGeo = new THREE.ExtrudeGeometry(padShape, { depth: 0.03, bevelEnabled: false });
+  padGeo.rotateX(-Math.PI / 2);
+
+  const lotusPadMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x2c8252, roughness: 0.56 }), {
+    rimStrength: 0.3,
+    celBlend: 0.35
   });
-  const padInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.58, 0.58, 0.05, 10), lotusPadMat, 16);
-  const flwInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.24, 0.3, 6), lotusFlowerMat, 8);
-  let flwI = 0;
-  for (let i = 0; i < 16; i++) {
-    const z = -30 + i * 4.8;
+  const lotusPetalMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      color: 0xfbb6d8,
+      emissive: 0x5c193a,
+      emissiveIntensity: 0.24,
+      roughness: 0.42,
+      side: THREE.DoubleSide
+    }),
+    { rimStrength: 0.45, celBlend: 0.42 }
+  );
+  const stamenMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+
+  const padInst = new THREE.InstancedMesh(padGeo, lotusPadMat, 18);
+  const lotusPetalShape = new THREE.Shape();
+  lotusPetalShape.moveTo(0, 0);
+  lotusPetalShape.quadraticCurveTo(0.09, 0.1, 0.0, 0.28);
+  lotusPetalShape.quadraticCurveTo(-0.09, 0.1, 0, 0);
+  const lotusPetalGeo = new THREE.ShapeGeometry(lotusPetalShape, 5);
+
+  for (let i = 0; i < 18; i++) {
+    const z = -30 + i * 4.4;
     const x = riverCenterX(z) + (i % 2 ? 2.5 : -2.5);
     dummy.position.set(x, WATER_Y + 0.03, z);
-    dummy.rotation.set(0, i, 0);
-    dummy.scale.set(1, 1, 1);
+    dummy.rotation.set(0, i * 1.4, 0);
+    const sc = 0.78 + (i % 3) * 0.18;
+    dummy.scale.set(sc, 1, sc);
     dummy.updateMatrix();
     padInst.setMatrixAt(i, dummy.matrix);
-    if (i % 3 === 0 && flwI < 8) {
-      dummy.position.set(x, WATER_Y + 0.18, z);
-      dummy.updateMatrix();
-      flwInst.setMatrixAt(flwI++, dummy.matrix);
+
+    if (i % 2 === 0) {
+      const bloom = new THREE.Group();
+      for (let ring = 0; ring < 2; ring++) {
+        const count = ring === 0 ? 7 : 5;
+        const tilt = ring === 0 ? 0.92 : 0.46;
+        const pScale = ring === 0 ? 1.0 : 0.78;
+        for (let p = 0; p < count; p++) {
+          const ang = (p / count) * Math.PI * 2 + ring * 0.4;
+          const petal = new THREE.Mesh(lotusPetalGeo, lotusPetalMat);
+          petal.rotation.order = 'YXZ';
+          petal.rotation.y = ang;
+          petal.rotation.x = tilt;
+          petal.scale.setScalar(pScale);
+          bloom.add(petal);
+        }
+      }
+      const heart = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), stamenMat);
+      heart.position.y = 0.08;
+      bloom.add(heart);
+      bloom.position.set(x, WATER_Y + 0.06, z);
+      overworldGroup.add(bloom);
     }
   }
-  flwInst.count = flwI;
-  overworldGroup.add(padInst, flwInst);
+  overworldGroup.add(padInst);
 
-  // Floating Glowing Yudeung Paper River Lanterns (warm emissive glow + additive halos)
-  const yBaseGeo = new THREE.CylinderGeometry(0.34, 0.28, 0.1, 8);
-  const yPapGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.44, 8);
-  const yWoodMat = new THREE.MeshStandardMaterial({ map: TEX.wood });
-  for (let i = 0; i < 7; i++) {
-    const z = -16 + i * 7.2;
-    const x = riverCenterX(z) + (i % 2 ? -1.4 : 1.4);
+  // Ornate 8-Petal Korean Lotus Yudeung Floating River Lanterns (replaces plain cylinders!)
+  const yWoodMat = new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.82 });
+  const yPetalShape = new THREE.Shape();
+  yPetalShape.moveTo(0, 0);
+  yPetalShape.quadraticCurveTo(0.15, 0.16, 0, 0.42);
+  yPetalShape.quadraticCurveTo(-0.15, 0.16, 0, 0);
+  const yPetalGeo = new THREE.ShapeGeometry(yPetalShape, 6);
+
+  for (let i = 0; i < 8; i++) {
+    const z = -18 + i * 6.8;
+    const x = riverCenterX(z) + (i % 2 ? -1.55 : 1.55);
     const grp = new THREE.Group();
-    const base = new THREE.Mesh(yBaseGeo, yWoodMat);
-    const paper = new THREE.Mesh(
-      yPapGeo,
-      new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffcf77 : 0xff8a7a })
+    const raft = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.32, 0.08, 8), yWoodMat);
+    grp.add(raft);
+
+    const warmHex = i % 2 ? 0xffd27d : 0xff9284;
+    const petalMat = new THREE.MeshBasicMaterial({
+      color: warmHex,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide
+    });
+    for (let p = 0; p < 8; p++) {
+      const pa = (p / 8) * Math.PI * 2;
+      const pet = new THREE.Mesh(yPetalGeo, petalMat);
+      pet.rotation.order = 'YXZ';
+      pet.rotation.y = pa;
+      pet.rotation.x = 0.58;
+      pet.position.set(Math.sin(pa) * 0.12, 0.04, Math.cos(pa) * 0.12);
+      grp.add(pet);
+    }
+    const coreFlame = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfff8dc })
     );
-    paper.position.y = 0.26;
+    coreFlame.scale.set(0.85, 1.35, 0.85);
+    coreFlame.position.y = 0.22;
     const halo = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: TEX.glow,
         color: i % 2 ? 0xffc864 : 0xff7b66,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.64,
         blending: THREE.AdditiveBlending,
         depthWrite: false
       })
     );
-    halo.position.y = 0.3;
-    halo.scale.set(2.2, 2.2, 1);
-    grp.add(base, paper, halo);
-    grp.position.set(x, WATER_Y + 0.08, z);
+    halo.position.y = 0.28;
+    halo.scale.set(2.3, 2.3, 1);
+    grp.add(coreFlame, halo);
+    grp.position.set(x, WATER_Y + 0.07, z);
     overworldGroup.add(grp);
     riverLanterns.push({ mesh: grp, baseZ: z, phase: i * 1.1 });
   }
@@ -751,6 +998,12 @@ export function buildFoliageAndNature() {
     overworldGroup.add(sp);
     valleyMist.push({ sprite: sp, mat: mistMat, baseX: x, baseZ: z, phase: i * 1.4 });
   }
+}
+
+function lerpKoiAngle(a, b, t) {
+  let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
 }
 
 export function updateKoiFish(dt) {
@@ -779,21 +1032,41 @@ export function updateKoiFish(dt) {
   TEX.water.offset.y -= dt * 0.14;
   TEX.waterBump.offset.y -= dt * 0.14;
 
+  // Fluid 2-segment traveling S-wave swimming motion & gentle turn banking for River Koi Carp!
   for (const k of koiFish) {
-    const prevX = k.mesh.position.x;
-    const prevZ = k.mesh.position.z;
-    k.phase += dt * 1.25;
-    const nextZ = k.baseZ + Math.sin(k.phase) * 3.5;
-    const nextX = riverCenterX(nextZ) + Math.cos(k.phase) * 1.8;
-    k.mesh.position.set(nextX, WATER_Y + 0.04, nextZ);
-    k.mesh.rotation.y = Math.atan2(nextX - prevX, nextZ - prevZ);
-    if (k.tail) k.tail.rotation.y = Math.sin(k.phase * 7.5) * 0.35;
+    k.phase += dt * k.speed;
+    const nextZ = k.baseZ + Math.sin(k.phase) * k.ampZ;
+    const nextX = riverCenterX(nextZ) + Math.sin(k.phase * 2.0) * k.ampX;
+    const dx = nextX - k.x;
+    const dz = nextZ - k.z;
+    const targetYaw = Math.atan2(dx, dz);
+
+    // Calculate smooth turn rate for natural aquatic roll-banking!
+    let turnDiff = ((targetYaw - k.facing + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (turnDiff < -Math.PI) turnDiff += Math.PI * 2;
+    k.facing = lerpKoiAngle(k.facing, targetYaw, Math.min(1, dt * 5.0));
+
+    k.x = nextX;
+    k.z = nextZ;
+    const bobY = WATER_Y - 0.03 + Math.sin(k.phase * 2.3) * 0.025;
+    k.mesh.position.set(k.x, bobY, k.z);
+    k.mesh.rotation.y = k.facing;
+    k.mesh.rotation.z = THREE.MathUtils.lerp(k.mesh.rotation.z, THREE.MathUtils.clamp(-turnDiff * 0.55, -0.26, 0.26), Math.min(1, dt * 6));
+
+    // Phase-delayed S-wave undulation from mid-body -> forked caudal fin + gentle pectoral fin sculling
+    const swimWave = k.phase * 7.2;
+    if (k.midPivot) k.midPivot.rotation.y = Math.sin(swimWave) * 0.24 + THREE.MathUtils.clamp(turnDiff * 0.35, -0.25, 0.25);
+    if (k.tailPivot) k.tailPivot.rotation.y = Math.sin(swimWave - 1.05) * 0.44;
+    if (k.leftPect) k.leftPect.rotation.y = 0.18 + Math.sin(swimWave * 0.7) * 0.22;
+    if (k.rightPect) k.rightPect.rotation.y = -0.18 - Math.sin(swimWave * 0.7) * 0.22;
   }
 
   for (const rl of riverLanterns) {
-    rl.phase += dt * 1.5;
-    rl.mesh.position.y = WATER_Y + 0.08 + Math.sin(rl.phase) * 0.05;
-    rl.mesh.rotation.y += dt * 0.35;
+    rl.phase += dt * 1.35;
+    rl.mesh.position.y = WATER_Y + 0.07 + Math.sin(rl.phase) * 0.045;
+    rl.mesh.rotation.x = Math.sin(rl.phase * 0.8) * 0.05;
+    rl.mesh.rotation.z = Math.cos(rl.phase * 0.7) * 0.05;
+    rl.mesh.rotation.y += dt * 0.28;
   }
 
   // Drift Sansuhwa valley mist gently (heavier at Dawn, Dusk & Rain)

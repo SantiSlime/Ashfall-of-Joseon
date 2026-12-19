@@ -82,8 +82,9 @@ export function updateWorldTags() {
       );
     }
 
-    // Dungeon Portals & Hidden Shrines labels
+    // Dungeon Portals, Shrines, Waystones, Clues, Seals & Nearby Gather Nodes labels (1:1 with HUD interact pills)
     for (const it of interactables) {
+      const dist = Math.hypot(it.x - p.x, it.z - p.z);
       if (it.type === 'dungeon') {
         const unlocked = state.storyStep >= it.minStep || (it.id === 'd_gauntlet' && (state.ngPlus || 0) > 0);
         const col = !unlocked ? '#94a3b8' : it.id === 'd_gauntlet' ? '#fbbf24' : '#c084fc';
@@ -91,7 +92,7 @@ export function updateWorldTags() {
         drawTag(
           'dg_' + it.id,
           it.x,
-          4.4,
+          4.5,
           it.z,
           `<div class="font-cinzel" style="font-size:10px; font-weight:700; color:${col};">${prefix} ${it.name}</div>`
         );
@@ -99,9 +100,51 @@ export function updateWorldTags() {
         drawTag(
           'sh_' + it.id,
           it.x,
-          3.4,
+          3.5,
           it.z,
           `<div class="font-cinzel" style="font-size:10px; font-weight:700; color:#fbbf24;">✦ ${it.name}</div>`
+        );
+      } else if (it.type === 'waystone' && dist < 15) {
+        const wy = (it.mesh?.position?.y || 2.0) + 1.1;
+        drawTag(
+          'ws_' + it.id,
+          it.x,
+          wy,
+          it.z,
+          `<div class="font-cinzel" style="font-size:9.5px; font-weight:700; color:#7ee0c3;">◈ ${it.name} Waystone</div>`,
+          15
+        );
+      } else if (it.type === 'clue' && !state.clues.includes(it.id) && dist < 15) {
+        const cy = (it.mesh?.position?.y || 1.5) + 0.85;
+        drawTag(
+          'cl_' + it.id,
+          it.x,
+          cy,
+          it.z,
+          `<div class="font-cinzel" style="font-size:9.5px; font-weight:700; color:#f6d58e;">✦ ${it.name}</div>`,
+          15
+        );
+      } else if (it.type === 'puzzle' && dist < 13) {
+        const py = (it.mesh?.parent?.position?.y || 1.5) + 2.35;
+        drawTag(
+          'pz_' + it.puzzle + '_' + it.elem,
+          it.x,
+          py,
+          it.z,
+          `<div class="font-cinzel" style="font-size:9.5px; font-weight:700; color:#f6d58e;">◈ ${it.label}</div>`,
+          13
+        );
+      } else if (it.type === 'gather' && it.cd <= 0 && dist < 11.5) {
+        const gy = (it.mesh?.position?.y || 1.5) + (it.kind === 'fish' ? 1.15 : 1.35);
+        const gCol = it.kind === 'fish' ? '#7dd3fc' : it.kind === 'ore' ? '#cbd5e1' : '#6ee7b7';
+        const gIcon = it.kind === 'fish' ? '🎣' : it.kind === 'ore' ? '⛏' : '🌿';
+        drawTag(
+          'ga_' + it.mat + '_' + Math.round(it.x) + '_' + Math.round(it.z),
+          it.x,
+          gy,
+          it.z,
+          `<div class="font-cinzel" style="font-size:9.5px; font-weight:700; color:${gCol};">${gIcon} ${it.name}</div>`,
+          11.5
         );
       }
     }

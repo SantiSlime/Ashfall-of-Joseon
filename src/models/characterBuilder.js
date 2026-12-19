@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyAnimeStylize, attachInkOutline } from '../core/animeShader.js';
 import { HANBOK_DYES, RARITY, STANCES } from '../core/constants.js';
 import { scene } from '../core/scene.js';
 import { getEquippedWeaponClass, state } from '../core/state.js';
@@ -7,20 +8,12 @@ import { TEX } from '../world/textures.js';
 let sharedContactShadowMat = null;
 function getContactShadowMat() {
   if (sharedContactShadowMat) return sharedContactShadowMat;
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
-  const g = c.getContext('2d');
-  const gr = g.createRadialGradient(32, 32, 4, 32, 32, 30);
-  gr.addColorStop(0, 'rgba(0,0,0,0.48)');
-  gr.addColorStop(0.65, 'rgba(0,0,0,0.22)');
-  gr.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = gr;
-  g.fillRect(0, 0, 64, 64);
-  const tex = new THREE.CanvasTexture(c);
+  // Reuse procedural DataTexture radial glow tinted obsidian black -> zero extra Canvas2D surfaces!
   sharedContactShadowMat = new THREE.MeshBasicMaterial({
-    map: tex,
+    map: TEX.glow,
+    color: 0x09070a,
     transparent: true,
+    opacity: 0.56,
     depthWrite: false
   });
   return sharedContactShadowMat;
@@ -32,11 +25,11 @@ const SHARED_GEO = (() => {
     [
       new THREE.Vector2(0.36, 0.0),
       new THREE.Vector2(0.32, 0.22),
-      new THREE.Vector2(0.28, 0.36),
+      new THREE.Vector2(0.275, 0.36),
       new THREE.Vector2(0.325, 0.62),
       new THREE.Vector2(0.375, 0.80),
-      new THREE.Vector2(0.29, 0.90),
-      new THREE.Vector2(0.13, 0.93)
+      new THREE.Vector2(0.285, 0.90),
+      new THREE.Vector2(0.125, 0.93)
     ],
     20
   );
@@ -45,11 +38,11 @@ const SHARED_GEO = (() => {
       new THREE.Vector2(0.58, -0.44),
       new THREE.Vector2(0.54, -0.10),
       new THREE.Vector2(0.45, 0.26),
-      new THREE.Vector2(0.31, 0.56),
-      new THREE.Vector2(0.265, 0.68),
-      new THREE.Vector2(0.315, 0.82),
-      new THREE.Vector2(0.24, 0.90),
-      new THREE.Vector2(0.12, 0.93)
+      new THREE.Vector2(0.305, 0.56),
+      new THREE.Vector2(0.26, 0.68),
+      new THREE.Vector2(0.31, 0.82),
+      new THREE.Vector2(0.235, 0.90),
+      new THREE.Vector2(0.118, 0.93)
     ],
     22
   );
@@ -106,7 +99,6 @@ const SHARED_GEO = (() => {
     bevelSize: 0.006,
     bevelSegments: 2
   });
-  // Center blade thickness on X and orient +X -> +Z so blade extends along +Z forward!
   hwandoBlade.translate(0, 0, -0.014);
   hwandoBlade.rotateY(-Math.PI / 2);
 
@@ -147,38 +139,69 @@ const SHARED_GEO = (() => {
   ]);
   const scabbard = new THREE.TubeGeometry(scabCurve, 12, 0.036, 8, false);
 
-  return { dopoBody, chimaBody, sleeveUpper, sleeveLower, gatBrim, satgatCone, hwandoBlade, spearTip, gakgungLimb, scabbard };
+  // Tapered anime hair lock cone for sculpted swept bangs & cheek-framing side locks
+  const hairLock = new THREE.ConeGeometry(0.056, 0.24, 7);
+  hairLock.scale(1.0, 1.0, 0.45);
+
+  return { dopoBody, chimaBody, sleeveUpper, sleeveLower, gatBrim, satgatCone, hwandoBlade, spearTip, gakgungLimb, scabbard, hairLock };
 })();
 
-// Unified articulated Joseon character builder (+Z facing) with sculpted Hanbok, elbows, vertical Gakgung bow & contact shadow
+// Unified articulated 3D Anime Joseon character builder (+Z facing) with cel-shading, rim-light, Sumukhwa outlines, anime eyes & flowing hair
 export function createJoseonCharacter(cfg) {
   const root = new THREE.Group();
-  const coatMat = new THREE.MeshStandardMaterial({
-    color: cfg.coat || 0x274056,
-    map: TEX.cloth,
-    normalMap: TEX.clothNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughnessMap: TEX.clothRough,
-    roughness: 0.74,
-    side: THREE.DoubleSide
-  });
-  const trimMat = new THREE.MeshStandardMaterial({
-    color: cfg.trim || 0xd9ae59,
-    roughness: 0.34,
-    metalness: 0.44
-  });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xeac39e, roughness: 0.62 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x181513, roughness: 0.72 });
-  const bootMat = new THREE.MeshStandardMaterial({ color: 0x1e1917, roughness: 0.52 });
-  const collarMat = new THREE.MeshStandardMaterial({ color: 0xf7efe0, roughness: 0.7 });
-  const crimsonMat = new THREE.MeshStandardMaterial({ color: 0xc2332a, roughness: 0.58 });
-  const scleraMat = new THREE.MeshBasicMaterial({ color: 0xf6f3ec });
+  const coatMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      color: cfg.coat || 0x274056,
+      map: TEX.cloth,
+      normalMap: TEX.clothNormal,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: TEX.clothRough,
+      roughness: 0.68,
+      side: THREE.DoubleSide
+    }),
+    { rimStrength: 0.44, celBlend: 0.48, shadowLift: 0.18 }
+  );
+  const trimMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      color: cfg.trim || 0xd9ae59,
+      roughness: 0.30,
+      metalness: 0.48
+    }),
+    { rimStrength: 0.48, celBlend: 0.35 }
+  );
+  const skinMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ color: cfg.skin || 0xf4d2b4, roughness: 0.55 }),
+    { rimStrength: 0.32, celBlend: 0.52, shadowLift: 0.16 }
+  );
+  const hairMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ color: cfg.hairColor || 0x1a1720, roughness: 0.42, metalness: 0.12 }),
+    { rimStrength: 0.52, celBlend: 0.45, rimColor: 0xdbeafe }
+  );
+  const darkMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ color: 0x1b1817, roughness: 0.68 }),
+    { rimStrength: 0.28, celBlend: 0.4 }
+  );
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x1e1917, roughness: 0.48 });
+  const collarMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ color: 0xfbf4e6, roughness: 0.65 }),
+    { rimStrength: 0.32, celBlend: 0.45 }
+  );
+  const crimsonMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ color: 0xc8352c, roughness: 0.52 }),
+    { rimStrength: 0.38, celBlend: 0.45 }
+  );
+  const scleraMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const irisHex = cfg.eyeColor || (cfg.multiWeapon ? 0x268275 : cfg.skirt ? 0x3b688a : cfg.hat === 'crown' ? 0xb47b2a : 0x2f2826);
+  const irisMat = new THREE.MeshBasicMaterial({ color: irisHex });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0e0c12 });
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const blushMat = new THREE.MeshBasicMaterial({ color: 0xf29494, transparent: true, opacity: 0.34, depthWrite: false });
 
   const s = cfg.scale || 1;
   root.scale.setScalar(s);
 
   // Soft Ground Contact Shadow Disc
-  const shadowDisc = new THREE.Mesh(new THREE.PlaneGeometry(1.26, 1.26), getContactShadowMat());
+  const shadowDisc = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 1.32), getContactShadowMat());
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.04;
   root.add(shadowDisc);
@@ -211,12 +234,13 @@ export function createJoseonCharacter(cfg) {
   }
   const [leftShin, rightShin] = shins;
 
-  // Sculpted Torso & Layered Dopo / Chima + Jeogori Robe
+  // Sculpted Torso & Layered Dopo / Chima + Jeogori Robe with crisp Sumukhwa Anime Contour!
   const torso = new THREE.Group();
   torso.position.y = 0.86;
   const body = new THREE.Mesh(cfg.skirt ? SHARED_GEO.chimaBody : SHARED_GEO.dopoBody, coatMat);
   body.castShadow = true;
   body.receiveShadow = true;
+  attachInkOutline(body, 0.015, 0x1a1312);
   torso.add(body);
 
   // Flowing Curved Flared Dopo Coat Skirt Panels + Rear Silk Dae Waist Sash (sway dynamically!)
@@ -237,11 +261,11 @@ export function createJoseonCharacter(cfg) {
     );
     backTrimArc.position.y = -0.64;
     // Hanging braided silk Sejo-dae waist sash tails down the back
-    const sashL = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.50, 0.022), trimMat);
-    sashL.position.set(-0.06, -0.25, -0.41);
+    const sashL = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.52, 0.022), trimMat);
+    sashL.position.set(-0.065, -0.26, -0.415);
     sashL.rotation.z = 0.09;
-    const sashR = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.54, 0.022), trimMat);
-    sashR.position.set(0.06, -0.27, -0.41);
+    const sashR = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.56, 0.022), trimMat);
+    sashR.position.set(0.065, -0.28, -0.415);
     sashR.rotation.z = -0.09;
     coatTailBack.add(backArc, backTrimArc, sashL, sashR);
     torso.add(coatTailBack);
@@ -307,55 +331,147 @@ export function createJoseonCharacter(cfg) {
     torso.add(badge);
   }
 
-  // Sculpted Neck, Oval Head, Subtle Ears, Sclera+Iris Eyes & Joseon Headwear (+Z forward)
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.105, 0.14, 10), skinMat);
+  // Sculpted Anime Neck, Graceful Chin Head, Expressive Glossy Anime Eyes & Layered Swept Hair (+Z forward)
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.098, 0.15, 10), skinMat);
   neck.position.y = 0.96;
   torso.add(neck);
 
   const head = new THREE.Group();
-  head.position.y = 1.16;
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.215, 16, 14), skinMat);
-  skull.scale.set(0.92, 1.05, 0.96);
+  head.position.y = 1.165;
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.215, 18, 16), skinMat);
+  skull.scale.set(0.92, 1.03, 0.95);
   skull.castShadow = true;
+  attachInkOutline(skull, 0.011, 0x2a1c17);
   head.add(skull);
 
-  const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.224, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    darkMat
+  // Soft tapered anime chin contour
+  const chin = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), skinMat);
+  chin.scale.set(0.92, 0.82, 0.88);
+  chin.position.set(0, -0.135, 0.07);
+  head.add(chin);
+
+  // Sculpted Layered Anime Hair Cap + Swept Front Bangs + Cheek-Framing Side Locks + Flowing Back Hair/Ribbon
+  const hairCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.228, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    hairMat
   );
-  hair.scale.set(0.93, 1.04, 0.98);
-  hair.position.set(0, 0.025, -0.01);
-  head.add(hair);
+  hairCap.scale.set(0.95, 1.05, 1.0);
+  hairCap.position.set(0, 0.028, -0.014);
+  attachInkOutline(hairCap, 0.011, 0x100d14);
+  head.add(hairCap);
+
+  // Swept Anime Forehead Bangs (5 layered angled hair strands framing the eyes!)
+  const bangSpecs = [
+    [-0.12, 0.11, 0.175, -0.25, 0.32, 0.18, 0.85],
+    [-0.055, 0.12, 0.195, -0.22, 0.12, 0.10, 0.92],
+    [0.01, 0.125, 0.20, -0.20, -0.06, -0.08, 0.96],
+    [0.075, 0.118, 0.19, -0.22, -0.18, -0.14, 0.88],
+    [0.13, 0.105, 0.17, -0.25, -0.34, -0.22, 0.82]
+  ];
+  for (const [bx, by, bz, rx, ry, rz, sc] of bangSpecs) {
+    const bang = new THREE.Mesh(SHARED_GEO.hairLock, hairMat);
+    bang.position.set(bx, by, bz);
+    bang.rotation.set(rx + Math.PI, ry, rz);
+    bang.scale.setScalar(sc);
+    head.add(bang);
+  }
+  // Cheek-framing side locks draping cleanly beside both ears
+  for (const sx of [-1, 1]) {
+    const sideLock = new THREE.Mesh(SHARED_GEO.hairLock, hairMat);
+    sideLock.scale.set(0.95, 1.48, 1.0);
+    sideLock.position.set(sx * 0.185, -0.04, 0.065);
+    sideLock.rotation.set(Math.PI - 0.08, sx * 0.32, sx * 0.12);
+    head.add(sideLock);
+  }
+
+  // Dynamic Rear Flowing Hair / Braided Ponytail + Silk Ribbon Pivot (`hairTail` animates with movement!)
+  const hairTail = new THREE.Group();
+  hairTail.position.set(0, 0.04, -0.20);
+  if (cfg.skirt) {
+    // Low graceful Joseon chignon + flowing crimson/gold Daenggi ribbon tails
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), hairMat);
+    bun.position.set(0, 0.02, -0.02);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.44, 8), trimMat);
+    pin.rotation.z = Math.PI / 2;
+    pin.position.set(0, 0.02, -0.04);
+    const pinTip = new THREE.Mesh(
+      new THREE.SphereGeometry(0.032, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0x52c4a6, emissive: 0x1e6b58, emissiveIntensity: 0.3, roughness: 0.22 })
+    );
+    pinTip.position.set(0.22, 0.02, -0.04);
+    const daenggi = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.42, 0.016), crimsonMat);
+    daenggi.position.set(0, -0.22, -0.04);
+    const daenggiTip = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.06, 0.018), trimMat);
+    daenggiTip.position.set(0, -0.41, -0.04);
+    hairTail.add(bun, pin, pinTip, daenggi, daenggiTip);
+  } else {
+    // Sleek anime flowing back ponytail / warrior hair tuft swaying softly behind the collar!
+    const tailLock = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.42, 9), hairMat);
+    tailLock.rotation.x = Math.PI - 0.18;
+    tailLock.position.set(0, -0.18, -0.05);
+    const hairTie = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.018, 6, 12), trimMat);
+    hairTie.rotation.x = Math.PI / 2;
+    hairTie.position.set(0, 0.01, -0.02);
+    hairTail.add(tailLock, hairTie);
+  }
+  head.add(hairTail);
 
   // Subtle Ears
   for (const ex of [-0.195, 0.195]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), skinMat);
-    ear.scale.set(0.55, 1.2, 0.8);
-    ear.position.set(ex, 0.0, 0.01);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), skinMat);
+    ear.scale.set(0.55, 1.15, 0.8);
+    ear.position.set(ex, -0.005, 0.005);
     head.add(ear);
   }
 
-  // Shaped Nose + Eyes with Sclera/Iris + Expressive Brows + Mouth
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.062, 6), skinMat);
+  // Delicate Anime Nose, Soft Smile & Warm Coral Cheek Blush
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.052, 6), skinMat);
   nose.rotation.x = Math.PI / 2;
-  nose.position.set(0, -0.015, 0.21);
+  nose.position.set(0, -0.028, 0.205);
   const mouth = new THREE.Mesh(
-    new THREE.BoxGeometry(0.062, 0.012, 0.016),
-    new THREE.MeshStandardMaterial({ color: 0xb66f5b, roughness: 0.7 })
+    new THREE.BoxGeometry(0.052, 0.01, 0.012),
+    new THREE.MeshStandardMaterial({ color: 0xc47366, roughness: 0.65 })
   );
-  mouth.position.set(0, -0.09, 0.188);
+  mouth.position.set(0, -0.095, 0.186);
   head.add(nose, mouth);
 
-  for (const ex of [-0.072, 0.072]) {
-    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), scleraMat);
-    sclera.scale.set(1.15, 0.78, 0.6);
-    sclera.position.set(ex, 0.028, 0.185);
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), darkMat);
-    iris.position.set(ex, 0.028, 0.198);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.013, 0.018), darkMat);
-    brow.position.set(ex, 0.068, 0.192);
-    brow.rotation.z = ex < 0 ? 0.08 : -0.08;
-    head.add(sclera, iris, brow);
+  // Large Expressive 3D Anime Eyes (almond sclera + colored iris + dark pupil + curved upper lash + dual glossy white catchlights!)
+  for (const sx of [-1, 1]) {
+    const ex = sx * 0.072;
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), scleraMat);
+    sclera.scale.set(1.18, 0.92, 0.45);
+    sclera.position.set(ex, 0.018, 0.182);
+
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), irisMat);
+    iris.scale.set(0.96, 1.06, 0.42);
+    iris.position.set(ex, 0.015, 0.192);
+
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), pupilMat);
+    pupil.scale.set(0.92, 1.05, 0.35);
+    pupil.position.set(ex, 0.014, 0.198);
+
+    // Dual iconic anime glossy white catchlight glints!
+    const glintMain = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 6), glintMat);
+    glintMain.position.set(ex - 0.009, 0.027, 0.203);
+    const glintSub = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 6, 6), glintMat);
+    glintSub.position.set(ex + 0.009, 0.006, 0.203);
+
+    // Dark curved upper eyelash arch framing the anime eye
+    const lash = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0065, 5, 10, Math.PI * 0.85), pupilMat);
+    lash.rotation.z = Math.PI * 0.075;
+    lash.position.set(ex, 0.022, 0.195);
+
+    // Expressive slender anime eyebrow
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.011, 0.012), hairMat);
+    brow.position.set(ex, 0.074, 0.188);
+    brow.rotation.z = sx < 0 ? 0.08 : -0.08;
+
+    // Subtle soft anime cheek blush
+    const blush = new THREE.Mesh(new THREE.CircleGeometry(0.028, 10), blushMat);
+    blush.position.set(sx * 0.112, -0.036, 0.172);
+    blush.rotation.y = sx * 0.38;
+
+    head.add(sclera, iris, pupil, glintMain, glintSub, lash, brow, blush);
   }
 
   // Authentic Joseon Headwear
@@ -390,7 +506,9 @@ export function createJoseonCharacter(cfg) {
     strap.position.set(0, 0.04, 0.03);
     head.add(brim, brimEdge, crown, hatBand, strap);
   } else if (cfg.hat === 'crown') {
-    const crMat = new THREE.MeshStandardMaterial({ color: 0x181514, roughness: 0.45 });
+    const crMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x181514, roughness: 0.45 }), {
+      rimStrength: 0.36
+    });
     const crBase = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.215, 0.22, 16), crMat);
     crBase.position.y = 0.20;
     const crTop = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.175, 0.18, 14), crMat);
@@ -405,22 +523,13 @@ export function createJoseonCharacter(cfg) {
   } else if (cfg.hat === 'satgat') {
     const cone = new THREE.Mesh(
       SHARED_GEO.satgatCone,
-      new THREE.MeshStandardMaterial({ color: 0xba955e, map: TEX.wood, normalMap: TEX.woodNormal, roughness: 0.85, side: THREE.DoubleSide })
+      applyAnimeStylize(
+        new THREE.MeshStandardMaterial({ color: 0xc29c64, map: TEX.wood, normalMap: TEX.woodNormal, roughness: 0.82, side: THREE.DoubleSide }),
+        { rimStrength: 0.34 }
+      )
     );
     cone.castShadow = true;
     head.add(cone);
-  } else {
-    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), darkMat);
-    bun.position.set(0, 0.13, -0.17);
-    head.add(bun);
-    if (cfg.skirt) {
-      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.44, 8), trimMat);
-      pin.rotation.z = Math.PI / 2;
-      pin.position.set(0, 0.13, -0.19);
-      const pinTip = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), new THREE.MeshStandardMaterial({ color: 0x52c4a6, roughness: 0.25 }));
-      pinTip.position.set(0.22, 0.13, -0.19);
-      head.add(pin, pinTip);
-    }
   }
   torso.add(head);
 
@@ -434,14 +543,16 @@ export function createJoseonCharacter(cfg) {
   for (const arm of [leftArm, rightArm]) {
     const upper = new THREE.Mesh(SHARED_GEO.sleeveUpper, coatMat);
     upper.castShadow = true;
+    attachInkOutline(upper, 0.013, 0x1a1312);
     arm.add(upper);
 
     const forearm = new THREE.Group();
     forearm.position.set(0, -0.30, 0);
-    forearm.rotation.x = -0.22; // natural relaxed elbow bend for all NPCs & idle stances!
+    forearm.rotation.x = -0.22;
 
     const lowerSleeve = new THREE.Mesh(SHARED_GEO.sleeveLower, coatMat);
     lowerSleeve.castShadow = true;
+    attachInkOutline(lowerSleeve, 0.013, 0x1a1312);
     const innerCuff = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.015, 6, 12), collarMat);
     innerCuff.rotation.x = Math.PI / 2;
     innerCuff.position.y = -0.31;
@@ -651,6 +762,7 @@ export function createJoseonCharacter(cfg) {
     root,
     torso,
     head,
+    hairTail,
     leftArm,
     rightArm,
     leftForearm,

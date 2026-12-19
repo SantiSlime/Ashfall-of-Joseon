@@ -31,7 +31,7 @@ export const TRIAGE_PATIENTS = [
     name: 'Scholar-Boy Tae-ho',
     kr: '서당 동자 태호',
     seal: '학',
-    symptom: 'Ash-ash blisters along his collarbone — entering critical Day-5 fever.',
+    symptom: 'Ash-ember blisters along his collarbone — entering critical Day-5 fever.',
     remedyLabel: '1× Ash-Bloom Mugwort',
     remedyType: 'mat',
     remedyKey: 'mugwort',

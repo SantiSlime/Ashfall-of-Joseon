@@ -29,7 +29,7 @@ export function buildNpcs() {
     z: 19,
     rot: -0.5,
     isStory: true,
-    look: { coat: 0x4fa890, trim: 0xf0e2c8, skirt: true }
+    look: { coat: 0x4fa890, trim: 0xf0e2c8, skirt: true, eyeColor: 0x2c8c78, hairColor: 0x1b1a24 }
   });
   spawnNpc({
     id: 'jang',
@@ -40,7 +40,7 @@ export function buildNpcs() {
     z: 16,
     rot: 0.6,
     isStory: true,
-    look: { coat: 0x5c3626, trim: 0xd9ae59, prop: 'hammer' }
+    look: { coat: 0x5c3626, trim: 0xd9ae59, prop: 'hammer', eyeColor: 0xb86d28, hairColor: 0x2b2422 }
   });
   spawnNpc({
     id: 'jinho',
@@ -51,7 +51,7 @@ export function buildNpcs() {
     z: 2,
     rot: 0.3,
     isStory: true,
-    look: { coat: 0x2b3a4a, trim: 0xc83b32, hat: 'gat', prop: 'hwando' }
+    look: { coat: 0x2b3a4a, trim: 0xc83b32, hat: 'gat', prop: 'hwando', eyeColor: 0x3b6e8c, hairColor: 0x161922 }
   });
   spawnNpc({
     id: 'yoon',
@@ -62,7 +62,7 @@ export function buildNpcs() {
     z: 27.5,
     rot: -0.9,
     isStory: true,
-    look: { coat: 0x2a3b68, trim: 0xf6d58e, skirt: true, prop: 'scroll' }
+    look: { coat: 0x2a3b68, trim: 0xf6d58e, skirt: true, prop: 'scroll', eyeColor: 0x58529e, hairColor: 0x181626 }
   });
   spawnNpc({
     id: 'yihwan',
@@ -73,21 +73,21 @@ export function buildNpcs() {
     z: -76,
     rot: 0,
     isStory: true,
-    look: { coat: 0x9e1f1c, trim: 0xf6d58e, hat: 'crown' }
+    look: { coat: 0x9e1f1c, trim: 0xf6d58e, hat: 'crown', eyeColor: 0xc98b2c, hairColor: 0x141218 }
   });
 
   // Miryang Night Market Rare Merchant (centered behind & between the two market stalls inside the town circle, 19:00–05:00!)
   spawnNpc({
     id: 'night_merchant',
-    name: 'Peddler Im (Night Market)',
-    role: 'Rare Night Curio Merchant',
+    name: 'Peddler Im',
+    role: 'Night Market Curio Merchant',
     seal: '야',
     x: 0,
     z: 32.15,
     rot: Math.PI,
     isStory: true,
     nightOnly: true,
-    look: { coat: 0x4b246e, trim: 0xf6d58e, hat: 'gat', lantern: true }
+    look: { coat: 0x4b246e, trim: 0xf6d58e, hat: 'gat', lantern: true, eyeColor: 0x8b4cc4, hairColor: 0x221b2b }
   });
 
   // 6 Unique Named Townsfolk (including 5 Side-Quest Givers)
@@ -192,20 +192,126 @@ export function syncPrologueNpcPositions() {
 
 export function updateNpcs(dt, player) {
   const nightOpen = isNightMarketOpen();
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smooth = 1 - Math.exp(-8.5 * dt);
+  const headSmooth = 1 - Math.exp(-10 * dt);
+
   for (const n of npcs) {
     if (n.nightOnly) {
       n.rig.root.visible = nightOpen;
       if (!nightOpen) continue;
     }
-    n.phase += dt * 2.1;
-    n.rig.torso.position.y = 0.86 + Math.sin(n.phase) * 0.018;
+    n.phase += dt * 1.95;
+    const t = n.phase;
+
     const dx = player.x - n.x;
     const dz = player.z - n.z;
     const d = Math.hypot(dx, dz);
-    const targetRot = d < 6.5 ? Math.atan2(dx, dz) : n.baseRot;
+    const angleToPlayer = Math.atan2(dx, dz);
+
+    // Smooth shortest-arc body orientation when protagonist approaches
+    const targetRot = d < 6.5 ? angleToPlayer : n.baseRot;
     let diff = targetRot - n.rig.root.rotation.y;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    n.rig.root.rotation.y += diff * Math.min(1, dt * 4.5);
+    n.rig.root.rotation.y += diff * (1 - Math.exp(-4.8 * dt));
+
+    // Expressive head-tracking (leads body turn and acknowledges protagonist up to 10.5m!)
+    let headTargetY = Math.sin(t * 0.45) * 0.14;
+    let headTargetX = Math.sin(t * 0.8) * 0.04;
+    if (d < 10.5) {
+      let hDiff = angleToPlayer - n.rig.root.rotation.y;
+      while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+      while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+      headTargetY = Math.max(-0.62, Math.min(0.62, hDiff));
+      headTargetX = d < 4.5 ? Math.sin(t * 1.6) * 0.05 : 0;
+    } else if (n.id === 'jinho') {
+      // Scout Jin-ho scans the perimeter alertly
+      headTargetY = Math.sin(t * 0.62) * 0.42;
+    } else if (n.id === 'yoon') {
+      // Lady Yoon gazes slightly down at her calligraphy scroll
+      headTargetX = 0.18 + Math.sin(t * 0.9) * 0.04;
+    }
+
+    // Gentle breathing rise & natural weight shift
+    n.rig.torso.position.y = 0.86 + Math.sin(t * 1.15) * 0.016;
+    let targetTorsoZ = Math.sin(t * 0.52) * 0.028;
+    let targetTorsoX = 0;
+
+    // Role-Specific Living Idle Animations
+    let rArmX = -0.10 + Math.sin(t * 0.9) * 0.04;
+    let rForeX = -0.26;
+    let lArmX = -0.08 - Math.sin(t * 0.9) * 0.04;
+    let lForeX = -0.22;
+
+    if (n.id === 'jang') {
+      // Master Jang rhythmic blacksmith hammer-forging cadence when protagonist isn't right in front of him
+      if (d > 4.2) {
+        const forgeCycle = (t * 1.15) % (Math.PI * 2);
+        const strikeWave = Math.sin(forgeCycle);
+        const downStrike = strikeWave > 0.3 ? Math.pow((strikeWave - 0.3) / 0.7, 2) : 0;
+        rArmX = -1.25 + downStrike * 1.05;
+        rForeX = -0.58 + downStrike * 0.42;
+        lArmX = -0.62;
+        lForeX = -0.45;
+        targetTorsoX = 0.06 + downStrike * 0.08;
+      } else {
+        rArmX = -0.35;
+        rForeX = -0.42;
+      }
+    } else if (n.id === 'seoyeon') {
+      // Healer Seo-yeon gently grinding medicinal herbs / preparing remedies
+      rArmX = -0.58 + Math.sin(t * 2.1) * 0.14;
+      rForeX = -0.62 + Math.cos(t * 2.1) * 0.12;
+      lArmX = -0.48;
+      lForeX = -0.54;
+    } else if (n.id === 'yoon') {
+      // Lady Yoon Seo-ha holding & inspecting her scroll gracefully
+      rArmX = -0.78 + Math.sin(t * 0.9) * 0.05;
+      rForeX = -0.64;
+      lArmX = -0.52;
+      lForeX = -0.48;
+    } else if (n.id === 'jinho') {
+      // Scout Jin-ho watchful martial posture, hand poised near weapon
+      rArmX = -0.36 + Math.sin(t * 1.1) * 0.05;
+      rForeX = -0.48;
+      lArmX = -0.24;
+      lForeX = -0.42;
+    } else if (n.id === 'night_merchant') {
+      // Peddler Im gently swaying his indigo lantern & gesturing invitingly
+      lArmX = -0.72 + Math.sin(t * 1.3) * 0.10;
+      lForeX = -0.38;
+      rArmX = d < 6.0 ? -0.55 + Math.sin(t * 2.6) * 0.16 : -0.18 + Math.sin(t) * 0.06;
+      rForeX = d < 6.0 ? -0.55 : -0.30;
+    } else if (n.id === 'yihwan') {
+      // Prince Yi Hwan regal composed stance
+      lArmX = -0.42;
+      lForeX = -0.68;
+      rArmX = -0.38;
+      rForeX = -0.64;
+      targetTorsoZ *= 0.5;
+    } else if (n.look?.prop === 'staff') {
+      rArmX = -0.46;
+      rForeX = -0.38;
+    }
+
+    n.rig.torso.rotation.x = lerp(n.rig.torso.rotation.x, targetTorsoX, smooth);
+    n.rig.torso.rotation.z = lerp(n.rig.torso.rotation.z, targetTorsoZ, smooth);
+    n.rig.rightArm.rotation.x = lerp(n.rig.rightArm.rotation.x, rArmX, smooth);
+    n.rig.leftArm.rotation.x = lerp(n.rig.leftArm.rotation.x, lArmX, smooth);
+    if (n.rig.rightForearm) n.rig.rightForearm.rotation.x = lerp(n.rig.rightForearm.rotation.x, rForeX, smooth);
+    if (n.rig.leftForearm) n.rig.leftForearm.rotation.x = lerp(n.rig.leftForearm.rotation.x, lForeX, smooth);
+
+    if (n.rig.head) {
+      n.rig.head.rotation.y = lerp(n.rig.head.rotation.y, headTargetY, headSmooth);
+      n.rig.head.rotation.x = lerp(n.rig.head.rotation.x, headTargetX, headSmooth);
+    }
+    // Gentle breeze sway on Hanbok tails & flowing hair
+    const breeze = Math.sin(t * 1.35) * 0.055 + Math.cos(t * 0.72) * 0.025;
+    if (n.rig.coatTailBack) n.rig.coatTailBack.rotation.x = lerp(n.rig.coatTailBack.rotation.x, 0.04 + breeze, smooth);
+    if (n.rig.hairTail) {
+      n.rig.hairTail.rotation.x = lerp(n.rig.hairTail.rotation.x, 0.06 + breeze * 1.4, smooth);
+      n.rig.hairTail.rotation.z = lerp(n.rig.hairTail.rotation.z, Math.sin(t * 1.1) * 0.05, smooth);
+    }
   }
 }

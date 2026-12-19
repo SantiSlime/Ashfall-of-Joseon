@@ -33,7 +33,9 @@
   display: none;
   align-items: center;
   justify-content: center;
-  background: rgba(8, 6, 5, 0.76);
+  background: radial-gradient(circle at 50% 45%, rgba(24, 18, 14, 0.68), rgba(6, 5, 4, 0.84));
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   padding: max(12px, var(--safe-t)) max(12px, var(--safe-r)) max(12px, var(--safe-b)) max(12px, var(--safe-l));
 }
 
@@ -48,7 +50,7 @@
 }
 
 .modal-scroll::-webkit-scrollbar-thumb {
-  background: rgba(217, 174, 89, 0.45);
+  background: linear-gradient(180deg, rgba(246, 213, 142, 0.65), rgba(217, 174, 89, 0.35));
   border-radius: 4px;
 }
 
@@ -60,7 +62,7 @@
   align-items: flex-end;
   justify-content: center;
   padding: 12px max(12px, var(--safe-r)) max(16px, var(--safe-b)) max(12px, var(--safe-l));
-  background: linear-gradient(to top, rgba(8, 6, 5, 0.8), transparent 55%);
+  background: linear-gradient(to top, rgba(7, 5, 4, 0.84), rgba(14, 10, 8, 0.25) 45%, transparent 62%);
 }
 
 #toast-wrap {
@@ -83,12 +85,12 @@
   flex-wrap: wrap;
   margin-bottom: 12px;
   padding-bottom: 10px;
-  border-bottom: 1px solid rgba(217, 174, 89, 0.25);
+  border-bottom: 1px solid rgba(226, 184, 102, 0.32);
 }
 
 .modal-tab {
   padding: 6px 12px;
-  border-radius: 7px;
+  border-radius: 8px;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;

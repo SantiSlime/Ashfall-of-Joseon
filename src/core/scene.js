@@ -4,6 +4,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { animeLightUniforms } from './animeShader.js';
 import { state } from './state.js';
 
 export let canvas = null;
@@ -35,12 +36,15 @@ let bloomPass = null;
 let postProcessingEnabled = true;
 let envMaps = null;
 let activeEnvKey = 'day';
+let sunbeamGroup = null;
+let sunbeamUniforms = null;
 
 const JOSEON_GRADE_SHADER = {
   uniforms: {
     tDiffuse: { value: null },
-    uVignette: { value: 0.24 },
-    uWarmth: { value: 0.04 }
+    uVignette: { value: 0.21 },
+    uWarmth: { value: 0.045 },
+    uVibrance: { value: 0.22 }
   },
   vertexShader: `
     varying vec2 vUv;
@@ -53,15 +57,24 @@ const JOSEON_GRADE_SHADER = {
     uniform sampler2D tDiffuse;
     uniform float uVignette;
     uniform float uWarmth;
+    uniform float uVibrance;
     varying vec2 vUv;
     void main() {
       vec4 col = texture2D(tDiffuse, vUv);
-      vec2 centered = vUv - 0.5;
-      float vig = smoothstep(0.92, 0.34, length(centered));
-      col.rgb *= mix(1.0 - uVignette, 1.0, vig);
-      // Gentle warm Hanji highlight tint while keeping shadows crisp
+      // Smart anime vibrance lift (enriches sky azures, jade silk, cherry pink & autumn reds without clipping highlights)
       float lum = dot(col.rgb, vec3(0.299, 0.587, 0.114));
-      col.rgb += vec3(uWarmth, uWarmth * 0.55, -uWarmth * 0.25) * smoothstep(0.35, 0.95, lum);
+      float maxC = max(col.r, max(col.g, col.b));
+      float minC = min(col.r, min(col.g, col.b));
+      float sat = maxC - minC;
+      col.rgb = mix(vec3(lum), col.rgb, 1.0 + uVibrance * (1.0 - sat * 0.65));
+
+      // Gentle sunlit golden highlight sheen & cool shadow poise
+      col.rgb += vec3(uWarmth, uWarmth * 0.58, -uWarmth * 0.18) * smoothstep(0.38, 0.94, lum);
+      col.rgb += vec3(-0.008, 0.002, 0.018) * (1.0 - smoothstep(0.05, 0.34, lum));
+
+      vec2 centered = vUv - 0.5;
+      float vig = smoothstep(0.95, 0.36, length(centered));
+      col.rgb *= mix(1.0 - uVignette, 1.0, vig);
       gl_FragColor = col;
     }
   `
@@ -104,9 +117,9 @@ float noise(vec2 p) {
 float fbm(vec2 p) {
   float v = 0.0;
   float a = 0.5;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     v += a * noise(p);
-    p = p * 2.08 + vec2(17.3, 9.2);
+    p = p * 2.04 + vec2(17.3, 9.2);
     a *= 0.5;
   }
   return v;
@@ -117,11 +130,11 @@ void main() {
   float h = dir.y;
   vec3 col;
   if (h >= 0.0) {
-    float t = pow(clamp(h, 0.0, 1.0), 0.56);
+    float t = pow(clamp(h, 0.0, 1.0), 0.52);
     col = mix(uHorizon, uZenith, t);
-    // Warm aerial mist band right along the mountain skyline
-    float mistBand = exp(-h * 9.0);
-    col = mix(col, uHorizon * 1.08, mistBand * 0.42);
+    // Painterly anime horizon luminescence band (soft turquoise/peach aerial perspective)
+    float mistBand = exp(-h * 8.2);
+    col = mix(col, uHorizon * 1.14 + vec3(0.04, 0.05, 0.06) * (1.0 - uNight), mistBand * 0.48);
   } else {
     float t = pow(clamp(-h, 0.0, 1.0), 0.7);
     col = mix(uHorizon, uGround, t);
@@ -130,30 +143,46 @@ void main() {
   vec3 sunDirN = normalize(uSunDir);
   float sunDot = max(dot(dir, sunDirN), 0.0);
 
-  // Layered multi-octave volumetric Joseon ink-wash clouds with sunlit rim lighting
-  if (h > 0.03) {
-    vec2 uv = dir.xz / (h + 0.24) * 1.45 + vec2(uTime * 0.011, uTime * 0.005);
-    float c1 = fbm(uv);
-    float c2 = fbm(uv * 1.9 - vec2(uTime * 0.008, -uTime * 0.004));
-    float density = smoothstep(0.46, 0.78, c1 * 0.72 + c2 * 0.34);
-    float mask = density * smoothstep(0.03, 0.22, h) * (1.0 - smoothstep(0.58, 0.94, h));
-    vec3 cloudShadow = mix(uHorizon * 0.84, vec3(0.11, 0.16, 0.26), uNight);
-    vec3 cloudLit = mix(mix(vec3(0.99, 0.96, 0.91), uSunColor * 1.12, 0.35), vec3(0.24, 0.31, 0.46), uNight);
-    vec3 cloudCol = mix(cloudShadow, cloudLit, clamp(c2 * 0.85 + pow(sunDot, 3.0) * 0.55, 0.0, 1.0));
-    col = mix(col, cloudCol, mask * 0.56);
+  // Towering Ghibli / Shinkai painterly anime cumulus clouds with crisp cel-lit rims & periwinkle bellies
+  if (h > 0.02) {
+    vec2 uv = dir.xz / (h + 0.22) * 1.28 + vec2(uTime * 0.010, uTime * 0.004);
+    float cBase = fbm(uv);
+    float cPuff = fbm(uv * 2.15 - vec2(uTime * 0.007, -uTime * 0.003));
+    float cBillow = cBase * 0.68 + cPuff * 0.36;
+    // Crisp painterly anime cloud silhouette
+    float density = smoothstep(0.47, 0.64, cBillow);
+    float rimEdge = smoothstep(0.45, 0.55, cBillow) * (1.0 - smoothstep(0.58, 0.72, cBillow));
+    float mask = density * smoothstep(0.02, 0.16, h) * (1.0 - smoothstep(0.62, 0.94, h));
+
+    // Directional shade along sun vector so cloud tops glow cream-gold and undersides carry cool anime blue-lavender
+    float sunShade = clamp(cPuff * 0.85 + pow(sunDot, 2.2) * 0.62 + h * 0.28, 0.0, 1.0);
+    float celLit = smoothstep(0.32, 0.68, sunShade);
+    vec3 cloudShadow = mix(mix(uHorizon * 0.78, vec3(0.56, 0.66, 0.86), 0.42), vec3(0.11, 0.16, 0.28), uNight);
+    vec3 cloudLit = mix(mix(vec3(1.0, 0.98, 0.94), uSunColor * 1.18, 0.34), vec3(0.26, 0.34, 0.52), uNight);
+    vec3 cloudCol = mix(cloudShadow, cloudLit, celLit);
+    // Silver-gold anime lining along backlit cloud edges
+    cloudCol += uSunColor * rimEdge * (0.28 + pow(sunDot, 4.0) * 0.72) * (1.0 - uNight * 0.65);
+
+    col = mix(col, cloudCol, mask * 0.72);
   }
 
-  // Atmospheric Rayleigh sun glow / golden halo scattering
-  col += uSunColor * pow(sunDot, 7.0) * 0.34;
-  col += uSunColor * pow(sunDot, 90.0) * 0.78;
+  // Radiant anime sun corona & subtle atmospheric scattering bloom
+  col += uSunColor * pow(sunDot, 5.5) * 0.38;
+  col += uSunColor * pow(sunDot, 48.0) * 0.65;
+  col += vec3(1.0, 0.98, 0.92) * pow(sunDot, 220.0) * 0.85;
 
-  // Painterly Joseon night starfield
-  if (uNight > 0.05 && h > 0.08) {
-    vec2 grid = floor(dir.xz / max(0.25, h + 0.25) * 68.0);
+  // Starlit anime night sky with crisp twinkling stars & subtle indigo-jade Milky Way veil
+  if (uNight > 0.04 && h > 0.06) {
+    float mwBand = exp(-pow((dir.x * 0.7 + dir.z * 0.5 - 0.15) * 3.6, 2.0)) * smoothstep(0.06, 0.45, h);
+    float mwNoise = fbm(dir.xz * 4.5 + vec2(3.1, 1.7));
+    col += vec3(0.16, 0.25, 0.44) * mwBand * mwNoise * uNight * 0.65;
+
+    vec2 grid = floor(dir.xz / max(0.24, h + 0.24) * 76.0);
     float s = hash(grid);
-    if (s > 0.991) {
-      float twinkle = 0.62 + 0.38 * sin(s * 620.0 + uTime * 2.5);
-      col += vec3(0.9, 0.94, 1.0) * uNight * smoothstep(0.08, 0.36, h) * twinkle * 0.95;
+    if (s > 0.989) {
+      float twinkle = 0.58 + 0.42 * sin(s * 680.0 + uTime * 2.8);
+      vec3 starTint = s > 0.996 ? vec3(1.0, 0.92, 0.76) : s > 0.993 ? vec3(0.76, 0.94, 1.0) : vec3(0.94, 0.96, 1.0);
+      col += starTint * uNight * smoothstep(0.06, 0.34, h) * twinkle * 1.1;
     }
   }
 
@@ -208,6 +237,9 @@ export function setDungeonLighting(theme) {
     skyDome.visible = false;
     sunOrb.visible = false;
     moonOrb.visible = false;
+    if (sunbeamGroup) sunbeamGroup.visible = false;
+    animeLightUniforms.uAnimeRimTint.value.setHex(theme.torchHex ?? 0xffa94d);
+    animeLightUniforms.uAnimeShadowTint.value.setHex(theme.hemiSky ?? 0x3b2c4a);
     scene.background = new THREE.Color(theme.fogColor);
     if (envMaps) {
       scene.environment = envMaps.sunset;
@@ -215,13 +247,14 @@ export function setDungeonLighting(theme) {
     }
   } else {
     scene.background = null;
-    scene.fog.density = 0.0068;
-    hemiLight.color.setHex(0xcfe4ff);
-    hemiLight.groundColor.setHex(0x3b3528);
-    fillLight.intensity = 0.36;
+    scene.fog.density = 0.0064;
+    hemiLight.color.setHex(0xd4ebff);
+    hemiLight.groundColor.setHex(0x423a2c);
+    fillLight.intensity = 0.4;
     skyDome.visible = true;
     sunOrb.visible = true;
     moonOrb.visible = true;
+    if (sunbeamGroup) sunbeamGroup.visible = true;
   }
 }
 
@@ -241,7 +274,7 @@ export function initScene() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 1.12;
 
   canvas.addEventListener(
     'webglcontextlost',
@@ -253,7 +286,7 @@ export function initScene() {
   );
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x8faec0, 0.0068);
+  scene.fog = new THREE.FogExp2(0x96bed4, 0.0064);
   try {
     envMaps = buildTimeOfDayEnvMaps(renderer);
     scene.environment = envMaps.day;
@@ -272,10 +305,10 @@ export function initScene() {
 
   camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.2, 360);
 
-  hemiLight = new THREE.HemisphereLight(0xd4e8ff, 0x453b2c, 0.8);
+  hemiLight = new THREE.HemisphereLight(0xd8eeff, 0x4b4030, 0.86);
   scene.add(hemiLight);
 
-  sunLight = new THREE.DirectionalLight(0xfff1d6, 1.52);
+  sunLight = new THREE.DirectionalLight(0xfff3d8, 1.58);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(1024, 1024);
   sunLight.shadow.bias = -0.00045;
@@ -289,15 +322,15 @@ export function initScene() {
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  // Subtle opposing rim/fill light for cinematic depth on architecture and character robes
-  fillLight = new THREE.DirectionalLight(0x9ec5e8, 0.36);
+  // Opposing cool sky rim/fill light for anime depth on Hanboks and curved roofs
+  fillLight = new THREE.DirectionalLight(0x9ecaff, 0.4);
   fillLight.position.set(-45, 22, 48);
   scene.add(fillLight);
 
-  // Custom GLSL Atmospheric Joseon Sky Dome with drifting clouds & stars
+  // Custom GLSL Painterly Anime Joseon Sky Dome with towering cumulus clouds & stars
   skyUniforms = {
-    uZenith: { value: new THREE.Color(0x4c89c4) },
-    uHorizon: { value: new THREE.Color(0xb8d4e3) },
+    uZenith: { value: new THREE.Color(0x3a84d4) },
+    uHorizon: { value: new THREE.Color(0xc4e2f2) },
     uGround: { value: new THREE.Color(0x2d3238) },
     uSunDir: { value: new THREE.Vector3(0.4, 0.7, -0.3).normalize() },
     uSunColor: { value: new THREE.Color(0xffe9b5) },
@@ -317,14 +350,71 @@ export function initScene() {
   scene.add(skyDome);
 
   sunOrb = new THREE.Mesh(
-    new THREE.SphereGeometry(6.5, 16, 16),
-    new THREE.MeshBasicMaterial({ color: 0xfff5c0, fog: false })
+    new THREE.SphereGeometry(6.8, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0xfff8cf, fog: false })
   );
   moonOrb = new THREE.Mesh(
-    new THREE.SphereGeometry(4.8, 16, 16),
+    new THREE.SphereGeometry(5.0, 16, 16),
     new THREE.MeshBasicMaterial({ color: 0xdbeafe, fog: false })
   );
   scene.add(sunOrb, moonOrb);
+
+  // Delicate slanted Anime Volumetric Sunbeam Shafts (god-rays over Miryang Square, River & Palace)
+  sunbeamUniforms = {
+    uTime: { value: 0 },
+    uOpacity: { value: 0.14 },
+    uColor: { value: new THREE.Color(0xfff1c4) }
+  };
+  const beamMat = new THREE.ShaderMaterial({
+    uniforms: sunbeamUniforms,
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNormalV = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uOpacity;
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewDir;
+      void main() {
+        float edge = pow(abs(dot(vNormalV, vViewDir)), 1.65);
+        float vFade = smoothstep(0.0, 0.28, vUv.y) * (1.0 - smoothstep(0.68, 1.0, vUv.y));
+        float shimmer = 0.8 + 0.2 * sin(vUv.x * 18.84 + uTime * 0.7);
+        float alpha = edge * vFade * shimmer * uOpacity;
+        gl_FragColor = vec4(uColor, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide
+  });
+  sunbeamGroup = new THREE.Group();
+  const beamGeo = new THREE.CylinderGeometry(1.4, 5.2, 34, 14, 1, true);
+  const beamSpots = [
+    [-2, 16, 18, 0.28, 0.12],
+    [13, 17, 13, 0.30, 0.14],
+    [-28, 15, 2, 0.26, 0.10],
+    [-60, 18, -22, 0.28, 0.12],
+    [0, 19, -76, 0.25, 0.10]
+  ];
+  for (const [bx, by, bz, rz, rx] of beamSpots) {
+    const shaft = new THREE.Mesh(beamGeo, beamMat);
+    shaft.position.set(bx, by, bz);
+    shaft.rotation.set(rx, 0, rz);
+    sunbeamGroup.add(shaft);
+  }
+  overworldGroup.add(sunbeamGroup);
 
   // Selective Post-Processing Pipeline with graceful direct-render fallback on constrained mobile GPUs
   try {
@@ -333,8 +423,8 @@ export function initScene() {
     bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
       0.34, // gentle bloom strength for lanterns, braziers & Qi slashes
-      0.42, // soft glow radius
-      0.88 // high threshold so Hanok plaster & terrain never wash out
+      0.44, // soft anime glow radius
+      0.86 // clean threshold so plaster & sunlit clouds stay detailed
     );
     composer.addPass(bloomPass);
     composer.addPass(new ShaderPass(JOSEON_GRADE_SHADER));
@@ -399,6 +489,7 @@ export function handleResize() {
 export function updateDayNight(dt) {
   cloudTime += dt;
   if (skyUniforms) skyUniforms.uTime.value = cloudTime;
+  if (sunbeamUniforms) sunbeamUniforms.uTime.value = cloudTime;
 
   if (state.started && !state.paused) {
     const dh = dt * 0.05;
@@ -457,35 +548,54 @@ export function updateDayNight(dt) {
   let sunInt;
   let hemiInt;
   let nightFactor;
+  let rimHex = 0xfff0c2;
+  let shadowHex = 0x4b6396;
+  let beamOpacity = 0.0;
+  let beamHex = 0xfff0c0;
 
   if (h >= 5.5 && h < 8) {
-    zenithHex = 0x5c537a;
-    horizonHex = 0xeb9b72;
-    fogHex = 0xb57d6a;
-    sunInt = 1.15;
-    hemiInt = 0.72;
-    nightFactor = 0.22;
+    zenithHex = 0x514d85;
+    horizonHex = 0xf4a07b;
+    fogHex = 0xc28a74;
+    sunInt = 1.24;
+    hemiInt = 0.78;
+    nightFactor = 0.18;
+    rimHex = 0xffc48e;
+    shadowHex = 0x5c5182;
+    beamOpacity = 0.15;
+    beamHex = 0xffc994;
   } else if (h >= 8 && h < 16.5) {
-    zenithHex = plagueProgress > 0.65 ? 0x5a6e82 : 0x4583c2;
-    horizonHex = plagueProgress > 0.65 ? 0xb5a496 : 0xbcd8e6;
-    fogHex = plagueProgress > 0.65 ? 0x9c8b7f : 0xa3c0cf;
-    sunInt = 1.55;
-    hemiInt = 0.85;
+    zenithHex = plagueProgress > 0.65 ? 0x566c85 : 0x357ed6;
+    horizonHex = plagueProgress > 0.65 ? 0xbaa898 : 0xc2e2f2;
+    fogHex = plagueProgress > 0.65 ? 0xa39184 : 0xa5c8db;
+    sunInt = 1.62;
+    hemiInt = 0.9;
     nightFactor = 0.0;
+    rimHex = 0xfff4cf;
+    shadowHex = 0x4b6a9c;
+    beamOpacity = 0.11;
+    beamHex = 0xfff3cc;
   } else if (h >= 16.5 && h < 19.5) {
-    zenithHex = 0x3b3355;
-    horizonHex = 0xd96846;
-    fogHex = 0x874e42;
-    sunInt = 1.18;
-    hemiInt = 0.66;
-    nightFactor = 0.35;
+    zenithHex = 0x382e5c;
+    horizonHex = 0xe86c48;
+    fogHex = 0x995346;
+    sunInt = 1.28;
+    hemiInt = 0.72;
+    nightFactor = 0.32;
+    rimHex = 0xff9b5c;
+    shadowHex = 0x5e3c6b;
+    beamOpacity = 0.17;
+    beamHex = 0xff9f64;
   } else {
-    zenithHex = 0x090f1f;
-    horizonHex = 0x1a263e;
-    fogHex = 0x131b2b;
-    sunInt = 0.58;
-    hemiInt = 0.42;
+    zenithHex = 0x080f24;
+    horizonHex = 0x1a2845;
+    fogHex = 0x131d30;
+    sunInt = 0.62;
+    hemiInt = 0.46;
     nightFactor = 1.0;
+    rimHex = 0x9cc8ff;
+    shadowHex = 0x26355c;
+    beamOpacity = 0.0;
   }
 
   targetZenith.setHex(zenithHex);
@@ -498,9 +608,20 @@ export function updateDayNight(dt) {
   skyUniforms.uSunColor.value.setHex(isDay ? 0xffe4a3 : 0x8bb8f0);
   skyUniforms.uNight.value = THREE.MathUtils.lerp(skyUniforms.uNight.value, nightFactor, 0.04);
 
+  animeLightUniforms.uAnimeSunDir.value.copy(skyUniforms.uSunDir.value);
+  animeLightUniforms.uAnimeRimTint.value.lerp(new THREE.Color(rimHex), 0.05);
+  animeLightUniforms.uAnimeShadowTint.value.lerp(new THREE.Color(shadowHex), 0.05);
+
+  if (sunbeamUniforms && sunbeamGroup) {
+    const rainDim = state.weather === 'rain' || state.weather === 'ashstorm' ? 0.2 : 1.0;
+    sunbeamUniforms.uOpacity.value = THREE.MathUtils.lerp(sunbeamUniforms.uOpacity.value, beamOpacity * rainDim, 0.05);
+    sunbeamUniforms.uColor.value.lerp(new THREE.Color(beamHex), 0.05);
+    sunbeamGroup.visible = sunbeamUniforms.uOpacity.value > 0.008;
+  }
+
   scene.fog.color.lerp(targetFog, 0.04);
   sunLight.intensity = sunInt;
-  sunLight.color.setHex(isDay ? 0xfff1d6 : 0x8bb4e8);
+  sunLight.color.setHex(isDay ? 0xfff3d8 : 0x8fbaff);
   hemiLight.intensity = hemiInt;
 
   const wantEnv = h >= 8 && h < 16.5 ? 'day' : h >= 5.5 && h < 19.5 ? 'sunset' : 'night';

@@ -302,18 +302,32 @@ function buildDungeonGeometry(def) {
       cap2.position.y = 7.22;
       pGrp.add(cap1, cap2);
 
-      // Ornate Bronze Brazier Sconce on Inner Face + Additive Halo Glow
+      // Ornate Bronze Brazier Sconce on Inner Face + Sculpted Multi-Tongue Flame & Halo Glow
       const sx = px < 0 ? 0.96 : -0.96;
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.1, 0.14), brassMat);
       arm.position.set(sx * 0.65, 2.05, 0);
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.18, 0.46, 8), brassMat);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.18, 0.44, 10), brassMat);
       bowl.position.set(sx, 2.25, 0);
-      const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.24), flameMat);
-      flame.position.set(sx, 2.66, 0);
+      const flame = new THREE.Group();
+      const fMain = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.52, 8), flameMat);
+      fMain.position.y = 0.24;
+      const fCore = new THREE.Mesh(
+        new THREE.ConeGeometry(0.09, 0.34, 7),
+        new THREE.MeshBasicMaterial({ color: 0xfff8dc })
+      );
+      fCore.position.y = 0.18;
+      const fL = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.34, 6), flameMat);
+      fL.position.set(-0.1, 0.18, 0.04);
+      fL.rotation.z = 0.26;
+      const fR = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.32, 6), flameMat);
+      fR.position.set(0.1, 0.17, -0.04);
+      fR.rotation.z = -0.26;
+      flame.add(fMain, fCore, fL, fR);
+      flame.position.set(sx, 2.46, 0);
       const halo = makeGlowHalo(t.torchHex, 2.35, 0.58);
       halo.position.set(sx, 2.7, 0);
       pGrp.add(arm, bowl, flame, halo);
-      flameMeshes.push({ mesh: flame, baseY: 2.66, phase: pz * 0.4 + px });
+      flameMeshes.push({ mesh: flame, baseY: 2.46, phase: pz * 0.4 + px });
 
       // Hanging Ritual Talisman Banner beside column
       const tal = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 1.55), talismanMat);
@@ -322,9 +336,16 @@ function buildDungeonGeometry(def) {
 
       // Decorative Celadon/Clay Pottery Jar tucked at base of selected pillars
       if (pz === 2 || pz === -20) {
-        const jar = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 8), jarMat);
-        jar.scale.set(1, 1.35, 1);
-        jar.position.set(px < 0 ? -0.95 : 0.95, 0.48, 0.65);
+        const jarPts = [
+          new THREE.Vector2(0.0, 0.0),
+          new THREE.Vector2(0.22, 0.02),
+          new THREE.Vector2(0.38, 0.35),
+          new THREE.Vector2(0.32, 0.68),
+          new THREE.Vector2(0.16, 0.84),
+          new THREE.Vector2(0.20, 0.92)
+        ];
+        const jar = new THREE.Mesh(new THREE.LatheGeometry(jarPts, 14), jarMat);
+        jar.position.set(px < 0 ? -0.95 : 0.95, 0.02, 0.65);
         pGrp.add(jar);
       }
 
@@ -417,10 +438,12 @@ function buildDungeonGeometry(def) {
   cLid.position.y = 1.06;
   const cTrim = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.18, 1.08), brassMat);
   cTrim.position.y = 1.02;
-  const cSeal = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.36),
-    new THREE.MeshBasicMaterial({ color: 0xf6d58e })
-  );
+  // Sculpted Gilded Royal Lotus Medallion Seal floating above unlocked Reliquary
+  const cSeal = new THREE.Group();
+  const cSealRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.045, 8, 20), brassMat);
+  const cSealCore = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfde68a }));
+  cSealCore.scale.set(1, 1.2, 0.65);
+  cSeal.add(cSealRing, cSealCore);
   cSeal.position.y = 1.95;
   cSeal.visible = false;
   const cHalo = makeGlowHalo(0xfbbf24, 2.6, 0.72);

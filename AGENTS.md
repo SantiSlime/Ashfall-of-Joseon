@@ -37,33 +37,34 @@ npm run preview         # Preview production build
     │   └── modals.css          # Title screen, modal tabs, temper pips, mastery tracks, dialogue scroll, portraits, toasts
     ├── core/
     │   ├── constants.js        # SAVE_KEY, WATER_Y, WORLD_BOUND, RARITY, MATS, WAYSTONES, AFFIX_POOL, STANCES, WEAPON_CLASSES, SKILL_TREE, SHRINE_DEFS, NIGHT_MARKET_ITEMS, GEAR_SETS, HANBOK_DYES, WEATHER_TYPES, ASSIST_DEFS
+    │   ├── animeShader.js      # Genshin/Ghibli 3-band cel-shading + periwinkle shadow lift + Fresnel rim-light material hook & GPU vertex-extruded Sumukhwa BackSide ink outlines
     │   ├── audio.js            # Web Audio procedural SFX synth (slashes, bow, spear, shield_clang, ultimate, anvil, mine, shrine bell, parry, execute, shadowstep, chimes, portal)
     │   ├── music.js            # Generative Korean traditional soundtrack (Pyeongjo Gayageum, vibrato Daegeum flute, Janggu war drums in combat/vaults)
     │   ├── ambientAudio.js     # Proximity spatial soundscape (Miryang River flow, Master Jang's forge fire, Bamboo Forest wind, dynamic rain)
     │   ├── state.js            # Centralized game state, getEquippedWeaponClass, getActiveSetBonuses, unlockSkillNode, getBondTier, recalcStats, startNewGamePlus, gainXp, save/load
-    │   ├── scene.js            # WebGLRenderer, applyGraphicsQuality presets, PMREM sky reflections, 3-point lighting, GLSL cloud/sky shader + stars, scene groups
+    │   ├── scene.js            # WebGLRenderer, applyGraphicsQuality presets, Time-of-Day PMREM sky reflections, 3-point lighting, 4-octave anime cloud/sky shader + volumetric sunbeams, selective bloom & anime vibrance grading
     │   └── input.js            # PC controls (WASD, mouse, X swap, V ultimate, G ally assist, R stance, L lock-on, P photo mode, 1–6 skills/buffs, M map, Space/Enter mini-games) & floating mobile joystick
     ├── world/
     │   ├── topography.js       # 320×320 heightfield, riverCenterX, dry-land floor, bridge/dock & flat dungeon height, regions
-    │   ├── textures.js         # Procedural 512×512 paired sRGB Albedo + linear Bump CanvasTextures (giwa, dancheong, changhoji, plaster, stone, cobble, wood, terrainDetail, cloth, water, dungeonFloor) & radial glow sprite
+    │   ├── textures.js         # Procedural 256×256 GPU DataTexture sRGB Albedo + Sobel Normal/Roughness maps via 3 freed scratch canvases (0 persistent Canvas2D surfaces: giwa, dancheong, changhoji, plaster, stone, cobble, wood, terrainDetail, cloth, water, dungeonFloor, tigerFur, koiCalico, craneFeather, deerCoat) & radial glow sprite
     │   ├── collision.js        # Overworld circle/OBB colliders, story barriers, river banks, plus instanced dungeon bounds/pillars
-    │   ├── terrain.js          # Bumped vertex-colored terrain, cobblestone plazas, instanced Sansuhwa mountains/foliage, river corridor water, crossed-blade grass, wildflowers, gnarled Red Pines & Cherry Blossoms, koi, Yudeung halos
+    │   ├── terrain.js          # Bumped vertex-colored terrain, cobblestone plazas, instanced Sansuhwa mountains/foliage, custom Fresnel/foam river water, wind-swaying grass, 5-petal wildflowers, multi-petal lotus blooms, gnarled Red Pines & Cherry Blossoms, 12 articulated multi-segment Nishikigoi carp, 8-petal Yudeung river lanterns
     │   ├── atmosphere.js       # GPU Points ambient particle system (cherry petals, fireflies, bamboo leaves, ash/embers)
     │   ├── weather.js          # Dynamic 4-state Joseon Weather engine (Clear, Mountain Rain, Crimson Maples, Ashfall Storm) with directional precipitation & mood tinting
-    │   ├── wildlife.js         # Peaceful ambient Joseon fauna (4 gliding Red-Crowned Cranes over Miryang River + 5 grazing Mountain Roe Deer)
-    │   └── landmarks.js        # Sculpted curved Paljak-jibung Hanoks (rafters, Chimi finials, Jangdokdae), Master Jang's forge, Gyeongbok Palace, 4 Dungeon Portals, 4 Hidden Shrines, Night Market stall, dynamic 7-Day props
+    │   ├── wildlife.js         # Sculpted anatomical Joseon fauna (4 Red-Crowned Cranes with cambered 2-joint wings & S-necks + 5 dappled Mountain Roe Deer with 4 articulated 2-joint legs & grazing alerts)
+    │   └── landmarks.js        # Sculpted curved Paljak-jibung Hanoks (rafters, Chimi finials, Jangdokdae), Master Jang's forge, Gyeongbok Palace, bobbing wooden Sampan River Skiff, fluted celadon Waystones, unrolled Hanji Clue Scrolls, 4 Dungeon Portals, 4 Hidden Shrines, Night Market stall, ornate hexagonal hanging silk lanterns, dynamic 7-Day props
     ├── dungeons/
     │   ├── dungeonDefs.js      # 4 instanced 3D vaults: Miryang Cinder Catacombs, Kiln Cataclysm Foundry, Forbidden Archive, and 5-wave Hall of Nine Cinders Boss Rush
-    │   └── dungeonSystem.js    # Seamless overworld<->dungeon swapping, ribbed vaulted stone interiors, glowing braziers/channels, Boss Rush wave timer & Relic Aura unlock
+    │   └── dungeonSystem.js    # Seamless overworld<->dungeon swapping, ribbed vaulted stone interiors, sculpted lotus braziers & Spirit Flames, Boss Rush wave timer & Relic Aura unlock
     ├── models/
-    │   ├── characterBuilder.js # Unified +Z articulated cloth-textured Joseon characters, tapered limbs, flowing Dopo coat tails, contact shadows, swappable Hwando/Jangchang/Gakgung, live Hanbok Dye tinting, handheld night lanterns, Relic Aura
-    │   ├── enemyBuilder.js     # Distinct +Z Joseon enemy/boss & folklore silhouettes (Dokkaebi Trickster, Ash-Blighted Mountain Tiger, Shielded Royal Halberdier with Bangpae shield) + ground contact shadows
-    │   ├── npcs.js             # 5 narrative Inyeon companions, 6 named townsfolk, and Night Market Peddler Im (19:00–05:00)
-    │   └── ambientNpcs.js      # 10 living environmental Joseon villagers, night-lantern patrol guards, scholars, herbalists & children with 24-hour routines & speech chatter
+    │   ├── characterBuilder.js # Unified +Z cel-shaded & ink-outlined Joseon characters, tapered anime faces with colored sparkle eyes & swept bangs, flowing hairTail & Dopo coat tails, swappable Hwando/Jangchang/Gakgung, live Hanbok Dye tinting, handheld night lanterns, Relic Aura
+    │   ├── enemyBuilder.js     # Distinct +Z cel-shaded & ink-outlined Joseon enemy/boss & folklore silhouettes (Dokkaebi Trickster, articulated striped Mountain Tiger with jaw & whipping tail, Shielded Royal Halberdier with Bangpae shield)
+    │   ├── npcs.js             # 5 narrative Inyeon companions, 6 named townsfolk, and Night Market Peddler Im (19:00–05:00) with head-tracking & role-specific living idle animations
+    │   └── ambientNpcs.js      # 10 living environmental Joseon villagers, night-lantern patrol guards, scholars, herbalists & children with smooth acceleration, articulated gaits, 24-hour routines & speech gestures
     ├── combat/
     │   ├── vfx.js              # Sculpted 3D curved ribbon slash trails, 360° shockwave rings, spear thrust cones, piercing Gakgung Qi arrows, 3D spark bursts, parryable enemy projectiles, camera shake, loot beams
-    │   ├── enemies.js          # Separate overworld/dungeon enemy pools, NG+ scaling, folklore AI (Dokkaebi orbs, Tiger lunge, Halberdier shield), stun state, hit-flash, boss HUD hook
-    │   ├── companionAssist.js  # Inyeon Companion Combat Assists for all 5 companions (Healer Seo-yeon, Master Jang, Jin-ho, Scholar Yoon, Prince Yi Hwan)
+    │   ├── enemies.js          # Separate overworld/dungeon enemy pools, NG+ scaling, folklore AI (Dokkaebi orbs, bounding quadruped Tiger gallop/pounce, Halberdier shield), damped pose transitions, hit-flash, boss HUD hook
+    │   ├── companionAssist.js  # Inyeon Companion Combat Assists for all 5 companions (Healer Seo-yeon, Master Jang, Scout Jin-ho, Lady Yoon Seo-ha, Prince Yi Hwan)
     │   └── combatSystem.js     # 3 weapon styles, Primary<->Off-Hand Hot-Swap, 100% Qi Ohaeng Awakening Ultimates, Companion Assists, frontal Bangpae shield blocking, Blue Dragon/White Tiger stances, Lock-On, Shadowstep, Parry & Execution, Ash Heat, Gear Set drops
     ├── bosses/
     │   ├── bossDefs.js         # Overworld multi-phase bosses (Corrupted Royal Guard, The Kiln Warden, Lord of the Eternal Censer)
@@ -76,7 +77,7 @@ npm run preview         # Preview production build
     │   ├── triage.js           # Miryang Clinic Triage system: 3 named infected patients treatable with crafted remedies, unlocking +1 SP & Epilogue Clinic Tribute
     │   ├── deduction.js        # Royal Investigation Deduction Board linking collected clues to expose Lord Cho (+1 SP & Court Favor)
     │   ├── bounties.js         # Repeatable Miryang Bounty Board folklore hunts (Dokkaebi, Tigers, Halberdiers, Ash Spirits)
-    │   └── interactions.js     # Proximity interaction resolver (loot, NPCs, living ambient villagers, Hidden Shrines, Night Market, dungeon portals/exits/chests, waystones, clues, ore/fish/herb gather)
+    │   └── interactions.js     # Proximity interaction resolver with canonical names matching worldLabels.js 1:1 (loot, NPCs, living ambient villagers, Hidden Shrines, Night Market, dungeon portals/exits/chests, waystones, clues, ore/fish/herb gather)
     ├── crafting/
     │   ├── recipes.js          # 15 Blacksmith & Alchemy recipes (elixirs, buffs, Hwando/Jangchang/Gakgung weapons, armor/talismans, 3 Gear Sets, 3 Royal Relic blueprints)
     │   ├── mastery.js          # Life-Skill Mastery Ranks I–V (Herbalism, Mining, Fishing, Smithing)
@@ -88,13 +89,13 @@ npm run preview         # Preview production build
     │   └── fishing.js          # Thin wrapper bridging River Angling calls to minigames.js
     └── ui/
         ├── notifications.js    # Toast stack, region/episode banners, floating world damage/execution popups
-        ├── portraits.js        # Stylized procedural Korean Sumukhwa ink-wash SVG character portraits with Dojang seals
+        ├── portraits.js        # Expressive anime-style Korean Sumukhwa ink-wash SVG character portraits with colored sparkle eyes, swept hair, accurate headwear & Dojang seals
         ├── worldMap.js         # Interactive HTML5 Canvas Daedongyeojido (대동여지도) ink-wash parchment World Map with click-to-travel Waystones & active Prologue/Story objective ring
         ├── hud.js              # Level/gold/HP/Qi/Stamina/Ash Heat bars, weather icon, Boss Rush timer, SP badge, dynamic weapon/Swap/Ult/Ally buttons, Prologue Coach sync, Photo Mode & mobile layout/scale settings
         ├── minimap.js          # Circular minimap switching between Overworld (river, 4 portals, Hidden Shrines, Night Market, active Prologue/Story beacon, gather radar) & Dungeon Vault schematic
-        ├── worldLabels.js      # Pooled projected labels for NPCs, ambient villager speech bubbles, shrines, Night Market, dungeon portals/chests, Sparring Post, lock-on targets, enemies, loot
+        ├── worldLabels.js      # Pooled projected labels for NPCs, ambient villager speech bubbles, shrines, Night Market, dungeon portals/chests, Waystones, Clues, Seals, Gather Nodes, Sparring Post, lock-on targets, enemies, loot
         ├── modals.js           # Tabbed Satchel (Bag/Sets/Off-Hand, 9-Node Skill Tree, Hanbok Dyes, Salvage), Tabbed Forge (Craft, Temper+Reforge, Herb Garden, Mastery), Night Market, Bonds+Assists, Chronicle (Saga/Triage/Deduction/Bounties/Lore/NG+), Daedongyeojido Map & Settings
-        └── dialogue.js         # Multi-turn Hanji scroll dialogue with Sumukhwa portraits & cinematic camera focus, Prologue NPC drills, Triage/Garden/Deduction/Bounty shortcuts, 3 Epilogue Endings & NG+ button
+        └── dialogue.js         # Multi-turn Hanji scroll dialogue with anime Sumukhwa portraits & cinematic camera focus, Prologue NPC drills, Triage/Garden/Deduction/Bounty shortcuts, 3 Epilogue Endings & NG+ button
 ```
 
 ---
@@ -104,16 +105,18 @@ npm run preview         # Preview production build
 1. **Acyclic ES Module Graph**:
    - Keep dependencies flowing downward (`main.js` → feature systems → `core/` & `world/`).
    - Break potential cross-layer cycles using explicit hook registration in `src/main.js`: `registerHudUpdateHook`, `registerAppearanceHook`, `registerSettingsHook`, `registerPrologueEventHook`, `registerPrologueHooks`, `registerPhotoModeHook`, `registerBountyKillHook`, `registerNgPlusResetHook`, `registerModalNgPlusHook`, `registerBondEventRunner`, `registerEndingRunner`, `registerEndingModalOpener`, `registerDungeonHooks`, and passing `damagePlayer`, `getActiveEnemies()`, `applyPlayerArrowHit`, and `isMinigameActive` via arguments/handlers.
-2. **Three.js Modern PBR Rendering Fidelity**:
-   - Procedural diffuse `CanvasTexture` maps in `src/world/textures.js` MUST set `map.colorSpace = THREE.SRGBColorSpace` (paired Sobel `normalMap`, `roughnessMap`, and `bumpMap` textures stay linear; includes `TEX.tigerFur` / `TEX.tigerFurNormal` and organic *Bakseok* flagstones).
-   - `scene.environment` uses 3 pre-baked Time-of-Day `PMREMGenerator` IBL maps (`day` / `sunset` / `night`) in `src/core/scene.js` alongside 3-point lighting (`hemiLight`, `dirLight`, `fillLight`), 3-octave FBM volumetric Joseon clouds, half-resolution selective `EffectComposer` + `UnrealBloomPass` + Joseon vignette finishing (`renderFrame()`), custom Fresnel/foam GLSL Miryang River water, continuous multi-ridged *Sansuhwa* mountain ranges, gnarled `TubeGeometry` pines & cherry blossoms, GPU wind-swaying grass/bamboo/reeds, rain-wet cobblestone specular sheen, and *Sansuhwa* valley mist ribbons.
+2. **3D Anime-Style PBR Rendering & iOS Safari Zero-Canvas2D-Leak Invariant**:
+   - All procedural textures in `src/world/textures.js` are baked into pure GPU `THREE.DataTexture`s via 3 reused scratch canvases that are shrunk to `0×0` immediately after upload (keeping total gameplay DOM `<canvas>` count at **2**: `#game-canvas` and `#minimap-canvas` so iOS Safari never hits its Canvas2D memory limit!). Diffuse `DataTexture` maps MUST set `map.colorSpace = THREE.SRGBColorSpace` (paired Sobel `normalMap`, `roughnessMap`, and `bumpMap` textures stay linear; includes `TEX.tigerFur`, `TEX.koiCalico`, `TEX.craneFeather`, `TEX.deerCoat`, and organic *Bakseok* flagstones).
+   - `src/core/animeShader.js` provides `applyAnimeStylize(mat, opts)` (soft 3-band Genshin/Ghibli cel-shading + periwinkle shadow lift + backlit Fresnel rim-light with deterministic `customProgramCacheKey`) and `attachInkOutline(mesh, thickness, colorHex)` (GPU vertex-normal extruded `THREE.BackSide` *Sumukhwa* ink silhouette).
+   - `scene.environment` uses 3 pre-baked Time-of-Day `PMREMGenerator` IBL maps (`day` / `sunset` / `night`) in `src/core/scene.js` alongside 3-point lighting (`hemiLight`, `dirLight`, `fillLight`), 4-octave Makoto Shinkai/Ghibli volumetric cumulus clouds + daytime additive volumetric sunbeams, half-resolution selective `EffectComposer` + `UnrealBloomPass` + Joseon anime vibrance & vignette finishing (`renderFrame()`, with graceful fallback to direct WebGL rendering), custom Fresnel/foam GLSL Miryang River water, continuous multi-ridged *Sansuhwa* mountain ranges, gnarled `TubeGeometry` pines & cherry blossoms, GPU wind-swaying grass/bamboo/reeds, rain-wet cobblestone specular sheen, and *Sansuhwa* valley mist ribbons.
    - Local atmospheric `PointLight` instances use `decay = 0` with explicit distance cutoffs (`8m`–`15m`) under modern Three.js, kept lean in the overworld (≤8 active overworld lights + instanced distant flora/rocks) for smooth mobile WebGL frame rates, with user-selectable Graphics Quality presets (`high` / `balanced` / `battery`, where `battery` bypasses post-processing and shadows).
-   - Maintain `ACESFilmicToneMapping`, `PCFSoftShadowMap` (1024×1024 over a tight 46m frustum with `-0.00045` bias), and `devicePixelRatio` capped at `2` (or `1.35` / `1.0` in Balanced / Battery presets).
+   - Maintain `ACESFilmicToneMapping`, `PCFSoftShadowMap` (1024×1024 over a tight 46m frustum with `-0.00045` bias), and `devicePixelRatio` capped at `2` on desktop / `1.65` on mobile (or `1.35` / `1.0` in Balanced / Battery presets).
    - Parent all overworld meshes/NPCs/ambient villagers/wildlife/enemies to `overworldGroup`, all instanced dungeon geometry/enemies to `dungeonGroup`, and transient combat/atmosphere/weather/footstep/wind VFX to `effectsGroup`.
    - Inside enclosed vaulted dungeons, clamp third-person camera `cx`/`cz` inside `dgDef.bounds` and `cy <= 6.7` so the camera never clips through stone walls or the subterranean vaulted roof.
-3. **Unified `+Z` Facing Convention & Anatomical Coherence**:
-   - All articulated characters (`LatheGeometry` *Dopo*/*Chima*, articulated `leftForearm`/`rightForearm` elbows & `leftShin`/`rightShin` knees, curved semi-sheer *Gat*), NPCs, living villagers, wildlife, enemies (including muscular striped quadruped Mountain Tigers & curved *Bangpae* shield Halberdiers), bosses, facial features, weapons (`hwando`, `jangchang`, and vertical double-recurved `gakgung` counter-rotated to stay upright in world space during carry and draw), and the protagonist chevron are modeled facing local **`+Z`**.
-   - Heading angle is always `facing = Math.atan2(dx, dz)`, forward unit vector is `(Math.sin(facing), Math.cos(facing))`, and `rig.root.rotation.y = facing`.
+3. **Unified `+Z` Facing, Fluid Physics-Smoothed Movement & Canonical Naming**:
+   - All articulated characters (`LatheGeometry` *Dopo*/*Chima*, tapered anime faces with colored sparkle eyes & swept bangs, articulated elbows/knees, dynamic `hairTail` & coat tails, curved semi-sheer *Gat*), NPCs, living villagers, wildlife (2-joint winged Cranes, 4-legged dappled Roe Deer, multi-segment Nishikigoi carp), enemies (bounding quadruped striped Mountain Tigers with snarling jaw & whipping tail, curved *Bangpae* shield Halberdiers), bosses, weapons (`hwando`, `jangchang`, and vertical double-recurved `gakgung` counter-rotated against live interpolated arm pitch), and the protagonist chevron are modeled facing local **`+Z`**.
+   - Heading angle is always `facing = Math.atan2(dx, dz)`, forward unit vector is `(Math.sin(facing), Math.cos(facing))`, and `rig.root.rotation.y = facing`, using shortest-arc interpolation and exponential joint damping across locomotion, combat transitions, NPC head-tracking/living idles, and wildlife/koi motion.
+   - All NPC names, dungeon portal names, region titles, Waystones, Clues, Elemental Seals, Gather Nodes, and UI action buttons stay 100% aligned between overhead 3D labels (`worldLabels.js`), interaction pills (`interactions.js`), dialogue, Prologue coach, Chronicle, and maps.
 4. **Dry-Land River Topography, Conditional Collisions & End-Game Boss Rush Gate**:
    - Overworld bounds are `[-150, 150]` across a `320×320` terrain mesh with water at `WATER_Y = -1.8`; `getGroundHeight(x, z)` stays separate from `getTerrainHeight(x, z)` so the river flows under Hongyegyo Bridge while characters walk over it and over flat dungeon floors (`y = 0` when `state.activeDungeon` is set).
    - `addBoxCol` / `addCircleCol` support optional `when` predicates (`isNightMarketOpen`) so Peddler Im's relocated Night Market stall at `(0, 31.0)` (centered between and behind the two south stalls inside Miryang's `11.5m` stone plaza circle, with Peddler Im at `(0, 32.15)` and Miryang Waystone symmetrically across from the well at `(3.8, 22.5)`) is solid at night (`19:00–05:00`) and clear during daytime.

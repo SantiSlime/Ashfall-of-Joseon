@@ -50,7 +50,7 @@ export function getNearestInteraction() {
           kind: it.type,
           obj: it,
           label: it.type === 'dungeon_exit' ? 'EXIT' : 'CLAIM',
-          detail: it.type === 'dungeon_exit' ? 'Return to Joseon' : 'Reliquary Chest'
+          detail: it.name || (it.type === 'dungeon_exit' ? 'Return to Joseon Overworld' : 'Reliquary Chest')
         };
       }
     }
@@ -103,12 +103,10 @@ export function getNearestInteraction() {
                       : 'GATHER';
       const detail =
         it.type === 'puzzle'
-          ? it.elem
-          : it.type === 'gather'
-            ? it.kind === 'fish'
-              ? 'Miryang River'
-              : MATS[it.mat]?.name || 'Resource'
-            : it.name || '';
+          ? it.label || it.elem
+          : it.type === 'waystone'
+            ? `${it.name} Waystone`
+            : it.name || MATS[it.mat]?.name || 'Resource';
       best = { kind: it.type, obj: it, label: lbl, detail };
     }
   }

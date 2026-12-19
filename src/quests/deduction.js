@@ -8,7 +8,7 @@ export const DEDUCTION_CASES = [
     seal: '수',
     title: 'Aqueduct Cinnabar Sabotage',
     reqClues: ['c_well'],
-    clueLabels: ['Miryang Well Cinnabar Residue'],
+    clueLabels: ['Miryang Village Well'],
     conclusion:
       'The Ash Blight did not arise naturally—royal-stamped cinnabar vessels were deliberately emptied into Miryang’s underground well cistern.',
     rewardText: '+10 Court Favor · +55 냥 · +65 XP',
@@ -19,7 +19,7 @@ export const DEDUCTION_CASES = [
     seal: '서',
     title: 'Ambush of the Royal Medicine Bureau',
     reqClues: ['c_well', 'c_carriage'],
-    clueLabels: ['Miryang Well Cinnabar', 'Shattered Royal Carriage Decree'],
+    clueLabels: ['Miryang Village Well', 'Shattered Royal Carriage'],
     conclusion:
       'Linking Miryang’s tainted well to the burned dispatch boxes proves a high official in Gyeongbok actively ambushed provincial healers to hide the outbreak.',
     rewardText: '+14 Court Favor · +1 Moonlight Pearl · +110 XP',
@@ -30,7 +30,7 @@ export const DEDUCTION_CASES = [
     seal: '죄',
     title: 'Unmasking Chief State Councilor Cho',
     reqClues: ['c_carriage', 'c_ledger'],
-    clueLabels: ['Shattered Royal Carriage', 'Kiln Vermilion Seal Ledger'],
+    clueLabels: ['Shattered Royal Carriage', 'Sunken Kiln Ledger'],
     conclusion:
       'The vermilion seal on the Sunken Kiln shipping ledger matches the suppression decree: Chief State Councilor Lord Cho himself is firing the cursed Eternal Censer inside Gyeongbok Palace!',
     rewardText: '+1 Martial Skill Point · +20 Court Favor · +160 XP',
