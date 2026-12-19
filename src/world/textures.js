@@ -9,29 +9,56 @@ function makeRng(seed) {
   };
 }
 
-// 384x384 Sobel height-to-tangent-space RGB normal map + roughness map synthesizer
+// Universal rounded rectangle helper (works across all Safari/WebKit versions)
+function fillRoundRect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// Reused scratch canvases (freed immediately after TEX creation -> ZERO persistent Canvas2D surfaces on iOS Safari!)
+let scratchCol = document.createElement('canvas');
+let scratchBump = document.createElement('canvas');
+let scratchNorm = document.createElement('canvas');
+
+function makeDataTex(rgbaBytes, w, h, repX, repY, isSrgb = false, clamp = false) {
+  const tex = new THREE.DataTexture(rgbaBytes, w, h, THREE.RGBAFormat);
+  tex.flipY = true;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  if (!clamp) tex.repeat.set(repX, repY);
+  tex.anisotropy = 4;
+  if (isSrgb) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Power-of-Two 256x256 Sobel height-to-tangent-space RGB normal map + roughness map DataTextures (zero extra DOM canvases!)
 function buildNormalAndRoughness(cBump, repX, repY, strength = 2.6, minRough = 0.42, maxRough = 0.94) {
-  const nSize = 384;
-  const tmp = document.createElement('canvas');
-  tmp.width = nSize;
-  tmp.height = nSize;
-  const tg = tmp.getContext('2d');
+  const nSize = 256;
+  if (scratchNorm.width !== nSize || scratchNorm.height !== nSize) {
+    scratchNorm.width = nSize;
+    scratchNorm.height = nSize;
+  }
+  const tg = scratchNorm.getContext('2d', { willReadFrequently: true });
+  tg.clearRect(0, 0, nSize, nSize);
   tg.drawImage(cBump, 0, 0, nSize, nSize);
   const src = tg.getImageData(0, 0, nSize, nSize).data;
 
-  const cNorm = document.createElement('canvas');
-  cNorm.width = nSize;
-  cNorm.height = nSize;
-  const ng = cNorm.getContext('2d');
-  const normImg = ng.createImageData(nSize, nSize);
-  const nd = normImg.data;
-
-  const cRough = document.createElement('canvas');
-  cRough.width = nSize;
-  cRough.height = nSize;
-  const rg = cRough.getContext('2d');
-  const roughImg = rg.createImageData(nSize, nSize);
-  const rd = roughImg.data;
+  const nd = new Uint8Array(nSize * nSize * 4);
+  const rd = new Uint8Array(nSize * nSize * 4);
 
   const sampleH = (x, y) => {
     const wx = (x + nSize) % nSize;
@@ -69,70 +96,68 @@ function buildNormalAndRoughness(cBump, repX, repY, strength = 2.6, minRough = 0
       rd[idx + 3] = 255;
     }
   }
-  ng.putImageData(normImg, 0, 0);
-  rg.putImageData(roughImg, 0, 0);
 
-  const normalMap = new THREE.CanvasTexture(cNorm);
-  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
-  normalMap.repeat.set(repX, repY);
-  normalMap.anisotropy = 8;
-
-  const roughnessMap = new THREE.CanvasTexture(cRough);
-  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(repX, repY);
-  roughnessMap.anisotropy = 8;
-
-  return { normalMap, roughnessMap };
+  return {
+    normalMap: makeDataTex(nd, nSize, nSize, repX, repY, false, false),
+    roughnessMap: makeDataTex(rd, nSize, nSize, repX, repY, false, false)
+  };
 }
 
 function makeCanvasPair(size, drawFn, repX = 1, repY = 1, pbrOpts = null) {
-  const cCol = document.createElement('canvas');
-  cCol.width = size;
-  cCol.height = size;
-  const gCol = cCol.getContext('2d');
+  if (scratchCol.width !== size || scratchCol.height !== size) {
+    scratchCol.width = size;
+    scratchCol.height = size;
+  }
+  const gCol = scratchCol.getContext('2d', { willReadFrequently: true });
+  gCol.clearRect(0, 0, size, size);
 
-  const cBump = document.createElement('canvas');
-  cBump.width = size;
-  cBump.height = size;
-  const gBump = cBump.getContext('2d');
+  if (scratchBump.width !== size || scratchBump.height !== size) {
+    scratchBump.width = size;
+    scratchBump.height = size;
+  }
+  const gBump = scratchBump.getContext('2d', { willReadFrequently: true });
   gBump.fillStyle = '#808080';
   gBump.fillRect(0, 0, size, size);
 
   drawFn(gCol, gBump, size);
 
-  const map = new THREE.CanvasTexture(cCol);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(repX, repY);
-  map.anisotropy = 8;
+  const colBytes = new Uint8Array(gCol.getImageData(0, 0, size, size).data);
+  const map = makeDataTex(colBytes, size, size, repX, repY, true, false);
 
-  const bumpMap = new THREE.CanvasTexture(cBump);
-  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(repX, repY);
-  bumpMap.anisotropy = 8;
+  // Downsample bump to Power-of-Two 256x256 DataTexture (saves 75% VRAM while keeping crisp relief)
+  const bSize = Math.min(256, size);
+  if (scratchNorm.width !== bSize || scratchNorm.height !== bSize) {
+    scratchNorm.width = bSize;
+    scratchNorm.height = bSize;
+  }
+  const gbSmall = scratchNorm.getContext('2d', { willReadFrequently: true });
+  gbSmall.clearRect(0, 0, bSize, bSize);
+  gbSmall.drawImage(scratchBump, 0, 0, bSize, bSize);
+  const bumpBytes = new Uint8Array(gbSmall.getImageData(0, 0, bSize, bSize).data);
+  const bumpMap = makeDataTex(bumpBytes, bSize, bSize, repX, repY, false, false);
 
   const extra = pbrOpts
-    ? buildNormalAndRoughness(cBump, repX, repY, pbrOpts.strength ?? 2.6, pbrOpts.minR ?? 0.42, pbrOpts.maxR ?? 0.94)
+    ? buildNormalAndRoughness(scratchBump, repX, repY, pbrOpts.strength ?? 2.6, pbrOpts.minR ?? 0.42, pbrOpts.maxR ?? 0.94)
     : {};
 
   return { map, bumpMap, ...extra };
 }
 
 function makeGlowSpriteTex() {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const g = c.getContext('2d');
+  const s = 128;
+  scratchNorm.width = s;
+  scratchNorm.height = s;
+  const g = scratchNorm.getContext('2d', { willReadFrequently: true });
+  g.clearRect(0, 0, s, s);
   const gr = g.createRadialGradient(64, 64, 3, 64, 64, 62);
   gr.addColorStop(0, 'rgba(255,255,255,1)');
   gr.addColorStop(0.24, 'rgba(255,244,214,0.78)');
   gr.addColorStop(0.55, 'rgba(255,205,140,0.24)');
   gr.addColorStop(1, 'rgba(255,175,95,0)');
   g.fillStyle = gr;
-  g.fillRect(0, 0, 128, 128);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  g.fillRect(0, 0, s, s);
+  const bytes = new Uint8Array(g.getImageData(0, 0, s, s).data);
+  return makeDataTex(bytes, s, s, 1, 1, true, true);
 }
 
 // 1. Hand-glazed Joseon Giwa Clay Roof Tiles (deep concave troughs, sunlit cylindrical ridges, lichen weathering)
@@ -392,9 +417,7 @@ const stonePair = makeCanvasPair(
         gr.addColorStop(0, `rgb(${base + 12 + warm},${base + 9},${base + 2 - warm})`);
         gr.addColorStop(1, `rgb(${base - 12 + warm},${base - 14},${base - 18 - warm})`);
         g.fillStyle = gr;
-        g.beginPath();
-        g.roundRect(bx, by, bw, bh, 4);
-        g.fill();
+        fillRoundRect(g, bx, by, bw, bh, 4);
 
         // Granite quartz & mica speckles
         for (let k = 0; k < 28; k++) {
@@ -410,9 +433,7 @@ const stonePair = makeCanvasPair(
 
         const bv = 178 + Math.round(rng() * 42);
         b.fillStyle = `rgb(${bv},${bv},${bv})`;
-        b.beginPath();
-        b.roundRect(bx, by, bw, bh, 4);
-        b.fill();
+        fillRoundRect(b, bx, by, bw, bh, 4);
       }
       y += rh;
     }
@@ -462,12 +483,7 @@ const cobblePair = makeCanvasPair(
         g.fillStyle = gr;
 
         // Slightly hand-chiseled polygon corners
-        const drawSlab = (ctx) => {
-          ctx.beginPath();
-          ctx.roundRect(px, py, pw, ph, 7);
-          ctx.fill();
-        };
-        drawSlab(g);
+        fillRoundRect(g, px, py, pw, ph, 7);
 
         // Surface chisel flecks & gentle weathered streaks
         for (let k = 0; k < 18; k++) {
@@ -477,7 +493,7 @@ const cobblePair = makeCanvasPair(
 
         const bv = 185 + Math.round(rng() * 48);
         b.fillStyle = `rgb(${bv},${bv},${bv})`;
-        drawSlab(b);
+        fillRoundRect(b, px, py, pw, ph, 7);
 
         cx += w;
       }
@@ -707,16 +723,12 @@ const dungeonFloorPair = makeCanvasPair(
       for (let x = -32; x < s + 32; x += 64) {
         const v = 50 + Math.round(rng() * 28);
         g.fillStyle = `rgb(${v},${v - 2},${v - 4})`;
-        g.beginPath();
-        g.roundRect(x + off + 3, y + 3, 58, 58, 4);
-        g.fill();
+        fillRoundRect(g, x + off + 3, y + 3, 58, 58, 4);
         g.fillStyle = 'rgba(255,255,255,0.08)';
         g.fillRect(x + off + 5, y + 4, 54, 3);
         const bv = 155 + Math.round(rng() * 52);
         b.fillStyle = `rgb(${bv},${bv},${bv})`;
-        b.beginPath();
-        b.roundRect(x + off + 3, y + 3, 58, 58, 4);
-        b.fill();
+        fillRoundRect(b, x + off + 3, y + 3, 58, 58, 4);
       }
     }
   },
@@ -724,6 +736,16 @@ const dungeonFloorPair = makeCanvasPair(
   16,
   { strength: 2.7, minR: 0.34, maxR: 0.92 }
 );
+
+const glowSpriteTex = makeGlowSpriteTex();
+
+// Release temporary Canvas2D backing stores immediately so iOS Safari stays far below its Canvas memory cap!
+scratchCol.width = scratchCol.height = 0;
+scratchBump.width = scratchBump.height = 0;
+scratchNorm.width = scratchNorm.height = 0;
+scratchCol = null;
+scratchBump = null;
+scratchNorm = null;
 
 export const TEX = {
   giwa: giwaPair.map,
@@ -766,5 +788,5 @@ export const TEX = {
   dungeonFloorBump: dungeonFloorPair.bumpMap,
   dungeonFloorNormal: dungeonFloorPair.normalMap,
   dungeonFloorRough: dungeonFloorPair.roughnessMap,
-  glow: makeGlowSpriteTex()
+  glow: glowSpriteTex
 };

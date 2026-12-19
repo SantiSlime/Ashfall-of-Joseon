@@ -603,8 +603,25 @@ function boot() {
   requestAnimationFrame(animate);
 }
 
+function safeBoot() {
+  try {
+    boot();
+  } catch (err) {
+    console.error('Ashfall of Joseon boot error:', err);
+    const box = document.createElement('div');
+    box.style.cssText =
+      'position:fixed;inset:0;z-index:9999;background:#0d0b09;color:#f0e2c8;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:Georgia,serif;';
+    box.innerHTML = `<div style="max-width:420px;border:1px solid #d9ae59;border-radius:12px;padding:20px;background:#191410;">
+      <div style="font-size:16px;font-weight:700;color:#f6d58e;margin-bottom:8px;">ASHFALL OF JOSEON</div>
+      <div style="font-size:13px;color:#c9b898;margin-bottom:14px;">The 3D renderer encountered an error while starting on this browser:<br/><code style="color:#f87171;font-size:11px;word-break:break-word;">${String(err?.message || err)}</code></div>
+      <button onclick="location.reload()" style="background:#b52b23;color:#f9ebd2;border:1px solid #d9ae59;border-radius:8px;padding:10px 18px;font-weight:700;cursor:pointer;">RELOAD GAME</button>
+    </div>`;
+    document.body.appendChild(box);
+  }
+}
+
 if (document.readyState === 'loading') {
-  window.addEventListener('DOMContentLoaded', boot, { once: true });
+  window.addEventListener('DOMContentLoaded', safeBoot, { once: true });
 } else {
-  boot();
+  safeBoot();
 }

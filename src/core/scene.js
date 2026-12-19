@@ -225,20 +225,41 @@ export function setDungeonLighting(theme) {
   }
 }
 
+function isMobileDevice() {
+  return (
+    (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+    /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '')
+  );
+}
+
 export function initScene() {
   canvas = document.getElementById('game-canvas');
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const mobile = isMobileDevice();
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.65 : 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
 
+  canvas.addEventListener(
+    'webglcontextlost',
+    (e) => {
+      e.preventDefault();
+      postProcessingEnabled = false;
+    },
+    false
+  );
+
   scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x8faec0, 0.0068);
-  envMaps = buildTimeOfDayEnvMaps(renderer);
-  scene.environment = envMaps.day;
+  try {
+    envMaps = buildTimeOfDayEnvMaps(renderer);
+    scene.environment = envMaps.day;
+  } catch (e) {
+    envMaps = null;
+  }
 
   overworldGroup = new THREE.Group();
   overworldGroup.name = 'Overworld';
@@ -305,18 +326,24 @@ export function initScene() {
   );
   scene.add(sunOrb, moonOrb);
 
-  // Selective Post-Processing Pipeline (RenderPass -> Half-Res High-Threshold Bloom -> Subtle Joseon Vignette -> Output)
-  composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(Math.max(128, Math.floor(window.innerWidth * 0.5)), Math.max(128, Math.floor(window.innerHeight * 0.5))),
-    0.34, // gentle bloom strength for lanterns, braziers & Qi slashes
-    0.45, // soft glow radius
-    0.88 // high threshold so Hanok plaster & terrain never wash out
-  );
-  composer.addPass(bloomPass);
-  composer.addPass(new ShaderPass(JOSEON_GRADE_SHADER));
-  composer.addPass(new OutputPass());
+  // Selective Post-Processing Pipeline with graceful direct-render fallback on constrained mobile GPUs
+  try {
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.34, // gentle bloom strength for lanterns, braziers & Qi slashes
+      0.42, // soft glow radius
+      0.88 // high threshold so Hanok plaster & terrain never wash out
+    );
+    composer.addPass(bloomPass);
+    composer.addPass(new ShaderPass(JOSEON_GRADE_SHADER));
+    composer.addPass(new OutputPass());
+  } catch (e) {
+    composer = null;
+    bloomPass = null;
+    postProcessingEnabled = false;
+  }
 
   window.addEventListener('resize', handleResize);
   return { canvas, renderer, scene, camera };
@@ -324,19 +351,20 @@ export function initScene() {
 
 export function applyGraphicsQuality(quality = 'high') {
   if (!renderer || !sunLight) return;
+  const mobile = isMobileDevice();
   if (quality === 'battery') {
     renderer.setPixelRatio(1);
     sunLight.castShadow = false;
     postProcessingEnabled = false;
   } else if (quality === 'balanced') {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.35));
     sunLight.castShadow = true;
-    postProcessingEnabled = true;
+    postProcessingEnabled = Boolean(composer);
     if (bloomPass) bloomPass.strength = 0.28;
   } else {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.65 : 2));
     sunLight.castShadow = true;
-    postProcessingEnabled = true;
+    postProcessingEnabled = Boolean(composer);
     if (bloomPass) bloomPass.strength = 0.36;
   }
   handleResize();
@@ -345,25 +373,26 @@ export function applyGraphicsQuality(quality = 'high') {
 export function renderFrame() {
   if (!renderer || !scene || !camera) return;
   if (postProcessingEnabled && composer) {
-    composer.render();
-  } else {
-    renderer.render(scene, camera);
+    try {
+      composer.render();
+      return;
+    } catch (e) {
+      postProcessingEnabled = false;
+    }
   }
+  renderer.render(scene, camera);
 }
 
 export function handleResize() {
   if (!camera || !renderer) return;
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   if (composer) {
     composer.setPixelRatio(renderer.getPixelRatio());
     composer.setSize(w, h);
-  }
-  if (bloomPass) {
-    bloomPass.setSize(Math.max(128, Math.floor(w * 0.5)), Math.max(128, Math.floor(h * 0.5)));
   }
 }
 
