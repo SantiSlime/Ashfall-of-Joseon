@@ -59,7 +59,11 @@ export function getNearestInteraction() {
 
   for (const n of npcs) {
     if (n.nightOnly && !isNightMarketOpen()) continue;
-    const d = Math.hypot(n.x - p.x, n.z - p.z);
+    let d = Math.hypot(n.x - p.x, n.z - p.z);
+    if (n.id === 'night_merchant') {
+      // Allow interacting smoothly across the solid front counter of the Night Market stall!
+      d = Math.min(d, Math.hypot(0 - p.x, 29.8 - p.z));
+    }
     if (d < bestD) {
       bestD = d;
       best = { kind: 'npc', obj: n, label: n.id === 'night_merchant' ? 'SHOP' : 'TALK', detail: n.name };

@@ -126,7 +126,8 @@ export function renderDaedongMap(canvas, onSelectWaystone) {
     ctx.save();
     ctx.translate(dx, dy);
     ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = d.isGauntlet ? '#d97706' : state.storyStep >= d.minStep ? '#7e22ce' : '#6b7280';
+    const dgUnlocked = d.isGauntlet ? state.storyStep >= d.minStep || (state.ngPlus || 0) > 0 : state.storyStep >= d.minStep;
+    ctx.fillStyle = !dgUnlocked ? '#6b7280' : d.isGauntlet ? '#d97706' : '#7e22ce';
     ctx.fillRect(-4.5, -4.5, 9, 9);
     ctx.strokeStyle = '#fff8e8';
     ctx.lineWidth = 1.2;
@@ -134,11 +135,11 @@ export function renderDaedongMap(canvas, onSelectWaystone) {
     ctx.restore();
   }
 
-  // 10. Night Market Marker (19:00–05:00)
+  // 10. Night Market Marker (19:00–05:00, centered behind & between stalls inside Miryang Circle)
   if (isNightMarketOpen()) {
     ctx.fillStyle = '#9333ea';
     ctx.beginPath();
-    ctx.arc(toX(7.2), toY(22.8), 5.5, 0, Math.PI * 2);
+    ctx.arc(toX(0), toY(31.0), 5.5, 0, Math.PI * 2);
     ctx.fill();
   }
 

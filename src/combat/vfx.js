@@ -209,10 +209,25 @@ export function updateEnemyProjectiles(dt, onDamagePlayer) {
     if (d < 1.05) {
       if (p.parryTimer > 0) {
         playSfx('parry');
-        p.qi = Math.min(p.maxQi, p.qi + 16);
+        p.parryTimer = 0;
+        p.parryCd = 0.25;
+        p.stRegenDelay = 0;
+        p.qi = Math.min(p.maxQi, p.qi + 18);
+        p.st = Math.min(p.maxSt, p.st + 18);
         p.counterBuff = 3.5;
-        spawnBurstVfx(pr.x, pr.y, pr.z, 0xf6d58e, 10);
-        popWorldText(p.x, p.y + 2.3, p.z, 'DEFLECT!', '#f6d58e', 18);
+        spawnBurstVfx(pr.x, pr.y, pr.z, 0xf6d58e, 12);
+        popWorldText(p.x, p.y + 2.3, p.z, 'REFLECT!', '#fbbf24', 19);
+        // Launch reflected golden Qi bolt straight back at the caster!
+        let rvx = -pr.vx * 2.1;
+        let rvz = -pr.vz * 2.1;
+        if (pr.attacker && !pr.attacker.dead) {
+          const adx = pr.attacker.x - p.x;
+          const adz = pr.attacker.z - p.z;
+          const ad = Math.max(0.01, Math.hypot(adx, adz));
+          rvx = (adx / ad) * 26;
+          rvz = (adz / ad) * 26;
+        }
+        spawnPlayerArrow(p.x, p.y + 1.32, p.z, rvx, rvz, 1.85, 0xfbbf24, true);
       } else {
         onDamagePlayer(pr.dmg, true, pr.attacker);
       }

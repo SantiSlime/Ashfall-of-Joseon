@@ -85,14 +85,15 @@ export function updateWorldTags() {
     // Dungeon Portals & Hidden Shrines labels
     for (const it of interactables) {
       if (it.type === 'dungeon') {
-        const unlocked = state.storyStep >= it.minStep;
-        const col = it.id === 'd_gauntlet' ? '#fbbf24' : unlocked ? '#c084fc' : '#9ca3af';
+        const unlocked = state.storyStep >= it.minStep || (it.id === 'd_gauntlet' && (state.ngPlus || 0) > 0);
+        const col = !unlocked ? '#94a3b8' : it.id === 'd_gauntlet' ? '#fbbf24' : '#c084fc';
+        const prefix = unlocked ? '⛩' : '🔒 SEALED ·';
         drawTag(
           'dg_' + it.id,
           it.x,
           4.4,
           it.z,
-          `<div class="font-cinzel" style="font-size:10px; font-weight:700; color:${col};">⛩ ${it.name}</div>`
+          `<div class="font-cinzel" style="font-size:10px; font-weight:700; color:${col};">${prefix} ${it.name}</div>`
         );
       } else if (it.type === 'shrine' && !state.shrinesFound.includes(it.id)) {
         drawTag(

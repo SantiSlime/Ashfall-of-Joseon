@@ -8,6 +8,7 @@ import { startMusic, updateMusic } from './core/music.js';
 import { camera, initScene, renderFrame, updateDayNight } from './core/scene.js';
 import {
   emitPrologueEvent,
+  getEquippedWeaponClass,
   loadGame,
   recalcStats,
   registerAppearanceHook,
@@ -207,7 +208,10 @@ function boot() {
   if (coachTipBtn) {
     coachTipBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      document.getElementById('guide-coach')?.classList.toggle('tip-open');
+      const coachEl = document.getElementById('guide-coach');
+      if (!coachEl) return;
+      const collapsed = coachEl.classList.toggle('coach-collapsed');
+      coachTipBtn.textContent = collapsed ? '+' : '−';
     });
   }
 
@@ -339,7 +343,11 @@ function boot() {
       }
       if (needRecalc) recalcStats();
 
-      p.st = Math.min(p.maxSt, p.st + dt * 21);
+      if (p.stRegenDelay > 0) {
+        p.stRegenDelay = Math.max(0, p.stRegenDelay - dt);
+      } else {
+        p.st = Math.min(p.maxSt, p.st + dt * (p.moving ? 15.5 : 19.5));
+      }
       for (let i = 0; i < 3; i++) p.skillCds[i] = Math.max(0, p.skillCds[i] - dt);
       updateActiveBuffs(dt);
       updateAshHeat(dt);
@@ -394,20 +402,105 @@ function boot() {
         playerRig.lockRing.visible = false;
       }
 
-      // Player Articulated Animation (including Bow-Draw Pose & Flowing Dopo Coat Tails!)
+      // Expressive Articulated Joseon Animation (Elbows, Knees, 3-Step Combo, Parry Guard & True Vertical Gakgung Draw!)
       p.animTime += dt;
-      const sw = p.moving ? Math.sin(p.animTime * 11.5) * 0.65 : 0;
+      const wClass = getEquippedWeaponClass().id;
+      const sw = p.moving ? Math.sin(p.animTime * 11.5) * 0.64 : 0;
       playerRig.leftLeg.rotation.x = sw;
       playerRig.rightLeg.rotation.x = -sw;
-      if (p.bowAnim > 0) {
-        playerRig.leftArm.rotation.x = -1.48;
-        playerRig.rightArm.rotation.x = -1.35 + (0.36 - p.bowAnim) * 2.2;
-      } else {
-        playerRig.leftArm.rotation.x = -sw * 0.6;
-        playerRig.rightArm.rotation.x = p.atkCd > 0.05 ? -1.45 + (0.3 - p.atkCd) * 7.2 : sw * 0.5;
+      if (playerRig.leftShin) {
+        playerRig.leftShin.rotation.x = p.moving ? Math.max(0, -Math.sin(p.animTime * 11.5) * 0.62) : 0.04;
+        playerRig.rightShin.rotation.x = p.moving ? Math.max(0, Math.sin(p.animTime * 11.5) * 0.62) : 0.04;
       }
+
+      let torsoRotX = p.dodgeTimer > 0 ? 0.34 : p.moving ? 0.10 : 0;
+      let torsoRotY = 0;
+      const wm = playerRig.weaponMeshes;
+
+      if (p.bowAnim > 0 && wClass === 'gakgung') {
+        // Authentic Joseon Gungdo Archery Draw Stance: Sideways torso, VERTICAL horn bow in left hand, right elbow drawing string!
+        const drawT = Math.min(1, p.bowAnim / 0.36);
+        torsoRotY = -0.36;
+        playerRig.leftArm.rotation.set(-1.52, 0.28, 0.04);
+        playerRig.leftForearm.rotation.set(-0.04, 0, 0);
+        playerRig.rightArm.rotation.set(-1.32, -0.34, -0.22);
+        playerRig.rightForearm.rotation.set(-0.72 - drawT * 0.56, 0, -0.34);
+        if (wm && wm.bowGrp) {
+          // Counter-rotate bow X pitch so Gakgung stands 100% VERTICAL in world space!
+          wm.bowGrp.rotation.set(-(playerRig.leftArm.rotation.x + playerRig.leftForearm.rotation.x), -0.28, -0.06);
+          const pull = drawT > 0.35 ? (drawT - 0.35) * 0.52 : 0;
+          wm.bowStrTop.position.z = -0.14 - pull * 0.5;
+          wm.bowStrTop.rotation.x = -pull * 0.72;
+          wm.bowStrBot.position.z = -0.14 - pull * 0.5;
+          wm.bowStrBot.rotation.x = pull * 0.72;
+          wm.nockedArrow.visible = drawT > 0.42;
+          wm.nockedArrow.position.z = -pull;
+        }
+      } else if (p.parryTimer > 0) {
+        // Diagonal Chyeonaegi Defensive Guard Pose
+        torsoRotY = 0.26;
+        torsoRotX = 0.08;
+        playerRig.rightArm.rotation.set(-1.18, -0.48, -0.42);
+        playerRig.rightForearm.rotation.set(-0.62, 0, -0.26);
+        playerRig.leftArm.rotation.set(-0.90, 0.42, 0.32);
+        playerRig.leftForearm.rotation.set(-0.55, 0, 0);
+        if (wm && wm.bowGrp && wClass === 'gakgung') {
+          wm.bowGrp.rotation.set(-(playerRig.leftArm.rotation.x + playerRig.leftForearm.rotation.x), 0, -0.12);
+          wm.bowStrTop.position.z = -0.14;
+          wm.bowStrTop.rotation.x = 0;
+          wm.bowStrBot.position.z = -0.14;
+          wm.bowStrBot.rotation.x = 0;
+          wm.nockedArrow.visible = false;
+        }
+      } else if (p.atkCd > 0.04 && wClass !== 'gakgung') {
+        const tAtk = Math.max(0, Math.min(1, 1 - p.atkCd / 0.34));
+        if (wClass === 'jangchang') {
+          // Explosive Two-Hand Jangchang War Spear Forward Lunge
+          torsoRotY = -0.28 + tAtk * 0.58;
+          torsoRotX = 0.14;
+          playerRig.rightArm.rotation.set(-1.42, 0, -0.08);
+          playerRig.rightForearm.rotation.set(-0.68 + tAtk * 0.65, 0, 0);
+          playerRig.leftArm.rotation.set(-1.14, 0.42, 0.24);
+          playerRig.leftForearm.rotation.set(-0.34, 0, 0);
+        } else {
+          // 3-Step Sweeping Hwando Saber Combo Arcs
+          const step = p.combo % 3;
+          if (step === 0) {
+            torsoRotY = -0.44 + tAtk * 0.94;
+            playerRig.rightArm.rotation.set(-1.72 + tAtk * 2.15, -0.34 + tAtk * 0.85, -0.42 + tAtk * 0.62);
+          } else if (step === 1) {
+            torsoRotY = 0.44 - tAtk * 0.92;
+            playerRig.rightArm.rotation.set(-0.72 - tAtk * 0.95, 0.42 - tAtk * 0.88, 0.34 - tAtk * 0.58);
+          } else {
+            torsoRotX = -0.08 + tAtk * 0.38;
+            playerRig.rightArm.rotation.set(-2.32 + tAtk * 2.75, 0, 0.12);
+          }
+          playerRig.rightForearm.rotation.set(-0.26, 0, 0);
+          playerRig.leftArm.rotation.set(-0.44, 0.22, 0.24);
+          playerRig.leftForearm.rotation.set(-0.56, 0, 0);
+        }
+      } else {
+        // Natural Idle & Running Stance with Bent Elbows & Upright Bow Carry
+        playerRig.leftArm.rotation.set(wClass === 'gakgung' ? -0.24 - sw * 0.35 : -sw * 0.56, 0, 0.08);
+        playerRig.leftForearm.rotation.set(wClass === 'gakgung' ? -0.34 : -0.24 - Math.max(0, sw) * 0.28, 0, 0);
+        playerRig.rightArm.rotation.set(sw * 0.48 - (wClass === 'jangchang' ? 0.32 : 0.12), 0, -0.08);
+        playerRig.rightForearm.rotation.set(wClass === 'jangchang' ? -0.48 : -0.34 - Math.max(0, -sw) * 0.24, 0, 0);
+        if (wm && wm.bowGrp) {
+          // Upright heroic carry posture when walking/idle with Gakgung
+          wm.bowGrp.rotation.set(-(playerRig.leftArm.rotation.x + playerRig.leftForearm.rotation.x) + 0.16, 0, -0.06);
+          wm.bowStrTop.position.z = -0.14;
+          wm.bowStrTop.rotation.x = 0;
+          wm.bowStrBot.position.z = -0.14;
+          wm.bowStrBot.rotation.x = 0;
+          wm.nockedArrow.visible = false;
+        }
+      }
+
+      playerRig.torso.rotation.x = torsoRotX;
+      playerRig.torso.rotation.y = torsoRotY;
+
       if (playerRig.coatTailBack) {
-        const tailLift = p.dodgeTimer > 0 ? 0.55 : p.moving ? 0.24 + Math.sin(p.animTime * 11.5) * 0.12 : Math.sin(p.animTime * 2) * 0.04;
+        const tailLift = p.dodgeTimer > 0 ? 0.58 : p.moving ? 0.24 + Math.sin(p.animTime * 11.5) * 0.12 : Math.sin(p.animTime * 2) * 0.04;
         playerRig.coatTailBack.rotation.x = tailLift;
         if (playerRig.coatTailFront) playerRig.coatTailFront.rotation.x = -tailLift * 0.55;
       }

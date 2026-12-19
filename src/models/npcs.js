@@ -14,6 +14,7 @@ export function spawnNpc(def) {
   rig.root.rotation.y = def.rot || 0;
   overworldGroup.add(rig.root);
   if (!def.nightOnly) addCircleCol(def.x, def.z, 0.55);
+  else addCircleCol(def.x, def.z, 0.55, isNightMarketOpen);
   npcs.push({ ...def, rig, y, baseRot: def.rot || 0, phase: Math.random() * 6.28 });
 }
 
@@ -75,15 +76,15 @@ export function buildNpcs() {
     look: { coat: 0x9e1f1c, trim: 0xf6d58e, hat: 'crown' }
   });
 
-  // Miryang Night Market Rare Merchant (appears ONLY 19:00–05:00!)
+  // Miryang Night Market Rare Merchant (centered behind & between the two market stalls inside the town circle, 19:00–05:00!)
   spawnNpc({
     id: 'night_merchant',
     name: 'Peddler Im (Night Market)',
     role: 'Rare Night Curio Merchant',
     seal: '야',
-    x: 7.2,
-    z: 21.4,
-    rot: -0.4,
+    x: 0,
+    z: 32.15,
+    rot: Math.PI,
     isStory: true,
     nightOnly: true,
     look: { coat: 0x4b246e, trim: 0xf6d58e, hat: 'gat', lantern: true }

@@ -1111,24 +1111,24 @@ function renderMapModal(body, title, seal, subTab) {
     </div>`;
 
     for (const d of DUNGEON_DEFS) {
-      const unlocked = state.storyStep >= d.minStep;
+      const unlocked = state.storyStep >= d.minStep || (d.isGauntlet && (state.ngPlus || 0) > 0);
       const isInside = state.activeDungeon === d.id;
       const clears = state.dungeonsCleared[d.id] || 0;
-      const rewCol = RARITY[d.chestReward.rarity].color;
+      const rewCol = unlocked ? RARITY[d.chestReward.rarity].color : '#94a3b8';
       const bossLine = d.isGauntlet
-        ? `5-Wave Boss Rush · Best Time: ${formatGauntletTime(state.gauntletBestTime)} · Cleared: ${clears}×`
+        ? `End-Game LV.${d.recLvl} · 5-Wave Boss Rush · Best: ${formatGauntletTime(state.gauntletBestTime)} · Cleared: ${clears}×`
         : `Rec. LV.${d.recLvl} · Boss: ${d.boss?.name || 'Vault Guardian'} · Cleared: ${clears}×`;
 
-      html += `<div class="lacquer-panel" style="padding:12px; border-radius:9px; margin-bottom:9px; display:flex; justify-content:space-between; align-items:center; gap:10px; border-color:${d.isGauntlet ? 'rgba(251,191,36,0.55)' : ''};">
+      html += `<div class="lacquer-panel" style="padding:12px; border-radius:9px; margin-bottom:9px; display:flex; justify-content:space-between; align-items:center; gap:10px; border-color:${d.isGauntlet && unlocked ? 'rgba(251,191,36,0.55)' : ''};">
         <div>
-          <div class="font-cinzel" style="font-size:14px; font-weight:700; color:${rewCol};">${d.isGauntlet ? '🔥 ' : ''}${d.name} <span class="font-kr" style="font-size:11px; color:var(--hanji-dim);">${d.kr}</span></div>
+          <div class="font-cinzel" style="font-size:14px; font-weight:700; color:${rewCol};">${d.isGauntlet ? (unlocked ? '🔥 ' : '🔒 ') : ''}${d.name} <span class="font-kr" style="font-size:11px; color:var(--hanji-dim);">${d.kr}</span></div>
           <div style="font-size:12px; color:var(--gold-bright);">${bossLine}</div>
           <div style="font-size:12px; color:var(--hanji-dim); margin-top:3px;">${d.desc}</div>
         </div>
         ${
           isInside
             ? '<button data-dg-exit="1" class="gilded-btn font-cinzel" style="padding:8px 12px; border-radius:7px; font-size:11px; white-space:nowrap;">EXIT VAULT</button>'
-            : `<button data-dg-enter="${d.id}" class="${unlocked ? 'vermilion-btn' : 'gilded-btn'} font-cinzel" style="padding:8px 13px; border-radius:7px; font-size:11px; opacity:${unlocked ? 1 : 0.45}; white-space:nowrap;">${unlocked ? (d.isGauntlet ? 'START RUSH' : 'ENTER VAULT') : 'LOCKED'}</button>`
+            : `<button data-dg-enter="${d.id}" class="${unlocked ? 'vermilion-btn' : 'gilded-btn'} font-cinzel" style="padding:8px 13px; border-radius:7px; font-size:11px; opacity:${unlocked ? 1 : 0.5}; white-space:nowrap;">${unlocked ? (d.isGauntlet ? 'START RUSH' : 'ENTER VAULT') : d.isGauntlet ? 'CLEAR DAY 7' : 'LOCKED'}</button>`
         }
       </div>`;
     }

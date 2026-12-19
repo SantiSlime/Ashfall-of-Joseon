@@ -39,13 +39,15 @@ function createEnemyEntity(def, targetGroup, list, isDungeon) {
     facing: 0,
     hp: scaledHp,
     posture: 0,
-    maxPosture: def.isBoss ? 120 : def.hasShield ? 65 : 50,
+    maxPosture: def.isBoss ? 155 : def.hasShield ? 85 : 65,
     aiState: 'idle',
     stateTimer: 0,
     stunTimer: 0,
-    atkCd: 1.2,
-    aoeCd: 4.5,
-    projCd: 2.8,
+    atkCd: 1.0,
+    aoeCd: 3.8,
+    projCd: 2.3,
+    swingCount: 0,
+    unblockable: false,
     hitFlash: 0,
     phase: 1,
     invuln: 0,
@@ -134,11 +136,11 @@ export function buildEnemies() {
       name: i === 1 ? 'Bamboo Shadow Stalker' : 'Ash Husk',
       archetype: i === 1 ? 'stalker' : 'husk',
       lvl: i === 1 ? 3 : 2,
-      maxHp: i === 1 ? 110 : 95,
-      atk: i === 1 ? 15 : 12,
-      def: 2,
-      xp: i === 1 ? 42 : 34,
-      gold: i === 1 ? 24 : 18,
+      maxHp: i === 1 ? 195 : 160,
+      atk: i === 1 ? 24 : 18,
+      def: i === 1 ? 5 : 4,
+      xp: i === 1 ? 52 : 42,
+      gold: i === 1 ? 28 : 22,
       color: i === 1 ? 0x26242a : 0x4b5563,
       emissive: 0x33140c,
       trim: i === 1 ? 0xc83b32 : 0xd9ae59,
@@ -159,11 +161,11 @@ export function buildEnemies() {
       name: 'Dokkaebi Lantern Trickster',
       archetype: 'dokkaebi',
       lvl: 3,
-      maxHp: 130,
-      atk: 17,
-      def: 3,
-      xp: 54,
-      gold: 36,
+      maxHp: 225,
+      atk: 26,
+      def: 6,
+      xp: 66,
+      gold: 42,
       color: 0x1e2c45,
       emissive: 0x0c344a,
       trim: 0x38bdf8,
@@ -174,7 +176,7 @@ export function buildEnemies() {
     });
   });
 
-  // Korean Folklore: Ash-Blighted Mountain Tigers prowling outer hills
+  // Korean Folklore: Ash-Blighted Mountain Tigers prowling outer hills (fast + unblockable crimson pounce!)
   [
     [-22, -46],
     [46, -10]
@@ -184,22 +186,22 @@ export function buildEnemies() {
       name: 'Ash-Blighted Mountain Tiger',
       archetype: 'tiger',
       lvl: 4,
-      maxHp: 165,
-      atk: 21,
-      def: 4,
-      xp: 66,
-      gold: 38,
+      maxHp: 295,
+      atk: 32,
+      def: 7,
+      xp: 82,
+      gold: 48,
       color: 0xb46224,
       emissive: 0x4a1608,
       trim: 0xff6a33,
-      scale: 1.12,
+      scale: 1.14,
       tag: 'tiger',
       x,
       z
     });
   });
 
-  // Shielded Royal Halberdiers guarding Gyeongbok approach (reward Jangchang posture break or Shadowstep flanking!)
+  // Shielded Royal Halberdiers guarding Gyeongbok approach (82% frontal Bangpae block — use Jangchang, Parry, or Shadowstep!)
   [
     [-7.5, -62],
     [7.5, -62]
@@ -210,15 +212,15 @@ export function buildEnemies() {
       archetype: 'halberdier',
       hasShield: true,
       lvl: 6,
-      maxHp: 240,
-      atk: 26,
-      def: 8,
-      xp: 92,
-      gold: 54,
+      maxHp: 420,
+      atk: 39,
+      def: 12,
+      xp: 118,
+      gold: 68,
       color: 0x5c1a1c,
       emissive: 0x3a0c10,
       trim: 0xf6d58e,
-      scale: 1.14,
+      scale: 1.16,
       tag: 'halberdier',
       x,
       z
@@ -235,12 +237,12 @@ export function buildEnemies() {
       id: 'cult_k' + i,
       name: 'Cinder Cultist',
       archetype: 'cultist',
-      lvl: 4,
-      maxHp: 175,
-      atk: 20,
-      def: 5,
-      xp: 58,
-      gold: 32,
+      lvl: 5,
+      maxHp: 295,
+      atk: 30,
+      def: 8,
+      xp: 76,
+      gold: 42,
       color: 0x7c2d12,
       emissive: 0x551808,
       trim: 0xfb923c,
@@ -316,7 +318,7 @@ export function updateEnemies(dt, onDamagePlayer) {
     if (e.hitFlash > 0) {
       e.hitFlash -= dt;
       e.rig.bodyMat.emissive.setHex(e.hitFlash > 0 ? 0xfff0d4 : e.baseEmissive);
-      e.rig.bodyMat.emissiveIntensity = e.hitFlash > 0 ? 1.1 : 0.35;
+      e.rig.bodyMat.emissiveIntensity = e.hitFlash > 0 ? 1.1 : e.archetype === 'tiger' ? 0.16 : 0.34;
     }
 
     if (e.invuln > 0) e.invuln -= dt;
@@ -337,8 +339,8 @@ export function updateEnemies(dt, onDamagePlayer) {
     const dx = p.x - e.x;
     const dz = p.z - e.z;
     const dist = Math.hypot(dx, dz);
-    const aggroR = e.isBoss ? 22 : e.isDungeon ? 16 : 14;
-    if (e.isBoss && dist < 24) activeBoss = e;
+    const aggroR = e.isBoss ? 24 : e.isDungeon ? 18 : 16;
+    if (e.isBoss && dist < 26) activeBoss = e;
 
     e.rig.teleRing.visible = false;
 
@@ -365,6 +367,7 @@ export function updateEnemies(dt, onDamagePlayer) {
         if (e.aiState === 'windup') {
           e.stateTimer -= dt;
           e.rig.teleRing.visible = true;
+          e.rig.teleRing.material.color.setHex(0xfbbf24);
           e.rig.rightArm.rotation.x = -1.65;
           if (dist < 6.0) anyParryAlert = true;
           if (e.stateTimer <= 0) {
@@ -410,7 +413,7 @@ export function updateEnemies(dt, onDamagePlayer) {
       e.rig.torso.position.y = 0.55 * (e.scale || 1);
       e.rig.torso.rotation.x = 0.42;
       if (e.stateTimer <= 0) {
-        e.rig.torso.position.y = (e.archetype === 'tiger' ? 0.78 : 0.85) * (e.scale || 1);
+        e.rig.torso.position.y = (e.archetype === 'tiger' ? 0.76 : 0.85) * (e.scale || 1);
         e.rig.torso.rotation.x = 0;
         e.aiState = 'chase';
       }
@@ -425,18 +428,21 @@ export function updateEnemies(dt, onDamagePlayer) {
       e.stateTimer -= dt;
       e.facing = Math.atan2(dx, dz);
       e.rig.teleRing.visible = true;
-      e.rig.rightArm.rotation.x = -2.1;
-      if (dist < 4.6) anyParryAlert = true;
+      // Gold ring = Parryable (Chyeonaegi!), Crimson ring = UNBLOCKABLE (Shadowstep Dodge!)
+      e.rig.teleRing.material.color.setHex(e.unblockable ? 0xef4444 : 0xf6d58e);
+      e.rig.rightArm.rotation.x = -2.15;
+      if (dist < 5.0 && !e.unblockable) anyParryAlert = true;
       if (e.stateTimer <= 0) {
         e.aiState = 'strike';
         e.stateTimer = 0.28;
-        const lunge = e.archetype === 'tiger' ? 2.1 : e.archetype === 'stalker' || e.archetype === 'assassin' ? 1.55 : 0.9;
+        const lunge = e.archetype === 'tiger' ? 2.55 : e.unblockable ? 2.15 : e.archetype === 'stalker' || e.archetype === 'assassin' ? 1.75 : 1.05;
         e.x += Math.sin(e.facing) * lunge;
         e.z += Math.cos(e.facing) * lunge;
         resolveWorldCollision(e, 0.75);
-        spawnSlashVfx(e.x, e.y + 1.2, e.z, e.facing, e.isBoss ? 3.4 : 2.3, 0xf27268);
-        if (Math.hypot(p.x - e.x, p.z - e.z) <= (e.isBoss ? 3.6 : 2.6)) {
-          onDamagePlayer(e.atk * (e.phase > 1 ? 1.2 : 1.0), true, e);
+        spawnSlashVfx(e.x, e.y + 1.2, e.z, e.facing, e.isBoss ? 3.7 : 2.5, e.unblockable ? 0xef4444 : 0xf27268);
+        if (Math.hypot(p.x - e.x, p.z - e.z) <= (e.isBoss ? 3.85 : 2.8)) {
+          const mult = (e.phase > 1 ? 1.22 : 1.0) * (e.unblockable ? 1.28 : 1.0);
+          onDamagePlayer(e.atk * mult, !e.unblockable, e);
         }
       }
     } else if (e.aiState === 'strike') {
@@ -444,46 +450,58 @@ export function updateEnemies(dt, onDamagePlayer) {
       e.rig.rightArm.rotation.x = 1.1;
       if (e.stateTimer <= 0) {
         e.aiState = 'chase';
-        e.atkCd = e.phase > 1 ? 1.1 : 1.7;
+        e.unblockable = false;
+        const isAgile = e.archetype === 'stalker' || e.archetype === 'assassin' || e.archetype === 'tiger';
+        e.atkCd = e.phase === 3 ? 0.78 : e.phase === 2 ? 0.96 : isAgile ? 1.08 : 1.32;
       }
     } else if (dist < aggroR) {
       e.aiState = 'chase';
       e.facing = Math.atan2(dx, dz);
       const isAgile = e.archetype === 'stalker' || e.archetype === 'assassin' || e.archetype === 'tiger';
-      const spd = (e.isBoss ? 3.8 : e.archetype === 'tiger' ? 4.8 : isAgile ? 4.3 : 3.2) * (e.phase === 3 ? 1.28 : e.phase === 2 ? 1.16 : 1.0);
-      const stopR = e.isBoss ? 2.7 : 2.0;
+      const spd = (e.isBoss ? 4.4 : e.archetype === 'tiger' ? 5.6 : isAgile ? 5.0 : 3.75) * (e.phase === 3 ? 1.32 : e.phase === 2 ? 1.18 : 1.0);
+      const stopR = e.isBoss ? 2.8 : e.archetype === 'tiger' ? 2.6 : 2.15;
 
-      // Ranged ember/cinnabar/Dokkaebibul orb cast for Cultists, Apothecary & Dokkaebi
+      // Ranged ember/cinnabar/Dokkaebibul orb volleys for Cultists, Apothecary & Dokkaebi
       const isCaster = e.archetype === 'cultist' || e.archetype === 'apothecary' || e.archetype === 'dokkaebi';
-      if (isCaster && e.projCd <= 0 && dist > 4.5 && dist < 15) {
-        e.projCd = e.isBoss ? 3.4 : 4.2;
-        const pSpd = 9.5;
-        spawnEnemyProjectile(
-          e.x,
-          e.y + 1.35,
-          e.z,
-          (dx / dist) * pSpd,
-          (dz / dist) * pSpd,
-          e.atk * 0.9,
-          e.archetype === 'dokkaebi' ? 0x38bdf8 : e.archetype === 'apothecary' ? 0x6ee7b7 : 0xff6a33,
-          e
-        );
+      if (isCaster && e.projCd <= 0 && dist > 4.2 && dist < 17) {
+        e.projCd = e.isBoss ? (e.phase >= 2 ? 2.4 : 2.9) : 3.2;
+        const pSpd = 11.8;
+        const baseAng = Math.atan2(dx, dz);
+        const spreads = e.isBoss && e.phase >= 2 ? [-0.22, 0, 0.22] : [0];
+        for (const sp of spreads) {
+          const ang = baseAng + sp;
+          spawnEnemyProjectile(
+            e.x,
+            e.y + 1.35,
+            e.z,
+            Math.sin(ang) * pSpd,
+            Math.cos(ang) * pSpd,
+            e.atk * 0.95,
+            e.archetype === 'dokkaebi' ? 0x38bdf8 : e.archetype === 'apothecary' ? 0x6ee7b7 : 0xff6a33,
+            e
+          );
+        }
       }
 
-      if (e.isBoss && e.aoeCd <= 0 && dist < 16) {
+      if (e.isBoss && e.aoeCd <= 0 && dist < 17) {
         triggerBossAoePattern(e, p);
       } else if (dist > stopR) {
         e.x += (dx / dist) * spd * dt;
         e.z += (dz / dist) * spd * dt;
         resolveWorldCollision(e, 0.75);
-        const sw = Math.sin(e.animT * (isAgile ? 9.5 : 7.5)) * 0.6;
+        const sw = Math.sin(e.animT * (isAgile ? 10.5 : 8.2)) * 0.65;
         e.rig.leftLeg.rotation.x = sw;
         e.rig.rightLeg.rotation.x = -sw;
         e.rig.leftArm.rotation.x = -sw * 0.7;
         e.rig.rightArm.rotation.x = sw * 0.7;
       } else if (e.atkCd <= 0) {
+        e.swingCount = (e.swingCount || 0) + 1;
+        // Tigers (every 2nd pounce) & Phase II/III Bosses (every 3rd heavy) unleash UNBLOCKABLE Crimson strikes!
+        e.unblockable =
+          (e.archetype === 'tiger' && e.swingCount % 2 === 0) ||
+          (e.isBoss && e.phase >= 2 && e.swingCount % 3 === 0);
         e.aiState = 'windup';
-        e.stateTimer = e.isBoss ? 0.64 : isAgile ? 0.48 : 0.58;
+        e.stateTimer = e.unblockable ? 0.66 : e.isBoss ? 0.56 : isAgile ? 0.44 : 0.52;
       }
     } else {
       e.aiState = 'idle';

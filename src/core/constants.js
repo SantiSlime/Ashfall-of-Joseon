@@ -24,7 +24,7 @@ export const MATS = {
 };
 
 export const WAYSTONES = [
-  { id: 'ws_miryang', name: 'Miryang Village', kr: '밀양 마을', x: 0, z: 28, unlocked: true },
+  { id: 'ws_miryang', name: 'Miryang Village', kr: '밀양 마을', x: 3.8, z: 22.5, unlocked: true },
   { id: 'ws_bamboo', name: 'Bamboo & Pine Woods', kr: '대나무 숲', x: -54, z: -18, unlocked: false },
   { id: 'ws_kiln', name: 'Sunken Kiln Ruins', kr: '가마터 유적', x: 56, z: -24, unlocked: false },
   { id: 'ws_palace', name: 'Gyeongbok Palace', kr: '경복궁', x: 0, z: -68, unlocked: false }

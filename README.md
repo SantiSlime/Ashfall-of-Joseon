@@ -11,21 +11,21 @@ An open-world 3D Joseon-era single-player Action RPG built from the ground up wi
 On **Day 1** of the outbreak, a mysterious ember-fever sweeps through Miryang Village—turning victims to ash within seven days. Walking inexplicably untouched through the blaze, you must aid the village clinic, forge relics through traditional Joseon crafts, build *Inyeon* bonds with five companions, delve into subterranean vaults, and expose the conspiracy reaching Gyeongbok Palace's throne across **three branching Epilogue Endings** and **New Game+**.
 
 ## Highlights
-- **Illustrated Intro & Playable Pre-Outbreak Prologue (*Eve of Ash · 전야*)**:
-  - Opens with a 4-slide *Hanji* chronicle introducing Miryang Valley, your mysterious celadon Qi immunity, and Lord Cho's sealed imperial wagons—followed by a 6-chapter playable Lantern Eve prologue in Miryang Village.
-  - Hands-on guided practice on a Wooden Sparring Post (`허수아비`), live Guide Coach checklist strip with pulsing HUD button highlights, persistent translucent **3D Objective Beacon Pillar**, **Guiding Qi Wind** (`H` / `🌬️`), life-skill gathering/crafting/skill-tree training, and a dramatic 3-beat outbreak climax transitioning directly into Day 1/7 (with an optional `SKIP TO DAY 1` for returning players).
-- **Nuanced Action-Combat**:
-  - 3 distinct Joseon weapon styles with mid-combo **Primary ↔ Off-Hand Hot-Swap** (`X`): **Hwando** curved saber, **Jangchang** 4.5m war spear, and **Gakgung** Qi horn bow.
-  - **Blue Dragon (`청룡`)** & **White Tiger (`백호`)** stances, **Chyeonaegi** deflect parries with `2.2×` Posture Executions, **Shadowstep** dodges, **100% Qi *Ohaeng* Awakening Ultimates** (`V`), **Inyeon Companion Combat Assists** (`G`), and a 9-node Martial Skill Tree.
-  - Korean folklore foes (**Dokkaebi Lantern Tricksters**, **Ash-Blighted Mountain Tigers**, **Shielded Royal Halberdiers** with frontal *Bangpae* shields) and multi-phase bosses with ground AoE hazards.
-- **4 Instanced 3D Vaults & Boss Rush**:
-  - *Miryang Cinder Catacombs*, *Kiln Cataclysm Foundry*, *Forbidden Archive*, and the 5-wave timed *Hall of Nine Cinders* Boss Rush.
+- **Illustrated Intro & Structured Step-by-Step Prologue (*Eve of Ash · 전야*)**:
+  - Opens with a 4-slide *Hanji* chronicle introducing Miryang Valley, your celadon Qi immunity, and Lord Cho's sealed imperial wagons—followed by a 6-chapter, 17-lesson playable Lantern Eve prologue in Miryang Village.
+  - Every step provides a dedicated **HOW** (exact control/action) and **WHY** (tactical gameplay impact) inside the collapsible Guide Coach alongside in-character **Mentor Briefings**, single-button spotlights, a persistent **3D Objective Beacon Pillar**, **Guiding Qi Wind** (`H` / `🌬️`), Sparring Post drills, gathering/crafting/skill-tree training, and a 3-beat outbreak climax transitioning directly into Day 1/7 (with an optional `SKIP` for returning players).
+- **High-Skill Action-Combat & End-Game Trials**:
+  - 3 distinct Joseon weapon styles with mid-combo **Primary ↔ Off-Hand Hot-Swap** (`X`): curved **Hwando** saber, shield-piercing **Jangchang** 4.5m war spear, and vertical double-recurved **Gakgung** composite horn bow.
+  - Real Stamina economy, enemy windup hyper-armor, **Blue Dragon (`청룡`)** & **White Tiger (`백호`)** stances, **Chyeonaegi** deflect parries (reflecting enemy projectiles back at casters and shattering Posture for `2.25×` Executions), **Shadowstep** dodges through **Crimson Unblockable** lunges & AoEs, **100% Qi *Ohaeng* Awakening Ultimates** (`V`), **Inyeon Companion Combat Assists** (`G`), and a 9-node Martial Skill Tree.
+  - Sculpted Korean folklore foes (**Dokkaebi Lantern Tricksters**, striped quadruped **Ash-Blighted Mountain Tigers**, **Shielded Royal Halberdiers** blocking 82% of frontal saber hits with curved *Bangpae* shields) and multi-phase bosses with ground AoE hazards.
+- **3 Story Vaults & End-Game Boss Rush**:
+  - *Miryang Cinder Catacombs*, *Kiln Cataclysm Foundry*, *Forbidden Archive*, plus the **End-Game *Hall of Nine Cinders* 5-Wave Boss Rush** (sealed until the Lord of the Eternal Censer falls on Day 7 or in New Game+).
 - **Life Skills, Crafting & Homestead**:
   - 4 interactive timing mini-games (**River Angling**, **Ore Resonance Mining**, **Anvil Rhythm Smithing**, **Decoction Simmer Alchemy**), Mastery Ranks `I–V`, Gear Tempering (`+1`–`+5`), Affix Reforging, 3 Joseon Gear Sets, Satchel Salvage, a 3-Plot Clinic Herb Garden, and 6 craftable 3D **Hanbok Silk Dyes**.
 - **Living Joseon World & Narrative Systems**:
-  - 320×320 open world with dynamic 24-hour day/night cycle, 4-state weather (*Clear, Mountain Rain, Crimson Maples, Ashfall Storm*), gliding Red-Crowned Cranes & Roe Deer, 10 environmental villagers with daily routines, Miryang Night Market (`19:00–05:00`), Clinic Triage, Royal Investigation Deduction Board, repeatable Folklore Bounties, interactive *Daedongyeojido* parchment World Map, rotating tactical minimap, 3D Objective Beacon Pillar, and Guiding Qi Wind (`H`).
-- **Modern Three.js Visuals & Procedural Traditional Audio**:
-  - Selective bloom post-processing, Sobel normal/roughness maps, Time-of-Day PMREM reflections, custom Fresnel/foam GLSL river water, GPU wind-swaying grass, Korean *Sumukhwa* ink-wash portraits, HUD-free Photo Mode (`P`), and zero-external-asset procedural *Gayageum* / *Daegeum* / *Janggu* soundtrack + proximity river/forge/rain spatial audio.
+  - 320×320 open world with dynamic 24-hour day/night cycle, 4-state weather (*Clear, Mountain Rain, Crimson Maples, Ashfall Storm*), gliding Red-Crowned Cranes & Roe Deer, 10 environmental villagers with daily routines, solid Miryang Night Market stall (`19:00–05:00`) nestled inside the south plaza circle, Clinic Triage, Royal Investigation Deduction Board, repeatable Folklore Bounties, interactive *Daedongyeojido* parchment World Map, rotating tactical minimap, 3D Objective Beacon Pillar, and Guiding Qi Wind (`H`).
+- **Overhauled 3D Joseon Visuals & Procedural Traditional Audio**:
+  - Sculpted `LatheGeometry` *Dopo*/*Chima* characters with articulated elbows/knees & semi-sheer curved *Gat*, gnarled `TubeGeometry` Korean Red Pines & Cherry Blossoms, continuous multi-ridged *Sansuhwa* mountain ranges, 3-octave FBM volumetric clouds, half-res selective bloom post-processing, Sobel PBR normal/roughness maps, Time-of-Day PMREM reflections, custom Fresnel/foam GLSL river water, GPU wind-swaying grass/bamboo, HUD-free Photo Mode (`P`), and zero-external-asset procedural *Gayageum* / *Daegeum* / *Janggu* soundtrack + proximity spatial audio.
 
 ---
 

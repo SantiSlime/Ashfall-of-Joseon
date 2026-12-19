@@ -326,10 +326,10 @@ export function drawMinimap() {
       drawDiamond(ctx, sx, sz, 3.8, '#fbbf24', '#fff7cc');
     }
 
-    // Night Market Stall Lantern (19:00–05:00)
+    // Night Market Stall Lantern (19:00–05:00) — between & behind the two south stalls
     if (isNightMarketOpen()) {
-      const nmx = (7.2 - p.x) * scale;
-      const nmz = (22.8 - p.z) * scale;
+      const nmx = (0 - p.x) * scale;
+      const nmz = (31.0 - p.z) * scale;
       ctx.fillStyle = '#d8b4fe';
       ctx.beginPath();
       ctx.arc(nmx, nmz, 4.6, 0, Math.PI * 2);
@@ -339,12 +339,13 @@ export function drawMinimap() {
       ctx.stroke();
     }
 
-    // 4 Dungeon Portals (Purple / Gold Diamonds)
+    // 4 Dungeon Portals (Purple / Gold Diamonds; gray while sealed)
     for (const d of DUNGEON_DEFS) {
       const dx = (d.portalPos.x - p.x) * scale;
       const dz = (d.portalPos.z - p.z) * scale;
       if (Math.hypot(dx, dz) > R + 12) continue;
-      const col = d.isGauntlet ? '#fbbf24' : state.storyStep >= d.minStep ? '#c084fc' : '#64748b';
+      const unlocked = state.storyStep >= d.minStep || (d.isGauntlet && (state.ngPlus || 0) > 0);
+      const col = unlocked ? (d.isGauntlet ? '#fbbf24' : '#c084fc') : '#64748b';
       drawDiamond(ctx, dx, dz, 4.8, col, '#181410');
     }
 

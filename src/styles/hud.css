@@ -242,8 +242,8 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  flex: 0 1 360px;
-  max-width: min(360px, 42dvw);
+  flex: 0 1 420px;
+  max-width: min(420px, 46dvw);
 }
 
 .guide-coach {
@@ -253,8 +253,54 @@
   width: 100%;
   padding: 7px 11px;
   border-radius: 9px;
-  border-color: rgba(246, 213, 142, 0.68);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.72), inset 0 0 14px rgba(217, 174, 89, 0.12);
+  border-color: rgba(246, 213, 142, 0.72);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.76), inset 0 0 14px rgba(217, 174, 89, 0.14);
+}
+
+.coach-lesson {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(11, 9, 7, 0.72);
+  border-left: 2.5px solid var(--gold-bright);
+  text-align: left;
+}
+
+.coach-step-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  letter-spacing: 0.04em;
+}
+
+.coach-how {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--hanji);
+}
+
+.coach-why {
+  font-size: 11px;
+  line-height: 1.28;
+  color: #bcebd9;
+}
+
+.coach-k {
+  font-family: 'Cinzel', serif;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  color: var(--gold-bright);
+}
+
+.coach-k.why {
+  color: var(--jade-bright);
+}
+
+.guide-coach.coach-collapsed .coach-lesson {
+  display: none !important;
 }
 
 .coach-tasks {
@@ -271,8 +317,15 @@
   padding: 2px 7px;
   border-radius: 999px;
   background: rgba(15, 12, 10, 0.85);
-  border: 1px solid rgba(217, 174, 89, 0.42);
+  border: 1px solid rgba(217, 174, 89, 0.36);
   color: var(--hanji-dim);
+}
+
+.coach-pill.active {
+  background: rgba(74, 48, 16, 0.92);
+  border-color: var(--gold-bright);
+  color: #fff2c6;
+  box-shadow: 0 0 10px rgba(246, 213, 142, 0.45);
 }
 
 .coach-pill.done {
@@ -575,12 +628,12 @@
 }
 
 .coach-tip-toggle {
-  display: none;
+  display: inline-flex;
   width: 20px;
   height: 20px;
   border-radius: 50%;
   padding: 0;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   color: var(--gold-bright);
   align-items: center;
@@ -850,7 +903,7 @@ body.left-handed #combat-cluster {
   }
 
   .guide-coach {
-    padding: 4px 7px;
+    padding: 5px 8px;
     gap: 3px;
     border-radius: 7px;
   }
@@ -864,18 +917,27 @@ body.left-handed #combat-cluster {
     font-size: 9.5px !important;
   }
 
-  .coach-tip-toggle {
-    display: inline-flex;
+  .coach-lesson {
+    padding: 4px 6px;
+    gap: 2px;
   }
 
-  .coach-tip {
-    display: none;
-    font-size: 10px !important;
-    line-height: 1.28 !important;
+  .coach-step-title {
+    font-size: 9.5px;
   }
 
-  .guide-coach.tip-open .coach-tip {
-    display: block;
+  .coach-how {
+    font-size: 9.8px;
+    line-height: 1.24;
+  }
+
+  .coach-why {
+    font-size: 9.3px;
+    line-height: 1.22;
+  }
+
+  .coach-k {
+    font-size: 8.5px;
   }
 
   .coach-tasks {
@@ -1112,8 +1174,14 @@ body.left-handed #combat-cluster {
   }
 
   .top-center-col {
-    flex: 0 1 256px;
-    max-width: min(260px, 31dvw);
+    flex: 0 1 340px;
+    max-width: min(340px, 38dvw);
+  }
+
+  .coach-how,
+  .coach-why {
+    font-size: 9px;
+    line-height: 1.2;
   }
 
   #boss-hud {

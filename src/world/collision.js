@@ -20,12 +20,12 @@ export function clearDungeonCollision() {
   dungeonColliders = [];
 }
 
-export function addCircleCol(x, z, r) {
-  worldColliders.push({ type: 'circle', x, z, r });
+export function addCircleCol(x, z, r, when = null) {
+  worldColliders.push({ type: 'circle', x, z, r, when });
 }
 
-export function addBoxCol(x, z, hx, hz, rot = 0) {
-  worldColliders.push({ type: 'box', x, z, hx, hz, rot });
+export function addBoxCol(x, z, hx, hz, rot = 0, when = null) {
+  worldColliders.push({ type: 'box', x, z, hx, hz, rot, when });
 }
 
 export function addBarrier(id, minStep, x, z, hx, hz, msg) {
@@ -48,6 +48,7 @@ export function addBarrier(id, minStep, x, z, hx, hz, msg) {
 function solveColliderList(x, z, radius, colliders) {
   for (let i = 0; i < colliders.length; i++) {
     const c = colliders[i];
+    if (c.when && !c.when()) continue;
     if (c.type === 'circle') {
       const dx = x - c.x;
       const dz = z - c.z;

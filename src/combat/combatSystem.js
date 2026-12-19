@@ -140,8 +140,9 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
   const p = state.player;
   if (p.dodgeTimer > 0) {
     p.shadowstepBuff = 3.5;
-    p.qi = Math.min(p.maxQi, p.qi + 15);
-    p.st = Math.min(p.maxSt, p.st + 20);
+    p.stRegenDelay = 0;
+    p.qi = Math.min(p.maxQi, p.qi + 18);
+    p.st = Math.min(p.maxSt, p.st + 26);
     playSfx('shadowstep');
     spawnBurstVfx(p.x, p.y + 1.1, p.z, 0x7ee0c3, 10);
     flashScreen('rgba(126,224,195,0.32)', 0.32);
@@ -156,13 +157,16 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
     p.hitstop = Math.max(p.hitstop || 0, 0.055);
     if (navigator.vibrate) navigator.vibrate(18);
     p.parryTimer = 0;
+    p.parryCd = 0.25;
+    p.stRegenDelay = 0;
     p.counterBuff = 4.5;
-    p.qi = Math.min(p.maxQi, p.qi + 24);
+    p.qi = Math.min(p.maxQi, p.qi + 26);
+    p.st = Math.min(p.maxSt, p.st + 22);
     flashScreen('rgba(246,213,142,0.48)', 0.48);
     spawnBurstVfx(p.x, p.y + 1.3, p.z, 0xf6d58e, 14);
     popWorldText(p.x, p.y + 2.35, p.z, 'DEFLECT!', '#f6d58e', 20);
     if (attacker) {
-      attacker.posture += Math.round(52 * p.postureBonus);
+      attacker.posture += Math.round(58 * p.postureBonus);
       if (attacker.posture >= attacker.maxPosture) {
         attacker.posture = 0;
         attacker.aiState = 'staggered';
@@ -174,16 +178,22 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
     return;
   }
 
+  // Attempting to parry a Crimson Unblockable attack flashes warning feedback!
+  if (!parryable && p.parryTimer > 0) {
+    p.parryTimer = 0;
+    popWorldText(p.x, p.y + 2.55, p.z, 'UNBLOCKABLE!', '#ef4444', 18);
+  }
+
   let lvlMult = 1;
-  if (attacker && attacker.lvl > p.lvl) lvlMult = 1 + (attacker.lvl - p.lvl) * 0.18;
-  const dmg = Math.max(4, Math.round((rawDmg * lvlMult - p.def * 0.65) * getDefenseBuffMultiplier()));
+  if (attacker && attacker.lvl > p.lvl) lvlMult = 1 + (attacker.lvl - p.lvl) * 0.24;
+  const dmg = Math.max(6, Math.round((rawDmg * lvlMult - p.def * 0.52) * getDefenseBuffMultiplier()));
   p.hp = Math.max(0, p.hp - dmg);
   if (p.ashWardTimer <= 0 && attacker) {
-    p.ashHeat = Math.min(100, p.ashHeat + Math.round((attacker.isBoss ? 14 : 7) * (1 - p.ashResist)));
+    p.ashHeat = Math.min(100, p.ashHeat + Math.round((attacker.isBoss ? 18 : 9) * (1 - p.ashResist)));
   }
   playSfx('hit');
-  addCameraShake(0.25);
-  flashScreen('rgba(200,59,50,0.42)', 0.42);
+  addCameraShake(0.28);
+  flashScreen('rgba(200,59,50,0.46)', 0.44);
   popWorldText(p.x, p.y + 2.1, p.z, `-${dmg}`, '#f87171', 17);
   if (p.hp <= 0) {
     if (state.activeDungeon) exitDungeon();
@@ -210,17 +220,17 @@ export function updateAshHeat(dt) {
     state.weather === 'ashstorm';
 
   if (inHotZone) {
-    const rate = state.weather === 'ashstorm' && state.region === 'Miryang Village' ? 0.9 : 2.2;
+    const rate = state.weather === 'ashstorm' && state.region === 'Miryang Village' ? 1.1 : 2.8;
     p.ashHeat = Math.min(100, p.ashHeat + dt * rate * (1 - p.ashResist));
   } else {
-    p.ashHeat = Math.max(0, p.ashHeat - dt * 5.5);
+    p.ashHeat = Math.max(0, p.ashHeat - dt * 5.0);
   }
 
   if (p.ashHeat >= 100) {
     p.ashHeat = 55;
-    const burn = Math.max(8, Math.round(p.maxHp * 0.08));
+    const burn = Math.max(12, Math.round(p.maxHp * 0.12));
     p.hp = Math.max(1, p.hp - burn);
-    flashScreen('rgba(255,106,51,0.45)', 0.45);
+    flashScreen('rgba(255,106,51,0.48)', 0.48);
     popWorldText(p.x, p.y + 2.2, p.z, `ASH BURN -${burn}`, '#ff6a33', 16);
     toast('Ash Heat erupted! Drink a Blight-Ward Elixir (Q) or cast Lotus Ward!', '#ff6a33');
   }
@@ -323,14 +333,14 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
   const st = STANCES[p.stance] || STANCES.dragon;
   const wClass = getEquippedWeaponClass();
 
-  // Shielded Royal Halberdier Bangpae frontal guard mechanic!
+  // Formidable Bangpae frontal shield guard (blocks 82% of Hwando/Gakgung hits — rewards Jangchang, Parry, or Shadowstep!)
   let shieldBlocked = false;
   if (!bypassShield && e.hasShield && e.aiState !== 'staggered' && (e.stunTimer || 0) <= 0) {
     const toPlayerX = p.x - e.x;
     const toPlayerZ = p.z - e.z;
     const d = Math.max(0.001, Math.hypot(toPlayerX, toPlayerZ));
     const frontDot = (toPlayerX * Math.sin(e.facing) + toPlayerZ * Math.cos(e.facing)) / d;
-    if (frontDot > 0.25 && wClass.id !== 'jangchang' && p.shadowstepBuff <= 0 && p.counterBuff <= 0) {
+    if (frontDot > 0.22 && wClass.id !== 'jangchang' && p.shadowstepBuff <= 0 && p.counterBuff <= 0) {
       shieldBlocked = true;
     }
   }
@@ -342,36 +352,45 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
   let didCrit = false;
 
   if (shieldBlocked) {
-    dmg *= 0.42;
+    dmg *= 0.18;
   } else if (isStaggered) {
-    dmg *= 2.2;
+    dmg *= 2.25;
     didExecute = true;
   } else if (p.counterBuff > 0 || p.shadowstepBuff > 0) {
-    dmg *= 1.55;
+    dmg *= 1.62;
     didCrit = true;
   } else if (isCrit) {
     dmg *= 1.45;
     didCrit = true;
   }
 
-  if (e.lvl > p.lvl + 1) dmg *= Math.max(0.35, 1 - (e.lvl - p.lvl - 1) * 0.18);
-  dmg = Math.max(3, Math.round(dmg - e.def * 0.55 + (Math.random() * 4 - 2)));
+  if (e.lvl > p.lvl + 1) dmg *= Math.max(0.32, 1 - (e.lvl - p.lvl - 1) * 0.2);
+  dmg = Math.max(2, Math.round(dmg - e.def * 0.65 + (Math.random() * 4 - 2)));
 
   e.hp -= dmg;
   e.hitFlash = 0.12;
-  const postureGain = Math.round((shieldBlocked ? 8 : 16) * mult * st.postureMult * p.postureBonus);
+  const postureGain = Math.round((shieldBlocked ? 4 : 15) * mult * st.postureMult * p.postureBonus);
   e.posture = Math.min(e.maxPosture, e.posture + postureGain);
+
+  // Poise / Hyper-Armor: enemies committed to windup/strike (or heavy Tiger/Halberdier/Bosses) will NOT flinch-lock from basic spam!
+  const hasHyperArmor =
+    e.isBoss ||
+    e.hasShield ||
+    e.archetype === 'tiger' ||
+    e.aiState === 'windup' ||
+    e.aiState === 'strike';
 
   if (e.posture >= e.maxPosture && !isStaggered) {
     e.posture = 0;
+    e.unblockable = false;
     e.aiState = 'staggered';
     e.stateTimer = 2.8;
     p.hitstop = Math.max(p.hitstop || 0, 0.055);
     if (navigator.vibrate) navigator.vibrate(22);
     popWorldText(e.x, e.y + 2.75, e.z, 'POSTURE BROKEN!', '#fbbf24', 18);
-  } else if (!isStaggered && !e.isBoss && !shieldBlocked) {
+  } else if (!isStaggered && !hasHyperArmor && !shieldBlocked) {
     e.aiState = 'hit_recoil';
-    e.stateTimer = 0.24;
+    e.stateTimer = 0.22;
   }
 
   if (didExecute) {
@@ -387,8 +406,8 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
     e.x,
     e.y + 2.2,
     e.z,
-    shieldBlocked ? `SHIELDED ${dmg}` : isStaggered ? `처단 ${dmg}!` : isCrit ? `${dmg}!` : String(dmg),
-    shieldBlocked ? '#cbd5e1' : isStaggered ? '#fbbf24' : isCrit ? '#f6d58e' : '#ffffff',
+    shieldBlocked ? `BLOCKED ${dmg}` : isStaggered ? `처단 ${dmg}!` : isCrit ? `${dmg}!` : String(dmg),
+    shieldBlocked ? '#94a3b8' : isStaggered ? '#fbbf24' : isCrit ? '#f6d58e' : '#ffffff',
     isStaggered ? 22 : isCrit ? 19 : 15
   );
   if (shieldBlocked) playSfx('shield_clang');
@@ -476,6 +495,14 @@ export function doAttack() {
   if (p.atkCd > 0) return;
 
   const wClass = getEquippedWeaponClass();
+  const stCost = wClass.ranged ? 7 : wClass.id === 'jangchang' ? 10 : 8;
+  if (p.st < stCost) {
+    popWorldText(p.x, p.y + 2.1, p.z, 'LOW STAMINA', '#fbbf24', 13);
+    return;
+  }
+  p.st = Math.max(0, p.st - stCost);
+  p.stRegenDelay = 0.52;
+
   const st = STANCES[p.stance] || STANCES.dragon;
   softFaceTarget(wClass.ranged ? 17.5 : wClass.id === 'jangchang' ? 6.8 : 5.6);
 
@@ -486,7 +513,7 @@ export function doAttack() {
 
   // Class 3: Gakgung Composite Horn Bow
   if (wClass.ranged) {
-    p.atkCd = (isFinisher ? 0.48 : 0.34) / st.speedMult;
+    p.atkCd = (isFinisher ? 0.5 : 0.36) / st.speedMult;
     p.bowAnim = 0.36;
     playSfx('bow');
     const spd = 25.0;
@@ -524,7 +551,7 @@ export function doAttack() {
 
   // Class 2: Jangchang War Spear (Pierces Bangpae shields!)
   if (wClass.id === 'jangchang') {
-    p.atkCd = (isFinisher ? 0.46 : 0.31) / st.speedMult;
+    p.atkCd = (isFinisher ? 0.48 : 0.33) / st.speedMult;
     const lunge = isFinisher ? 1.15 : 0.75;
     p.x += Math.sin(p.facing) * lunge;
     p.z += Math.cos(p.facing) * lunge;
@@ -543,7 +570,7 @@ export function doAttack() {
   }
 
   // Class 1: Joseon Hwando Saber
-  p.atkCd = (isFinisher ? 0.42 : 0.27) / st.speedMult;
+  p.atkCd = (isFinisher ? 0.44 : 0.29) / st.speedMult;
   const lunge = isFinisher ? 0.95 : 0.65;
   p.x += Math.sin(p.facing) * lunge;
   p.z += Math.cos(p.facing) * lunge;
@@ -613,11 +640,15 @@ export function doUltimate() {
 export function doDodge() {
   if (!state.started || state.paused) return;
   const p = state.player;
-  if (p.dodgeCd > 0 || p.st < 20) return;
+  if (p.dodgeCd > 0 || p.st < 22) {
+    if (p.st < 22) popWorldText(p.x, p.y + 2.1, p.z, 'LOW STAMINA', '#fbbf24', 13);
+    return;
+  }
   const st = STANCES[p.stance] || STANCES.dragon;
-  p.st -= 20;
-  p.dodgeTimer = 0.38;
-  p.dodgeCd = 0.72;
+  p.st -= 22;
+  p.stRegenDelay = 0.58;
+  p.dodgeTimer = 0.36;
+  p.dodgeCd = 0.78;
   p.x += Math.sin(p.facing) * st.dodgeDist;
   p.z += Math.cos(p.facing) * st.dodgeDist;
   resolveWorldCollision(p, 0.72, true);
@@ -629,9 +660,11 @@ export function doDodge() {
 export function doParry() {
   if (!state.started || state.paused) return;
   const p = state.player;
-  if (p.parryCd > 0) return;
-  p.parryTimer = 0.36;
-  p.parryCd = 0.62;
+  if (p.parryCd > 0 || p.st < 10) return;
+  p.st -= 10;
+  p.stRegenDelay = 0.48;
+  p.parryTimer = state.prologueStep === 2 ? 0.42 : 0.30;
+  p.parryCd = 0.68;
   popWorldText(p.x, p.y + 2.1, p.z, 'GUARD', '#d9ae59', 13);
   emitPrologueEvent('parry');
 }

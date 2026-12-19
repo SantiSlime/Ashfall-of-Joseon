@@ -15,10 +15,10 @@ let festivalLanternGroup = null;
 let royalBannersGroup = null;
 const swayingBanners = [];
 
-// Sculpted concave curved Joseon Paljak-jibung (hip-and-gable) roof mesh
+// Sculpted concave curved Joseon Paljak-jibung (hip-and-gable) roof mesh with smooth high-res eave curve
 function createCurvedRoofMesh(w, d, roofH, giwaMat) {
-  const segX = 10;
-  const segZ = 10;
+  const segX = 16;
+  const segZ = 16;
   const geo = new THREE.PlaneGeometry(w, d, segX, segZ);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -30,11 +30,11 @@ function createCurvedRoofMesh(w, d, roofH, giwaMat) {
     const z = pos.getZ(i);
     const nx = Math.abs(x) / halfW; // 0 at center, 1 at side eave
     const nz = Math.abs(z) / halfD; // 0 at ridge, 1 at front/back eave
-    // Hip-and-gable peak contour with authentic concave curve (Cheoma)
-    const ridgeT = Math.max(0, Math.min(1, Math.max(nz, Math.max(0, (nx - 0.35) / 0.65))));
-    const concave = Math.pow(1 - ridgeT, 1.55) * roofH;
-    // Graceful upturned wing tips at the 4 corners (Chunyeo)
-    const cornerLift = Math.pow(nx * nz, 2.2) * (roofH * 0.24);
+    // Authentic Joseon hip-and-gable roof spine with sweeping concave Cheoma curvature
+    const ridgeT = Math.max(0, Math.min(1, Math.max(nz, Math.max(0, (nx - 0.38) / 0.62))));
+    const concave = Math.pow(1 - ridgeT, 1.72) * roofH;
+    // Graceful upturned corner wing tips (Chunyeo)
+    const cornerLift = Math.pow(nx * nz, 2.0) * (roofH * 0.28);
     pos.setY(i, concave + cornerLift);
   }
 
@@ -66,63 +66,65 @@ function getHanokMats() {
   const winMat = new THREE.MeshStandardMaterial({
     map: TEX.changhoji,
     bumpMap: TEX.changhojiBump,
-    bumpScale: 0.08,
+    bumpScale: 0.09,
     emissive: 0xffb45c,
-    emissiveIntensity: 0.2
+    emissiveIntensity: 0.24
   });
   windowMats.push(winMat);
   sharedHanokMats = {
     stoneMat: new THREE.MeshStandardMaterial({
       map: TEX.stone,
       normalMap: TEX.stoneNormal,
-      normalScale: new THREE.Vector2(0.85, 0.85),
+      normalScale: new THREE.Vector2(0.95, 0.95),
       roughnessMap: TEX.stoneRough,
       roughness: 0.92
     }),
     woodMat: new THREE.MeshStandardMaterial({
       map: TEX.wood,
       normalMap: TEX.woodNormal,
-      normalScale: new THREE.Vector2(0.7, 0.7),
+      normalScale: new THREE.Vector2(0.8, 0.8),
       roughnessMap: TEX.woodRough,
-      roughness: 0.85
+      roughness: 0.84
     }),
     giwaMat: new THREE.MeshStandardMaterial({
       map: TEX.giwa,
       normalMap: TEX.giwaNormal,
-      normalScale: new THREE.Vector2(1.15, 1.15),
+      normalScale: new THREE.Vector2(1.25, 1.25),
       roughnessMap: TEX.giwaRough,
-      roughness: 0.65,
-      metalness: 0.18
+      roughness: 0.58,
+      metalness: 0.2,
+      side: THREE.DoubleSide
     }),
     dancheongMat: new THREE.MeshStandardMaterial({
       map: TEX.dancheong,
-      bumpMap: TEX.dancheongBump,
-      bumpScale: 0.1,
-      roughness: 0.62
+      normalMap: TEX.dancheongNormal,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughness: 0.6
     }),
     pillarWood: new THREE.MeshStandardMaterial({
       color: 0x563520,
-      bumpMap: TEX.woodBump,
-      bumpScale: 0.08,
+      map: TEX.wood,
+      normalMap: TEX.woodNormal,
+      normalScale: new THREE.Vector2(0.6, 0.6),
       roughness: 0.68
     }),
     pillarPalace: new THREE.MeshStandardMaterial({
       color: 0x94241e,
-      bumpMap: TEX.woodBump,
-      bumpScale: 0.08,
-      roughness: 0.68
+      normalMap: TEX.woodNormal,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.62
     }),
     wallPlaster: new THREE.MeshStandardMaterial({
       map: TEX.plaster,
-      bumpMap: TEX.plasterBump,
-      bumpScale: 0.12,
-      roughness: 0.86
+      normalMap: TEX.plasterNormal,
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      roughness: 0.88
     }),
     wallPalace: new THREE.MeshStandardMaterial({
       color: 0x942620,
-      bumpMap: TEX.plasterBump,
-      bumpScale: 0.08,
-      roughness: 0.78
+      normalMap: TEX.plasterNormal,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.76
     }),
     winMat
   };
@@ -157,28 +159,32 @@ export function addHanok(x, z, w, d, h, rot = 0, isPalace = false) {
     g.add(cheek);
   }
 
-  // Raised Daecheong Wooden Veranda Deck + Balustrade Rails
+  // Raised Daecheong Wooden Veranda Deck + Balustrade Rails & Posts
   const deck = new THREE.Mesh(new THREE.BoxGeometry(w + 1.1, 0.18, d + 1.5), woodMat);
   deck.position.y = 1.02;
   deck.receiveShadow = true;
   g.add(deck);
 
-  // Veranda Railings on left & right of front steps
   const railW = Math.max(0.8, (w + 0.8 - stepW) * 0.46);
   for (const side of [-1, 1]) {
+    const rx = side * (stepW * 0.5 + railW * 0.5 + 0.2);
     const rail = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.1, 0.1), woodMat);
-    rail.position.set(side * (stepW * 0.5 + railW * 0.5 + 0.2), 1.68, d / 2 + 0.62);
-    g.add(rail);
+    rail.position.set(rx, 1.68, d / 2 + 0.62);
+    const midRail = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.06, 0.06), woodMat);
+    midRail.position.set(rx, 1.38, d / 2 + 0.62);
+    const postEnd = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.72, 0.12), woodMat);
+    postEnd.position.set(side * (stepW * 0.5 + 0.2), 1.42, d / 2 + 0.62);
+    g.add(rail, midRail, postEnd);
   }
 
-  // Turned Timber / Vermilion Palace Columns
+  // Turned Timber / Vermilion Palace Columns on Carved Juchutdol Cornerstones
   const colCountX = isPalace ? 5 : 3;
   for (let ix = 0; ix < colCountX; ix++) {
     const px = -w / 2 - 0.2 + (ix / (colCountX - 1)) * (w + 0.4);
     for (const pz of [-d / 2 - 0.2, d / 2 + 0.46]) {
-      const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, h, 8), pillarMat);
+      const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, h, 10), pillarMat);
       pil.position.set(px, 1.05 + h / 2, pz);
-      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.22, 8), stoneMat);
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.24, 10), stoneMat);
       foot.position.set(px, 1.12, pz);
       g.add(pil, foot);
     }
@@ -191,27 +197,34 @@ export function addHanok(x, z, w, d, h, rot = 0, isPalace = false) {
   body.receiveShadow = true;
   g.add(body);
 
-  // Kkot-sal Glowing Changhoji Lattice Doors
+  // Kkot-sal Glowing Changhoji Lattice Doors (front + side window)
   const frontWin = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.64, h * 0.66), winMat);
   frontWin.position.set(0, 1.05 + h * 0.48, d / 2 + 0.05);
   g.add(frontWin);
+  for (const side of [-1, 1]) {
+    const sWin = new THREE.Mesh(new THREE.PlaneGeometry(d * 0.48, h * 0.48), winMat);
+    sWin.rotation.y = (side * Math.PI) / 2;
+    sWin.position.set(side * (w / 2 + 0.04), 1.05 + h * 0.52, 0);
+    g.add(sWin);
+  }
 
-  // Ornate Dancheong Bracket Frieze + Exposed Seokkarae Rafter Beams
+  // Ornate Dancheong Bracket Frieze + Exposed Round Seokkarae Rafter Beams
   const eave = new THREE.Mesh(new THREE.BoxGeometry(w + 1.5, 0.5, d + 1.6), dancheongMat);
   eave.position.y = 1.05 + h;
   g.add(eave);
 
-  const rafterCount = isPalace ? 7 : 5;
+  const rafterCount = isPalace ? 9 : 7;
   for (let i = 0; i < rafterCount; i++) {
-    const rx = -(w + 0.8) / 2 + (i / (rafterCount - 1)) * (w + 0.8);
-    const raf = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, d + 2.4), woodMat);
+    const rx = -(w + 0.9) / 2 + (i / (rafterCount - 1)) * (w + 0.9);
+    const raf = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, d + 2.6, 6), woodMat);
+    raf.rotation.x = Math.PI / 2;
     raf.position.set(rx, 1.05 + h + 0.14, 0);
     g.add(raf);
   }
 
   // Sculpted Concave Curved Paljak-jibung Giwa Roof
   const roofH = h * (isPalace ? 0.62 : 0.74);
-  const mainRoof = createCurvedRoofMesh(w + 2.9, d + 3.1, roofH, giwaMat);
+  const mainRoof = createCurvedRoofMesh(w + 3.0, d + 3.2, roofH, giwaMat);
   mainRoof.position.y = 1.05 + h + 0.24;
   g.add(mainRoof);
 
@@ -219,7 +232,6 @@ export function addHanok(x, z, w, d, h, rot = 0, isPalace = false) {
   let ridgeW = w * 0.62;
 
   if (isPalace) {
-    // Second Royal Ceremonial Roof Tier (Geunjeongjeon)
     const uWall = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, h * 0.34, d * 0.68), wallMat);
     uWall.position.y = ridgeY - 0.15;
     const uEave = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, 0.38, d * 0.74), dancheongMat);
@@ -232,34 +244,41 @@ export function addHanok(x, z, w, d, h, rot = 0, isPalace = false) {
     ridgeW = w * 0.5;
   }
 
-  // Ornate Yongmaru Ridge Beam + Twin Curved Chimi Dragon-Tail Finials
+  // Ornate Yongmaru Ridge Beam + Sculpted Curved Chimi Dragon-Tail Finials
   const ridgeMat = new THREE.MeshStandardMaterial({
     color: isPalace ? 0xe5be67 : 0x262c33,
-    metalness: isPalace ? 0.65 : 0.2,
+    metalness: isPalace ? 0.65 : 0.22,
     roughness: 0.35
   });
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(ridgeW, 0.32, 0.36), ridgeMat);
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(ridgeW, 0.34, 0.38), ridgeMat);
   ridge.position.y = ridgeY + 0.08;
   g.add(ridge);
 
   for (const side of [-1, 1]) {
-    const chimi = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.68, 6), ridgeMat);
-    chimi.position.set(side * (ridgeW * 0.5 + 0.08), ridgeY + 0.34, 0);
-    chimi.rotation.z = side * -0.28;
+    const chimiCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * (ridgeW * 0.48), ridgeY + 0.06, 0),
+      new THREE.Vector3(side * (ridgeW * 0.53), ridgeY + 0.36, 0),
+      new THREE.Vector3(side * (ridgeW * 0.47), ridgeY + 0.68, 0)
+    ]);
+    const chimi = new THREE.Mesh(new THREE.TubeGeometry(chimiCurve, 8, 0.13, 6, false), ridgeMat);
     g.add(chimi);
   }
 
-  // Hanging Cheongsachorong Red & Blue Silk Lanterns with Soft Glow Halos
+  // Hanging Cheongsachorong Red & Blue Silk Lanterns on Curved Wooden Brackets
   for (const lx of [-w * 0.36, w * 0.36]) {
     const lz = d / 2 + 0.65;
     const ly = 1.05 + h - 0.42;
-    const lanTop = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.24, 10), new THREE.MeshBasicMaterial({ color: 0xd64238 }));
-    const lanBot = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.24, 10), new THREE.MeshBasicMaterial({ color: 0x225a8c }));
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.48, 5), ridgeMat);
+    cord.position.set(lx, ly + 0.32, lz);
+    const lanTop = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.24, 12), new THREE.MeshBasicMaterial({ color: 0xd64238 }));
+    const lanBot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.24, 12), new THREE.MeshBasicMaterial({ color: 0x225a8c }));
     lanTop.position.set(lx, ly, lz);
     lanBot.position.set(lx, ly - 0.24, lz);
+    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.04, 12), ridgeMat);
+    capTop.position.set(lx, ly + 0.12, lz);
     const halo = makeGlowHalo(0xffb866, 1.55, 0.42);
     halo.position.set(lx, ly - 0.1, lz);
-    g.add(lanTop, lanBot, halo);
+    g.add(cord, capTop, lanTop, lanBot, halo);
   }
 
   g.position.set(x, y, z);
@@ -268,31 +287,43 @@ export function addHanok(x, z, w, d, h, rot = 0, isPalace = false) {
   addBoxCol(x, z, (w + 1.6) / 2, (d + 1.8) / 2, rot);
 }
 
-// Traditional Joseon Jangdokdae (Glazed Onggi Ceramic Jar Terrace)
+// Traditional Joseon Jangdokdae (Sculpted Bulbous Glazed Onggi Ceramic Jar Terrace)
+const onggiPts = [
+  new THREE.Vector2(0.01, 0),
+  new THREE.Vector2(0.24, 0.02),
+  new THREE.Vector2(0.36, 0.28),
+  new THREE.Vector2(0.38, 0.56),
+  new THREE.Vector2(0.31, 0.78),
+  new THREE.Vector2(0.26, 0.88),
+  new THREE.Vector2(0.3, 0.92),
+  new THREE.Vector2(0.24, 0.93)
+];
+const sharedOnggiGeo = new THREE.LatheGeometry(onggiPts, 14);
+
 function addJangdokdae(x, z, rot = 0) {
   const y = getGroundHeight(x, z);
   const g = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({ map: TEX.stone, bumpMap: TEX.stoneBump, bumpScale: 0.14 });
-  const jarMat = new THREE.MeshStandardMaterial({ color: 0x3b2216, roughness: 0.22, metalness: 0.15 });
+  const { stoneMat } = getHanokMats();
+  const jarMat = new THREE.MeshStandardMaterial({ color: 0x3b2114, roughness: 0.2, metalness: 0.18 });
   const pad = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.45, 1.6), stoneMat);
   pad.position.y = 0.22;
   pad.receiveShadow = true;
   g.add(pad);
 
   const offsets = [
-    [-0.85, 0.3, 0.42],
-    [-0.15, 0.26, 0.36],
-    [0.52, 0.32, 0.44],
-    [-0.48, -0.35, 0.32],
-    [0.35, -0.32, 0.34]
+    [-0.85, 0.3, 1.05],
+    [-0.15, 0.26, 0.9],
+    [0.52, 0.32, 1.12],
+    [-0.48, -0.35, 0.82],
+    [0.35, -0.32, 0.88]
   ];
-  for (const [jx, jz, r] of offsets) {
-    const h = r * 2.1;
-    const jar = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r * 0.62, h, 10), jarMat);
-    jar.position.set(jx, 0.45 + h * 0.5, jz);
+  for (const [jx, jz, sc] of offsets) {
+    const jar = new THREE.Mesh(sharedOnggiGeo, jarMat);
+    jar.scale.setScalar(sc);
+    jar.position.set(jx, 0.45, jz);
     jar.castShadow = true;
-    const lid = new THREE.Mesh(new THREE.ConeGeometry(r * 0.8, 0.14, 10), jarMat);
-    lid.position.set(jx, 0.45 + h + 0.05, jz);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.26 * sc, 0.31 * sc, 0.09 * sc, 12), jarMat);
+    lid.position.set(jx, 0.45 + 0.95 * sc, jz);
     g.add(jar, lid);
   }
   g.position.set(x, y, z);
@@ -301,44 +332,54 @@ function addJangdokdae(x, z, rot = 0) {
   addBoxCol(x, z, 1.45, 0.85, rot);
 }
 
+// Sculpted Hexagonal Lotus-Base Seokdeung Stone Lantern
+const lanternCapPts = [
+  new THREE.Vector2(0.78, 0),
+  new THREE.Vector2(0.68, 0.08),
+  new THREE.Vector2(0.45, 0.22),
+  new THREE.Vector2(0.22, 0.42),
+  new THREE.Vector2(0.11, 0.52),
+  new THREE.Vector2(0.01, 0.62)
+];
+const sharedLanternCapGeo = new THREE.LatheGeometry(lanternCapPts, 6);
+
 export function addSeokdeung(x, z, withLight = false) {
   const y = getTerrainHeight(x, z);
   const g = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({
-    map: TEX.stone,
-    bumpMap: TEX.stoneBump,
-    bumpScale: 0.15,
-    roughness: 0.88
-  });
-  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 0.4, 6), stoneMat);
-  plinth.position.y = 0.2;
-  g.add(plinth);
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.26, 2.2, 6), stoneMat);
-  post.position.y = 1.25;
+  const { stoneMat } = getHanokMats();
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 0.36, 6), stoneMat);
+  plinth.position.y = 0.18;
+  const lotusBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.44, 0.22, 6), stoneMat);
+  lotusBase.position.y = 0.46;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 1.65, 6), stoneMat);
+  post.position.y = 1.35;
   post.castShadow = true;
-  g.add(post);
-  const chamber = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.34, 0.16, 6), stoneMat);
-  chamber.position.y = 2.12;
-  g.add(chamber);
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.74, 0.5, 6), stoneMat);
-  cap.position.y = 2.82;
-  g.add(cap);
-  const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.2), new THREE.MeshBasicMaterial({ color: 0xffd584 }));
-  flame.position.y = 2.38;
-  g.add(flame);
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.28, 0.2, 6), stoneMat);
+  deck.position.y = 2.18;
+  // Open fire-chamber corner mullions
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const mul = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.44, 5), stoneMat);
+    mul.position.set(Math.cos(a) * 0.3, 2.48, Math.sin(a) * 0.3);
+    g.add(mul);
+  }
+  const cap = new THREE.Mesh(sharedLanternCapGeo, stoneMat);
+  cap.position.y = 2.68;
+  const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshBasicMaterial({ color: 0xffd584 }));
+  flame.position.y = 2.46;
   const halo = makeGlowHalo(0xffb454, 2.25, 0.58);
-  halo.position.y = 2.38;
-  g.add(halo);
+  halo.position.y = 2.46;
+  g.add(plinth, lotusBase, post, deck, cap, flame, halo);
 
   if (withLight) {
-    const pt = new THREE.PointLight(0xffa94d, 0.25, 14, 0);
+    const pt = new THREE.PointLight(0xffa94d, 0.28, 14, 0);
     pt.position.y = 2.5;
     g.add(pt);
     nightLights.push(pt);
   }
   g.position.set(x, y, z);
   overworldGroup.add(g);
-  addCircleCol(x, z, 0.44);
+  addCircleCol(x, z, 0.46);
 }
 
 function addJangseung(x, z, rot = 0) {
@@ -587,120 +628,307 @@ export function buildOpenWorldLandmarks() {
   herbRack.rotation.y = -0.35;
   overworldGroup.add(herbRack);
 
-  // Master Jang's Detailed Glowing Open-Air Blacksmith Forge, Anvil, Barrel & Weapon Rack
+  // Master Jang's Detailed Glowing Open-Air Blacksmith Forge, Horn Anvil, Quenching Tub & Weapon Rack
   const fy = getGroundHeight(-9.2, 13.5);
   const forgeGrp = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({ map: TEX.stone, bumpMap: TEX.stoneBump, bumpScale: 0.15 });
-  const hearth = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.05, 1.4), stoneMat);
+  const stoneMat = new THREE.MeshStandardMaterial({
+    map: TEX.stone,
+    normalMap: TEX.stoneNormal,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughnessMap: TEX.stoneRough,
+    roughness: 0.9
+  });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x3b4250, metalness: 0.86, roughness: 0.28 });
+  const hearth = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.05, 1.48), stoneMat);
   hearth.position.y = 0.52;
-  const hood = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.2, 4), stoneMat);
+  hearth.castShadow = true;
+  hearth.receiveShadow = true;
+  const hearthBack = new THREE.Mesh(new THREE.BoxGeometry(1.62, 1.25, 0.34), stoneMat);
+  hearthBack.position.set(0, 1.48, -0.52);
+  hearthBack.castShadow = true;
+  const hood = new THREE.Mesh(new THREE.ConeGeometry(1.08, 1.25, 4), stoneMat);
   hood.rotation.y = Math.PI / 4;
-  hood.position.y = 2.45;
-  const coals = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.22, 0.85), new THREE.MeshBasicMaterial({ color: 0xff6e28 }));
-  coals.position.y = 1.08;
-  const forgeHalo = makeGlowHalo(0xff6b2b, 2.5, 0.6);
-  forgeHalo.position.y = 1.35;
-  const forgePt = new THREE.PointLight(0xff6b2b, 1.45, 13, 0);
-  forgePt.position.set(0, 1.55, 0);
-  const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.65, 8), woodMat);
-  stump.position.set(1.45, 0.32, 0.5);
-  const anvil = new THREE.Mesh(
-    new THREE.BoxGeometry(0.76, 0.32, 0.34),
-    new THREE.MeshStandardMaterial({ color: 0x374151, metalness: 0.85, roughness: 0.25 })
+  hood.position.set(0, 2.58, -0.15);
+  hood.castShadow = true;
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 0.9, 8), stoneMat);
+  chimney.position.set(0, 3.45, -0.15);
+  // Glowing ember mound with charcoal chunks
+  const coals = new THREE.Mesh(
+    new THREE.SphereGeometry(0.55, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    new THREE.MeshStandardMaterial({ color: 0x2e1710, emissive: 0xff5a1f, emissiveIntensity: 1.5, roughness: 0.95 })
   );
-  anvil.position.set(1.45, 0.78, 0.5);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.75, 10), woodMat);
-  barrel.position.set(-1.3, 0.38, 0.4);
-  forgeGrp.add(hearth, hood, coals, forgeHalo, forgePt, stump, anvil, barrel);
+  coals.scale.set(1.15, 0.48, 0.95);
+  coals.position.set(0, 1.04, 0.08);
+  const forgeHalo = makeGlowHalo(0xff6b2b, 2.6, 0.62);
+  forgeHalo.position.set(0, 1.38, 0.08);
+  const forgePt = new THREE.PointLight(0xff6b2b, 1.55, 13, 0);
+  forgePt.position.set(0, 1.58, 0.15);
+  // Sculpted Oak Anvil Stump + Horned Forging Anvil
+  const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.39, 0.68, 12), woodMat);
+  stump.position.set(1.48, 0.34, 0.52);
+  stump.castShadow = true;
+  const anvilGrp = new THREE.Group();
+  const anvilFoot = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 0.34), ironMat);
+  anvilFoot.position.y = 0.06;
+  const anvilWaist = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.24), ironMat);
+  anvilWaist.position.y = 0.19;
+  const anvilFace = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.30), ironMat);
+  anvilFace.position.y = 0.32;
+  const anvilHorn = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.38, 8), ironMat);
+  anvilHorn.rotation.z = -Math.PI / 2;
+  anvilHorn.position.set(0.50, 0.32, 0);
+  anvilGrp.add(anvilFoot, anvilWaist, anvilFace, anvilHorn);
+  anvilGrp.position.set(1.48, 0.68, 0.52);
+  anvilGrp.rotation.y = 0.3;
+  // Iron-banded wooden quenching barrel with glossy water top
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.31, 0.78, 12), woodMat);
+  barrel.position.set(-1.32, 0.39, 0.44);
+  barrel.castShadow = true;
+  for (const by of [0.22, 0.60]) {
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.345, 0.022, 6, 14), ironMat);
+    hoop.rotation.x = Math.PI / 2;
+    hoop.position.set(-1.32, by, 0.44);
+    forgeGrp.add(hoop);
+  }
+  const quenchWater = new THREE.Mesh(
+    new THREE.CircleGeometry(0.31, 12),
+    new THREE.MeshStandardMaterial({ color: 0x1d4c5c, roughness: 0.12, metalness: 0.35 })
+  );
+  quenchWater.rotation.x = -Math.PI / 2;
+  quenchWater.position.set(-1.32, 0.76, 0.44);
+  // Weapon Display Rack behind anvil
+  for (const rx of [-0.55, 0.55]) {
+    const rp = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 1.35, 6), woodMat);
+    rp.position.set(1.65 + rx, 0.67, -0.75);
+    forgeGrp.add(rp);
+  }
+  const rBar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.25, 6), woodMat);
+  rBar.rotation.z = Math.PI / 2;
+  rBar.position.set(1.65, 1.12, -0.75);
+  const rackBlade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.92, 0.1), ironMat);
+  rackBlade.position.set(1.48, 0.88, -0.72);
+  rackBlade.rotation.z = 0.12;
+  forgeGrp.add(hearth, hearthBack, hood, chimney, coals, forgeHalo, forgePt, stump, anvilGrp, barrel, quenchWater, rBar, rackBlade);
   forgeGrp.position.set(-9.2, fy, 13.5);
   overworldGroup.add(forgeGrp);
-  addCircleCol(-9.2, 13.5, 1.15);
+  addCircleCol(-9.2, 13.5, 1.22);
 
   // Village Guardian Jangseung Totems framing North Miryang Road
   addJangseung(-6.5, 2.5, 0.25);
   addJangseung(6.5, 2.5, -0.25);
 
-  // Miryang Village Well Pavilion (Clue 1) with curved Giwa roof
+  // Miryang Village Well Pavilion (Clue 1) with coping rim, windlass crank, bucket & curved Giwa roof
   const wy = getGroundHeight(-4, 22);
   const wellGrp = new THREE.Group();
-  const well = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.28, 1.6, 12), stoneMat);
-  well.position.y = 0.35;
+  const well = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.28, 1.35, 16), stoneMat);
+  well.position.y = 0.48;
   well.castShadow = true;
-  wellGrp.add(well);
-  for (const sx of [-1.05, 1.05]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 2.5, 8), woodMat);
-    post.position.set(sx, 1.45, 0);
+  well.receiveShadow = true;
+  const wellRim = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.16, 8, 18), stoneMat);
+  wellRim.rotation.x = Math.PI / 2;
+  wellRim.position.y = 1.15;
+  const wellWater = new THREE.Mesh(
+    new THREE.CircleGeometry(1.0, 14),
+    new THREE.MeshStandardMaterial({ color: 0x163847, roughness: 0.1, metalness: 0.4 })
+  );
+  wellWater.rotation.x = -Math.PI / 2;
+  wellWater.position.y = 0.72;
+  wellGrp.add(well, wellRim, wellWater);
+  for (const sx of [-1.06, 1.06]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 2.65, 10), woodMat);
+    post.position.set(sx, 1.48, 0);
+    post.castShadow = true;
     wellGrp.add(post);
   }
-  const wellRoof = createCurvedRoofMesh(
-    2.9,
-    2.7,
-    0.95,
-    new THREE.MeshStandardMaterial({ map: TEX.giwa, bumpMap: TEX.giwaBump, bumpScale: 0.2, roughness: 0.55 })
+  // Wooden windlass roller, hanging hemp rope & oak bucket
+  const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.15, 10), woodMat);
+  roller.rotation.z = Math.PI / 2;
+  roller.position.set(0, 2.12, 0);
+  const rope = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.025, 0.025, 0.78, 6),
+    new THREE.MeshStandardMaterial({ color: 0xb99d70, roughness: 0.95 })
   );
-  wellRoof.position.y = 2.68;
+  rope.position.set(0, 1.72, 0);
+  const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.34, 10), woodMat);
+  bucket.position.set(0, 1.28, 0);
+  wellGrp.add(roller, rope, bucket);
+  const wellRoof = createCurvedRoofMesh(
+    3.1,
+    2.9,
+    0.98,
+    new THREE.MeshStandardMaterial({
+      map: TEX.giwa,
+      normalMap: TEX.giwaNormal,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+      roughnessMap: TEX.giwaRough,
+      roughness: 0.56,
+      side: THREE.DoubleSide
+    })
+  );
+  wellRoof.position.y = 2.72;
   wellGrp.add(wellRoof);
   wellGrp.position.set(-4, wy, 22);
   overworldGroup.add(wellGrp);
   addCircleCol(-4, 22, 1.38);
 
-  // Market Stalls with Cloth Canopies & Ceramic Goods
+  // Sculpted Market Stalls with Pitched Cloth Canopies, Valances & Celadon/Silk Wares
+  const celadonMat = new THREE.MeshStandardMaterial({ color: 0x5bb29a, roughness: 0.18, metalness: 0.12 });
+  const clayPotMat = new THREE.MeshStandardMaterial({ color: 0x7a4829, roughness: 0.34 });
+  const vasePts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.11, 0.02),
+    new THREE.Vector2(0.19, 0.18),
+    new THREE.Vector2(0.16, 0.30),
+    new THREE.Vector2(0.07, 0.38),
+    new THREE.Vector2(0.09, 0.42)
+  ];
+  const vaseGeo = new THREE.LatheGeometry(vasePts, 14);
+  const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xe6be63, metalness: 0.65, roughness: 0.28 });
+
   for (const [mx, mz] of [
     [7, 28],
     [-7, 28]
   ]) {
     const my = getGroundHeight(mx, mz);
     const stall = new THREE.Group();
-    const tbl = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.9, 1.5), woodMat);
-    tbl.position.y = 0.45;
-    stall.add(tbl);
-    for (const sx of [-1.45, 1.45]) {
-      for (const sz of [-0.65, 0.65]) {
-        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6), woodMat);
-        p.position.set(sx, 1.2, sz);
+    const tbl = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.88, 1.48), woodMat);
+    tbl.position.y = 0.44;
+    tbl.castShadow = true;
+    tbl.receiveShadow = true;
+    const counterTop = new THREE.Mesh(new THREE.BoxGeometry(3.42, 0.1, 1.62), woodMat);
+    counterTop.position.y = 0.91;
+    const clothDrape = new THREE.Mesh(
+      new THREE.BoxGeometry(3.3, 0.58, 1.54),
+      new THREE.MeshStandardMaterial({ color: mx > 0 ? 0x264860 : 0x7c2d23, map: TEX.cloth, normalMap: TEX.clothNormal, roughness: 0.8 })
+    );
+    clothDrape.position.y = 0.58;
+    stall.add(tbl, counterTop, clothDrape);
+    for (const sx of [-1.48, 1.48]) {
+      for (const sz of [-0.66, 0.66]) {
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.072, sz < 0 ? 2.65 : 2.38, 8), woodMat);
+        p.position.set(sx, sz < 0 ? 1.32 : 1.19, sz);
+        p.castShadow = true;
         stall.add(p);
       }
     }
-    const canopy = new THREE.Mesh(
-      new THREE.BoxGeometry(3.7, 0.16, 2.0),
-      new THREE.MeshStandardMaterial({ color: 0xa82c24, map: TEX.cloth, bumpMap: TEX.clothBump, bumpScale: 0.06 })
-    );
-    canopy.position.y = 2.42;
-    stall.add(canopy);
-    // Display bowls on market counter
+    // Pitched fabric awning with front scalloped valance
+    const canopyMat = new THREE.MeshStandardMaterial({
+      color: mx > 0 ? 0xa82c24 : 0x274f68,
+      map: TEX.cloth,
+      normalMap: TEX.clothNormal,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughness: 0.78,
+      side: THREE.DoubleSide
+    });
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.1, 2.2), canopyMat);
+    canopy.position.set(0, 2.54, 0);
+    canopy.rotation.x = 0.16;
+    canopy.castShadow = true;
+    const valance = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.24, 0.06), canopyMat);
+    valance.position.set(0, 2.28, 1.06);
+    stall.add(canopy, valance);
+
+    // Sculpted Celadon Vases & Rolled Silk Bolts on counter
     for (let k = -1; k <= 1; k++) {
-      const pot = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.14, 0.26, 8),
-        new THREE.MeshStandardMaterial({ color: k === 0 ? 0x4fa890 : 0x8f5d38, roughness: 0.28 })
-      );
-      pot.position.set(k * 0.78, 1.03, 0);
-      stall.add(pot);
+      if (mx > 0 || k !== 0) {
+        const vase = new THREE.Mesh(vaseGeo, k === 0 ? celadonMat : clayPotMat);
+        vase.position.set(k * 0.85, 0.96, 0.08);
+        vase.castShadow = true;
+        stall.add(vase);
+      } else {
+        // Rolled royal silk bolts
+        for (let b = 0; b < 3; b++) {
+          const bolt = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.11, 0.11, 0.65, 10),
+            new THREE.MeshStandardMaterial({ color: [0xb4342e, 0xd4a448, 0x3b7a68][b], map: TEX.cloth, roughness: 0.62 })
+          );
+          bolt.rotation.z = Math.PI / 2;
+          bolt.position.set(0, 1.07 + (b === 2 ? 0.18 : 0), b === 2 ? 0.05 : -0.06 + b * 0.24);
+          stall.add(bolt);
+        }
+      }
     }
     stall.position.set(mx, my, mz);
     overworldGroup.add(stall);
     addBoxCol(mx, mz, 1.8, 1.0);
   }
 
-  // Miryang Night Market Glowing Lantern Stall (visible ONLY 19:00–05:00!)
+  // Miryang Night Market Glowing Lantern Stall (visible & SOLID ONLY 19:00–05:00!)
+  // Relocated between & behind the two south market stalls at (0, 31.0), inside the Miryang cobblestone circle
   nightMarketGroup = new THREE.Group();
-  const nmy = getGroundHeight(7.2, 22.8);
-  const nmTbl = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.9, 1.4), woodMat);
+  const nmy = getGroundHeight(0, 31.0);
+  const nmTbl = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.9, 1.5), woodMat);
   nmTbl.position.y = 0.45;
-  const nmCanopy = new THREE.Mesh(
-    new THREE.BoxGeometry(3.6, 0.2, 1.9),
-    new THREE.MeshStandardMaterial({ color: 0x3b1a5a, map: TEX.cloth })
+  nmTbl.castShadow = true;
+  nmTbl.receiveShadow = true;
+  const nmCounter = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.1, 1.66), woodMat);
+  nmCounter.position.y = 0.92;
+  const nmDrape = new THREE.Mesh(
+    new THREE.BoxGeometry(3.36, 0.64, 1.56),
+    new THREE.MeshStandardMaterial({ color: 0x2d1447, map: TEX.cloth, normalMap: TEX.clothNormal, roughness: 0.72 })
   );
-  nmCanopy.position.y = 2.45;
-  const nmTrim = new THREE.Mesh(new THREE.BoxGeometry(3.65, 0.1, 1.95), new THREE.MeshStandardMaterial({ color: 0xf6d58e, metalness: 0.6 }));
-  nmTrim.position.y = 2.34;
-  const nmHalo = makeGlowHalo(0xc084fc, 3.2, 0.62);
-  nmHalo.position.set(0, 2.0, 0);
-  const nmPt = new THREE.PointLight(0xd99ef7, 1.4, 12, 0);
-  nmPt.position.set(0, 2.2, 0.4);
-  nightMarketGroup.add(nmTbl, nmCanopy, nmTrim, nmHalo, nmPt);
-  nightMarketGroup.position.set(7.2, nmy, 22.8);
+  nmDrape.position.y = 0.56;
+  nightMarketGroup.add(nmTbl, nmCounter, nmDrape);
+  for (const sx of [-1.5, 1.5]) {
+    for (const sz of [-0.66, 0.66]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.078, sz > 0 ? 2.7 : 2.42, 8), woodMat);
+      p.position.set(sx, sz > 0 ? 1.35 : 1.21, sz);
+      p.castShadow = true;
+      nightMarketGroup.add(p);
+    }
+  }
+  // Pitched royal plum brocade awning facing North toward the village square
+  const nmCanopyMat = new THREE.MeshStandardMaterial({
+    color: 0x3b1a5a,
+    map: TEX.cloth,
+    normalMap: TEX.clothNormal,
+    roughness: 0.68,
+    side: THREE.DoubleSide
+  });
+  const nmCanopy = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.12, 2.25), nmCanopyMat);
+  nmCanopy.position.set(0, 2.58, 0);
+  nmCanopy.rotation.x = -0.15;
+  nmCanopy.castShadow = true;
+  const nmTrim = new THREE.Mesh(new THREE.BoxGeometry(3.94, 0.1, 0.08), goldTrimMat);
+  nmTrim.position.set(0, 2.38, -1.08);
+  nightMarketGroup.add(nmCanopy, nmTrim);
+
+  // Hanging violet-gold silk lanterns flanking the front awning
+  for (const lx of [-1.42, 1.42]) {
+    const lanternBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.14, 0.36, 10),
+      new THREE.MeshBasicMaterial({ color: 0xf4c5ff })
+    );
+    lanternBody.position.set(lx, 2.08, -0.92);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.05, 10), goldTrimMat);
+    cap.position.set(lx, 2.27, -0.92);
+    const lHalo = makeGlowHalo(0xd8b4fe, 1.35, 0.56);
+    lHalo.position.set(lx, 2.08, -0.92);
+    nightMarketGroup.add(lanternBody, cap, lHalo);
+  }
+  // Curio wares on the Night Market counter (glowing jade censer, celadon vase, sealed scroll box)
+  const nmVase = new THREE.Mesh(vaseGeo, celadonMat);
+  nmVase.position.set(-0.95, 0.97, -0.05);
+  const nmCenser = new THREE.Mesh(
+    new THREE.SphereGeometry(0.2, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xd9ae59, metalness: 0.78, roughness: 0.25, emissive: 0x3b1a5a, emissiveIntensity: 0.4 })
+  );
+  nmCenser.position.set(0, 1.14, -0.08);
+  const nmBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.22, 0.36),
+    new THREE.MeshStandardMaterial({ color: 0x6b1e23, roughness: 0.45 })
+  );
+  nmBox.position.set(0.95, 1.08, 0.0);
+  const nmHalo = makeGlowHalo(0xc084fc, 3.0, 0.55);
+  nmHalo.position.set(0, 2.05, -0.35);
+  const nmPt = new THREE.PointLight(0xd99ef7, 1.45, 12, 0);
+  nmPt.position.set(0, 2.25, -0.55);
+  nightMarketGroup.add(nmVase, nmCenser, nmBox, nmHalo, nmPt);
+  nightMarketGroup.position.set(0, nmy, 31.0);
   nightMarketGroup.visible = false;
   overworldGroup.add(nightMarketGroup);
+  // Solid collider matching the other two stalls whenever the Night Market is open!
+  addBoxCol(0, 31.0, 1.85, 1.0, 0, isNightMarketOpen);
 
   // Dynamic 7-Day World State Props (Sick-Ward Vigil Lanterns, Festival Cure Lanterns, Royal Patrol Banners)
   vigilLanternGroup = new THREE.Group();
@@ -715,14 +943,14 @@ export function buildOpenWorldLandmarks() {
   ]) {
     const vy = getGroundHeight(vx, vz);
     // Vigil red ash-ward lanterns (Days 1–7 outbreak)
-    const vOrb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff6a33 }));
+    const vOrb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshBasicMaterial({ color: 0xff6a33 }));
     vOrb.position.set(vx, vy + 2.8, vz);
     const vHalo = makeGlowHalo(0xff6a33, 2.0, 0.5);
     vHalo.position.copy(vOrb.position);
     vigilLanternGroup.add(vOrb, vHalo);
 
     // Golden-jade dawn celebration lanterns (Epilogue cured!)
-    const fOrb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), new THREE.MeshBasicMaterial({ color: 0x7ee0c3 }));
+    const fOrb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), new THREE.MeshBasicMaterial({ color: 0x7ee0c3 }));
     fOrb.position.set(vx, vy + 3.0, vz);
     const fHalo = makeGlowHalo(0xf6d58e, 2.5, 0.65);
     fHalo.position.copy(fOrb.position);
@@ -743,11 +971,12 @@ export function buildOpenWorldLandmarks() {
   const dockY = WATER_Y + 0.55;
   const dock = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.26, 3.1), woodMat);
   dock.position.set(DOCK_X, dockY, DOCK_Z);
+  dock.receiveShadow = true;
   overworldGroup.add(dock);
   for (const px of [-2.5, 0, 2.5]) {
     for (const pz of [-1.2, 1.2]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 2.6, 6), woodMat);
-      post.position.set(DOCK_X + px, dockY - 1.3, DOCK_Z + pz);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 2.7, 8), woodMat);
+      post.position.set(DOCK_X + px, dockY - 1.15, DOCK_Z + pz);
       overworldGroup.add(post);
     }
   }
@@ -763,15 +992,20 @@ export function buildOpenWorldLandmarks() {
     tier.position.y = 0.45 + t * 1.15;
     tier.castShadow = true;
     pagoda.add(tier);
-    const roof = createCurvedRoofMesh(s * 1.48, s * 1.48, 0.45, new THREE.MeshStandardMaterial({ color: 0x364d3b, bumpMap: TEX.giwaBump, bumpScale: 0.16 }));
+    const roof = createCurvedRoofMesh(
+      s * 1.52,
+      s * 1.52,
+      0.46,
+      new THREE.MeshStandardMaterial({ color: 0x364d3b, normalMap: TEX.giwaNormal, roughness: 0.68, side: THREE.DoubleSide })
+    );
     roof.position.y = 0.92 + t * 1.15;
     pagoda.add(roof);
   }
   const spire = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.12, 1.2, 6),
-    new THREE.MeshStandardMaterial({ color: 0xe5be67, metalness: 0.72, roughness: 0.25 })
+    new THREE.CylinderGeometry(0.05, 0.13, 1.3, 8),
+    new THREE.MeshStandardMaterial({ color: 0xe5be67, metalness: 0.76, roughness: 0.24 })
   );
-  spire.position.y = 6.5;
+  spire.position.y = 6.55;
   pagoda.add(spire);
   pagoda.position.set(px, py, pz);
   overworldGroup.add(pagoda);
@@ -782,13 +1016,16 @@ export function buildOpenWorldLandmarks() {
   const cgz = -51;
   const cgy = getGroundHeight(cgx, cgz);
   const carriage = new THREE.Group();
-  const cartBody = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.5, 1.9), new THREE.MeshStandardMaterial({ color: 0x6b211c, roughness: 0.75 }));
+  const cartBody = new THREE.Mesh(
+    new THREE.BoxGeometry(2.8, 1.5, 1.9),
+    new THREE.MeshStandardMaterial({ color: 0x6b211c, map: TEX.wood, normalMap: TEX.woodNormal, roughness: 0.72 })
+  );
   cartBody.position.y = 0.85;
   cartBody.rotation.z = 0.28;
   cartBody.castShadow = true;
   carriage.add(cartBody);
   for (const wx of [-1.1, 1.1]) {
-    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.08, 6, 12), woodMat);
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.08, 8, 16), woodMat);
     wheel.position.set(wx, 0.55, 1.0);
     carriage.add(wheel);
   }
@@ -804,8 +1041,8 @@ export function buildOpenWorldLandmarks() {
   ]) {
     const ky = getGroundHeight(kx, kz);
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(3.4, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6),
-      new THREE.MeshStandardMaterial({ color: 0x4a342c, bumpMap: TEX.stoneBump, bumpScale: 0.2, roughness: 0.92 })
+      new THREE.SphereGeometry(3.4, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.6),
+      new THREE.MeshStandardMaterial({ color: 0x4a342c, normalMap: TEX.stoneNormal, roughness: 0.9 })
     );
     dome.position.set(kx, ky - 0.25, kz);
     dome.castShadow = true;
@@ -825,7 +1062,7 @@ export function buildOpenWorldLandmarks() {
   addStoneWall(-20, -104, 18, 4.0, 1.4);
   addStoneWall(20, -104, 18, 4.0, 1.4);
 
-  // Palace Ceremonial Banners & Haetae Stone Guardian Plinths
+  // Palace Ceremonial Banners & Rank-Stone Markers (Pumgyeseok)
   for (const rz of [-64, -70, -76, -82]) {
     for (const rx of [-5.2, 5.2]) {
       const stone = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.95, 0.28), stoneMat);
@@ -840,19 +1077,33 @@ export function buildOpenWorldLandmarks() {
 
   // Sanctum of the Eternal Censer (Far North)
   const sy = getGroundHeight(0, -126);
+  const censerPts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(1.4, 0.0),
+    new THREE.Vector2(1.05, 0.7),
+    new THREE.Vector2(1.65, 1.65),
+    new THREE.Vector2(1.95, 2.4),
+    new THREE.Vector2(1.45, 2.9),
+    new THREE.Vector2(0.9, 3.15)
+  ];
   const censer = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.9, 1.25, 3.0, 14),
-    new THREE.MeshStandardMaterial({ color: 0x946a30, metalness: 0.72, roughness: 0.28, emissive: 0x551608 })
+    new THREE.LatheGeometry(censerPts, 20),
+    new THREE.MeshStandardMaterial({ color: 0x9c7032, metalness: 0.78, roughness: 0.26, emissive: 0x551608 })
   );
-  censer.position.set(0, sy + 1.5, -126);
+  censer.position.set(0, sy, -126);
+  censer.castShadow = true;
   overworldGroup.add(censer);
   addCircleCol(0, -126, 2.0);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     const cx = Math.cos(a) * 14;
     const cz = -126 + Math.sin(a) * 14;
-    const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.78, 6.8, 10), new THREE.MeshStandardMaterial({ color: 0x632420, bumpMap: TEX.stoneBump, bumpScale: 0.12 }));
+    const pil = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.65, 0.78, 6.8, 12),
+      new THREE.MeshStandardMaterial({ color: 0x632420, normalMap: TEX.stoneNormal, roughness: 0.72 })
+    );
     pil.position.set(cx, getGroundHeight(cx, cz) + 3.2, cz);
+    pil.castShadow = true;
     overworldGroup.add(pil);
     addCircleCol(cx, cz, 0.8);
   }
@@ -874,7 +1125,7 @@ export function buildOpenWorldLandmarks() {
     addHiddenShrine(sh);
   }
 
-  // 4 Instanced 3D Dungeon Portals (3 Story Vaults + Hall of Nine Cinders Boss Rush)
+  // 4 Instanced 3D Dungeon Portals (3 Story Vaults + End-Game Hall of Nine Cinders Boss Rush)
   addDungeonPortal({
     id: 'd_catacombs',
     name: 'Miryang Cinder Catacombs',
@@ -904,28 +1155,29 @@ export function buildOpenWorldLandmarks() {
   });
   addDungeonPortal({
     id: 'd_gauntlet',
-    name: 'Hall of Nine Cinders (Boss Rush)',
-    minStep: 0,
+    name: 'Hall of Nine Cinders (End-Game Boss Rush)',
+    minStep: 12,
     x: 11.5,
     z: 7.5,
     rot: -0.6,
     color: 0xfbbf24
   });
 
-  // Fast-Travel Waystones
+  // Fast-Travel Waystones (Sculpted faceted jade obelisk on lotus pedestal)
   for (const ws of WAYSTONES) {
     const wy2 = getGroundHeight(ws.x, ws.z);
     const st = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.82),
-      new THREE.MeshStandardMaterial({ color: 0x4fa890, emissive: 0x1d5e4d, roughness: 0.22, metalness: 0.35 })
+      new THREE.OctahedronGeometry(0.76, 1),
+      new THREE.MeshStandardMaterial({ color: 0x4fa890, emissive: 0x1d5e4d, roughness: 0.18, metalness: 0.38 })
     );
-    st.position.set(ws.x, wy2 + 1.65, ws.z);
+    st.scale.set(0.75, 1.35, 0.75);
+    st.position.set(ws.x, wy2 + 1.75, ws.z);
     overworldGroup.add(st);
     const halo = makeGlowHalo(0x7ee0c3, 2.4, 0.55);
-    halo.position.set(ws.x, wy2 + 1.65, ws.z);
+    halo.position.set(ws.x, wy2 + 1.75, ws.z);
     overworldGroup.add(halo);
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.98, 1.2, 8), stoneMat);
-    ped.position.set(ws.x, wy2 + 0.2, ws.z);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 1.02, 1.15, 12), stoneMat);
+    ped.position.set(ws.x, wy2 + 0.25, ws.z);
     overworldGroup.add(ped);
     addCircleCol(ws.x, ws.z, 0.9);
     interactables.push({ type: 'waystone', id: ws.id, name: ws.name, x: ws.x, z: ws.z, mesh: st });
@@ -938,7 +1190,7 @@ export function buildOpenWorldLandmarks() {
   addBarrier('b_palace', 9, 0, -56, 11, 1.2, 'Seal Active: Defeat The Kiln Warden in the Sunken Kiln Ruins or Foundry.');
   addBarrier('b_sanctum', 11, 0, -104, 11, 1.2, 'Seal Active: Light the 3 Palace Braziers (JADE → GOLD → VERMILION).');
 
-  // Gathering Nodes (11 nodes across herbs, ores, and river fishing dock)
+  // Sculpted Botanical Herbs, Crystalline Mineral Veins & Rippling Fishing Dock (11 nodes)
   const nodes = [
     { kind: 'herb', mat: 'ginseng', name: 'Moon-Root Ginseng', x: -10, z: 38, color: 0x4ade80 },
     { kind: 'herb', mat: 'ginseng', name: 'Moon-Root Ginseng', x: 18, z: 4, color: 0x4ade80 },
@@ -954,15 +1206,91 @@ export function buildOpenWorldLandmarks() {
   ];
   for (const n of nodes) {
     const ny = getGroundHeight(n.x, n.z);
-    const geo = n.kind === 'fish' ? new THREE.TorusGeometry(0.7, 0.1, 6, 16) : new THREE.DodecahedronGeometry(0.55);
-    const mesh = new THREE.Mesh(
-      geo,
-      new THREE.MeshStandardMaterial({ color: n.color, emissive: n.color, emissiveIntensity: 0.38, roughness: 0.35 })
-    );
-    mesh.position.set(n.x, n.kind === 'fish' ? WATER_Y + 0.32 : ny + 0.55, n.z);
-    if (n.kind === 'fish') mesh.rotation.x = Math.PI / 2;
-    overworldGroup.add(mesh);
-    interactables.push({ type: 'gather', ...n, mesh, cd: 0 });
+    const nodeGrp = new THREE.Group();
+    if (n.kind === 'herb') {
+      const leafMat = new THREE.MeshStandardMaterial({
+        color: n.mat === 'ginseng' ? 0x2f7d47 : 0x466b52,
+        roughness: 0.65,
+        side: THREE.DoubleSide
+      });
+      const bloomMat = new THREE.MeshStandardMaterial({
+        color: n.color,
+        emissive: n.color,
+        emissiveIntensity: 0.48,
+        roughness: 0.35
+      });
+      // Spreading botanical fern fronds + glowing central blossom / berries
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.56), leafMat);
+        leaf.position.set(Math.cos(a) * 0.22, 0.22, Math.sin(a) * 0.22);
+        leaf.rotation.set(0.68, -a + Math.PI / 2, 0);
+        nodeGrp.add(leaf);
+      }
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.56, 6), leafMat);
+      stem.position.y = 0.28;
+      nodeGrp.add(stem);
+      for (let b = 0; b < 4; b++) {
+        const ba = (b / 4) * Math.PI * 2;
+        const berry = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), bloomMat);
+        berry.position.set(Math.cos(ba) * 0.09, 0.58 + (b % 2) * 0.07, Math.sin(ba) * 0.09);
+        nodeGrp.add(berry);
+      }
+      const hGlow = makeGlowHalo(n.color, 1.15, 0.4);
+      hGlow.position.y = 0.5;
+      nodeGrp.add(hGlow);
+      nodeGrp.position.set(n.x, ny, n.z);
+    } else if (n.kind === 'ore') {
+      const rockBase = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 1), stoneMat);
+      rockBase.scale.set(1.15, 0.68, 1.0);
+      rockBase.position.y = 0.28;
+      rockBase.castShadow = true;
+      nodeGrp.add(rockBase);
+      const crystalMat = new THREE.MeshStandardMaterial({
+        color: n.color,
+        emissive: n.color,
+        emissiveIntensity: 0.36,
+        metalness: n.mat === 'iron' ? 0.85 : 0.35,
+        roughness: n.mat === 'jade' ? 0.18 : 0.34
+      });
+      const shards = [
+        [0, 0.65, 0, 0.18, 0.72, 0.08, 0.05],
+        [-0.28, 0.52, 0.18, 0.13, 0.54, 0.32, -0.35],
+        [0.26, 0.50, -0.16, 0.14, 0.50, -0.28, 0.32],
+        [0.12, 0.45, 0.28, 0.11, 0.42, 0.4, 0.22]
+      ];
+      for (const [sx, sy2, sz, sr, sh, rx, rz] of shards) {
+        const shard = new THREE.Mesh(new THREE.CylinderGeometry(0.02, sr, sh, 6), crystalMat);
+        shard.position.set(sx, sy2, sz);
+        shard.rotation.set(rx, 0, rz);
+        nodeGrp.add(shard);
+      }
+      const oGlow = makeGlowHalo(n.color, 1.35, 0.35);
+      oGlow.position.y = 0.65;
+      nodeGrp.add(oGlow);
+      nodeGrp.position.set(n.x, ny, n.z);
+    } else {
+      // Concentric rippling water rings + painted red-and-white Joseon fishing bobber
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x7dd3fc,
+        transparent: true,
+        opacity: 0.75,
+        side: THREE.DoubleSide
+      });
+      const r1 = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.54, 24), ringMat);
+      r1.rotation.x = -Math.PI / 2;
+      const r2 = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.84, 24), ringMat);
+      r2.rotation.x = -Math.PI / 2;
+      const bobberTop = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshStandardMaterial({ color: 0xe03d32, roughness: 0.3 }));
+      bobberTop.position.y = 0.12;
+      const bobberBot = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0xf4eee0, roughness: 0.4 }));
+      bobberBot.rotation.x = Math.PI;
+      bobberBot.position.y = 0.02;
+      nodeGrp.add(r1, r2, bobberTop, bobberBot);
+      nodeGrp.position.set(n.x, WATER_Y + 0.12, n.z);
+    }
+    overworldGroup.add(nodeGrp);
+    interactables.push({ type: 'gather', ...n, mesh: nodeGrp, cd: 0 });
   }
 
   // 4 Investigation Clues

@@ -101,39 +101,59 @@ float noise(vec2 p) {
   );
 }
 
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 3; i++) {
+    v += a * noise(p);
+    p = p * 2.08 + vec2(17.3, 9.2);
+    a *= 0.5;
+  }
+  return v;
+}
+
 void main() {
   vec3 dir = normalize(vWorldDir);
   float h = dir.y;
   vec3 col;
   if (h >= 0.0) {
-    float t = pow(clamp(h, 0.0, 1.0), 0.52);
+    float t = pow(clamp(h, 0.0, 1.0), 0.56);
     col = mix(uHorizon, uZenith, t);
+    // Warm aerial mist band right along the mountain skyline
+    float mistBand = exp(-h * 9.0);
+    col = mix(col, uHorizon * 1.08, mistBand * 0.42);
   } else {
     float t = pow(clamp(-h, 0.0, 1.0), 0.7);
     col = mix(uHorizon, uGround, t);
   }
 
-  // Painterly drifting ink-wash cloud wisps
-  if (h > 0.04) {
-    vec2 uv = dir.xz / (h + 0.22) * 1.65 + vec2(uTime * 0.014, uTime * 0.006);
-    float n = noise(uv);
-    float cloud = smoothstep(0.54, 0.88, n) * smoothstep(0.04, 0.24, h) * (1.0 - smoothstep(0.55, 0.92, h));
-    vec3 cloudCol = mix(mix(vec3(0.96, 0.94, 0.9), uHorizon * 1.15, 0.45), vec3(0.16, 0.22, 0.34), uNight);
-    col = mix(col, cloudCol, cloud * 0.46);
+  vec3 sunDirN = normalize(uSunDir);
+  float sunDot = max(dot(dir, sunDirN), 0.0);
+
+  // Layered multi-octave volumetric Joseon ink-wash clouds with sunlit rim lighting
+  if (h > 0.03) {
+    vec2 uv = dir.xz / (h + 0.24) * 1.45 + vec2(uTime * 0.011, uTime * 0.005);
+    float c1 = fbm(uv);
+    float c2 = fbm(uv * 1.9 - vec2(uTime * 0.008, -uTime * 0.004));
+    float density = smoothstep(0.46, 0.78, c1 * 0.72 + c2 * 0.34);
+    float mask = density * smoothstep(0.03, 0.22, h) * (1.0 - smoothstep(0.58, 0.94, h));
+    vec3 cloudShadow = mix(uHorizon * 0.84, vec3(0.11, 0.16, 0.26), uNight);
+    vec3 cloudLit = mix(mix(vec3(0.99, 0.96, 0.91), uSunColor * 1.12, 0.35), vec3(0.24, 0.31, 0.46), uNight);
+    vec3 cloudCol = mix(cloudShadow, cloudLit, clamp(c2 * 0.85 + pow(sunDot, 3.0) * 0.55, 0.0, 1.0));
+    col = mix(col, cloudCol, mask * 0.56);
   }
 
-  // Atmospheric sun glow / halo scattering
-  float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-  col += uSunColor * pow(sunDot, 10.0) * 0.42;
-  col += uSunColor * pow(sunDot, 120.0) * 0.75;
+  // Atmospheric Rayleigh sun glow / golden halo scattering
+  col += uSunColor * pow(sunDot, 7.0) * 0.34;
+  col += uSunColor * pow(sunDot, 90.0) * 0.78;
 
   // Painterly Joseon night starfield
   if (uNight > 0.05 && h > 0.08) {
-    vec2 grid = floor(dir.xz / max(0.25, h + 0.25) * 65.0);
+    vec2 grid = floor(dir.xz / max(0.25, h + 0.25) * 68.0);
     float s = hash(grid);
-    if (s > 0.992) {
-      float twinkle = 0.65 + 0.35 * sin(s * 620.0 + uTime * 2.5);
-      col += vec3(0.88, 0.93, 1.0) * uNight * smoothstep(0.08, 0.38, h) * twinkle * 0.9;
+    if (s > 0.991) {
+      float twinkle = 0.62 + 0.38 * sin(s * 620.0 + uTime * 2.5);
+      col += vec3(0.9, 0.94, 1.0) * uNight * smoothstep(0.08, 0.36, h) * twinkle * 0.95;
     }
   }
 
@@ -285,13 +305,13 @@ export function initScene() {
   );
   scene.add(sunOrb, moonOrb);
 
-  // Selective Post-Processing Pipeline (RenderPass -> High-Threshold Bloom -> Subtle Joseon Vignette -> Output)
+  // Selective Post-Processing Pipeline (RenderPass -> Half-Res High-Threshold Bloom -> Subtle Joseon Vignette -> Output)
   composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    new THREE.Vector2(Math.max(128, Math.floor(window.innerWidth * 0.5)), Math.max(128, Math.floor(window.innerHeight * 0.5))),
     0.34, // gentle bloom strength for lanterns, braziers & Qi slashes
-    0.42, // soft glow radius
+    0.45, // soft glow radius
     0.88 // high threshold so Hanok plaster & terrain never wash out
   );
   composer.addPass(bloomPass);
@@ -343,7 +363,7 @@ export function handleResize() {
     composer.setSize(w, h);
   }
   if (bloomPass) {
-    bloomPass.setSize(w, h);
+    bloomPass.setSize(Math.max(128, Math.floor(w * 0.5)), Math.max(128, Math.floor(h * 0.5)));
   }
 }
 

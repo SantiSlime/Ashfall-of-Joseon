@@ -445,8 +445,13 @@ function buildDungeonGeometry(def) {
 export function enterDungeon(dungeonId) {
   const def = getDungeonDef(dungeonId);
   if (!def) return false;
-  if (state.storyStep < def.minStep) {
-    toast(`Vault Sealed: Progress further in the story to enter ${def.name}.`, '#f27268');
+  const unlocked = state.storyStep >= def.minStep || (def.isGauntlet && (state.ngPlus || 0) > 0);
+  if (!unlocked) {
+    if (def.isGauntlet) {
+      toast('Hall of Nine Cinders is an End-Game Trial! Defeat the Lord of the Eternal Censer (Complete Day 7) to break its seal.', '#fbbf24');
+    } else {
+      toast(`Vault Sealed: Progress further in the story to enter ${def.name}.`, '#f27268');
+    }
     return false;
   }
 
@@ -482,7 +487,7 @@ export function enterDungeon(dungeonId) {
     playSfx('portal');
     state.region = `${def.name} · Wave 1/${def.waves.length}`;
     showBanner(`WAVE 1 / ${def.waves.length} · ${def.kr}`, def.waves[0].name);
-    toast('Boss Rush Begun! Vanquish all 5 Joseon Echoes to claim the Eternal Celadon Aura!', '#fbbf24');
+    toast('End-Game Boss Rush Begun! Vanquish all 5 Empowered Echoes to claim the Eternal Celadon Aura!', '#fbbf24');
   } else {
     gauntletState.active = false;
     gauntletState.finished = false;
@@ -504,10 +509,10 @@ export function onGauntletBossDefeated() {
   if (!def || !def.isGauntlet || !gauntletState.active || gauntletState.finished) return;
 
   const p = state.player;
-  // Momentum surge heal between boss waves
-  p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.3));
-  p.qi = Math.min(p.maxQi, p.qi + 40);
-  p.ashHeat = Math.max(0, p.ashHeat - 35);
+  // Tight endurance recovery between Boss Rush waves (rewards elixirs & clean defense!)
+  p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.18));
+  p.qi = Math.min(p.maxQi, p.qi + 25);
+  p.ashHeat = Math.max(0, p.ashHeat - 25);
 
   if (gauntletState.wave < def.waves.length) {
     gauntletState.wave++;
@@ -518,7 +523,7 @@ export function onGauntletBossDefeated() {
     }
     playSfx('portal');
     showBanner(`WAVE ${gauntletState.wave} / ${def.waves.length}`, nextBoss.name);
-    toast(`Wave Cleared! +30% HP & +40 Qi restored — ${nextBoss.name} descends!`, '#7ee0c3');
+    toast(`Wave Cleared! +18% HP & +25 Qi recovered — ${nextBoss.name} descends!`, '#7ee0c3');
     notifyHudUpdate();
   } else {
     gauntletState.finished = true;

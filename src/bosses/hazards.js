@@ -53,13 +53,14 @@ export function updateBossHazards(dt, onDamagePlayer) {
       if (d <= h.radius + 0.45) {
         if (p.dodgeTimer > 0) {
           p.shadowstepBuff = 3.5;
-          p.qi = Math.min(p.maxQi, p.qi + 15);
-          p.st = Math.min(p.maxSt, p.st + 20);
+          p.stRegenDelay = 0;
+          p.qi = Math.min(p.maxQi, p.qi + 18);
+          p.st = Math.min(p.maxSt, p.st + 26);
           playSfx('shadowstep');
           popWorldText(p.x, p.y + 2.35, p.z, 'SHADOWSTEP!', '#7ee0c3', 19);
         } else {
           if (p.ashWardTimer <= 0) {
-            p.ashHeat = Math.min(100, p.ashHeat + Math.round(22 * (1 - p.ashResist)));
+            p.ashHeat = Math.min(100, p.ashHeat + Math.round(28 * (1 - p.ashResist)));
           }
           onDamagePlayer(h.dmg, false);
         }

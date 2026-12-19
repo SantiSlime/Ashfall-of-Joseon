@@ -167,46 +167,58 @@ export function buildTerrain() {
     new THREE.MeshStandardMaterial({
       vertexColors: true,
       map: TEX.terrainDetail,
-      bumpMap: TEX.terrainBump,
-      bumpScale: 0.22,
-      roughness: 0.92,
+      normalMap: TEX.terrainNormal,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: TEX.terrainRough,
+      roughness: 0.94,
       metalness: 0.02
     })
   );
   terrain.receiveShadow = true;
   overworldGroup.add(terrain);
 
-  // Hand-laid Cobblestone Miryang Village Square & Stepping Stones (True Normal + Roughness PBR, rain-reactive!)
+  // Hand-laid Bakseok Flagstone Miryang Village Square + Carved Granite Curb Ring (rain-reactive PBR!)
   const cobbleMat = new THREE.MeshStandardMaterial({
     map: TEX.cobble,
     normalMap: TEX.cobbleNormal,
-    normalScale: new THREE.Vector2(1.0, 1.0),
+    normalScale: new THREE.Vector2(1.05, 1.05),
     roughnessMap: TEX.cobbleRough,
     roughness: 0.86,
     metalness: 0.06
   });
   cobbleMatRef = cobbleMat;
-  const squarePlaza = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 11.8, 0.12, 24), cobbleMat);
-  squarePlaza.position.set(0, getGroundHeight(0, 22) + 0.03, 22);
+  const plazaY = getGroundHeight(0, 22);
+  const squarePlaza = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 11.9, 0.14, 40), cobbleMat);
+  squarePlaza.position.set(0, plazaY + 0.03, 22);
   squarePlaza.receiveShadow = true;
   overworldGroup.add(squarePlaza);
 
-  // Granite Border Curbing & Stepping-Stone Walkway north from Miryang Plaza (Instanced!)
   const stoneSlabMat = new THREE.MeshStandardMaterial({
     map: TEX.stone,
     normalMap: TEX.stoneNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(0.9, 0.9),
     roughnessMap: TEX.stoneRough,
-    roughness: 0.85,
+    roughness: 0.84,
     metalness: 0.05
   });
   stoneSlabMatRef = stoneSlabMat;
+
+  // Carved Granite Curb Rim edging Miryang Town Circle cleanly into the turf
+  const plazaCurb = new THREE.Mesh(new THREE.TorusGeometry(11.65, 0.24, 8, 48), stoneSlabMat);
+  plazaCurb.rotation.x = Math.PI / 2;
+  plazaCurb.scale.set(1, 1, 0.45);
+  plazaCurb.position.set(0, plazaY + 0.08, 22);
+  plazaCurb.receiveShadow = true;
+  overworldGroup.add(plazaCurb);
+
+  // Stepping-Stone Walkway north from Miryang Plaza (Instanced!)
   const slabDummy = new THREE.Object3D();
-  const slabInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 0.09, 1.45), stoneSlabMat, 22);
+  const slabInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.65, 0.1, 1.48), stoneSlabMat, 22);
   let sli = 0;
   for (let z = 10; z >= -52 && sli < 22; z -= 3.2) {
     const sy = getGroundHeight(0, z);
-    slabDummy.position.set(Math.sin(z * 0.2) * 0.2, sy + 0.04, z);
+    slabDummy.position.set(Math.sin(z * 0.2) * 0.22, sy + 0.04, z);
+    slabDummy.rotation.set(0, Math.sin(z * 0.45) * 0.06, 0);
     slabDummy.updateMatrix();
     slabInst.setMatrixAt(sli++, slabDummy.matrix);
   }
@@ -248,35 +260,56 @@ export function buildTerrain() {
   water.position.set(-28, WATER_Y, 0);
   overworldGroup.add(water);
 
-  // Layered Painterly Joseon Sansuhwa (Ink-Wash) Mountain Horizon Rings (Matte Lambert, 2 draw calls)
-  const mtnInner = new THREE.MeshLambertMaterial({ color: 0x3d544c, flatShading: true });
-  const mtnOuter = new THREE.MeshLambertMaterial({ color: 0x2f4354, flatShading: true });
-  const mtnDummy = new THREE.Object3D();
-  const mtnInnerMesh = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 7), mtnInner, 36);
-  for (let i = 0; i < 36; i++) {
-    const a = (i / 36) * Math.PI * 2;
-    const dist = 158 + (i % 3) * 10;
-    const h = 24 + ((i * 17) % 28);
-    const r = 22 + ((i * 11) % 14);
-    mtnDummy.position.set(Math.cos(a) * dist, h * 0.38 - 3, Math.sin(a) * dist);
-    mtnDummy.rotation.set(0, i * 0.7, 0);
-    mtnDummy.scale.set(r, h, r);
-    mtnDummy.updateMatrix();
-    mtnInnerMesh.setMatrixAt(i, mtnDummy.matrix);
+  // Sculpted Continuous Multi-Ridged Joseon Sansuhwa Mountain Ranges (replaces primitive cones!)
+  function buildMountainRing(innerR, outerR, baseH, maxH, segsA, segsR, lowHex, midHex, peakHex, seed) {
+    const geoM = new THREE.PlaneGeometry(1, 1, segsA, segsR);
+    const pM = geoM.attributes.position;
+    const cols = new Float32Array(pM.count * 3);
+    const cLow = new THREE.Color(lowHex);
+    const cMid = new THREE.Color(midHex);
+    const cPeak = new THREE.Color(peakHex);
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < pM.count; i++) {
+      const u = pM.getX(i) + 0.5; // 0..1 around 360 deg
+      const v = pM.getY(i) + 0.5; // 0 = inner skirt, 0.5 = ridge spine, 1 = outer skirt
+      const ang = u * Math.PI * 2;
+      const rad = THREE.MathUtils.lerp(innerR, outerR, v);
+      // Smooth bell-shaped cross-section peaking near the middle ridge spine
+      const ridgeEnv = Math.sin(v * Math.PI);
+      const sharpEnv = Math.pow(ridgeEnv, 0.85);
+      // Multi-octave organic Korean Taebaek mountain silhouette
+      const w1 = Math.sin(ang * 5 + seed) * 0.42 + Math.cos(ang * 9 - seed * 1.4) * 0.28;
+      const w2 = Math.sin(ang * 17 + seed * 2.1 + v * 3.5) * 0.19 + Math.cos(ang * 29 - v * 5.2) * 0.11;
+      const crag = Math.abs(Math.sin(ang * 11 + seed * 0.7)) * 0.35;
+      const hNorm = Math.max(0, 0.34 + w1 * 0.48 + w2 * 0.38 + crag * 0.35);
+      const y = -5 + sharpEnv * (baseH + hNorm * maxH);
+      const jitterR = rad + Math.sin(ang * 13 + seed) * 5.5 * ridgeEnv;
+
+      pM.setXYZ(i, Math.cos(ang) * jitterR, y, Math.sin(ang) * jitterR);
+
+      // Height-graded ink-wash Sansuhwa coloring (pine valley -> slate ridge -> misty granite summit)
+      const tH = Math.max(0, Math.min(1, (y + 3) / (baseH + maxH * 0.9)));
+      if (tH < 0.52) tmp.copy(cLow).lerp(cMid, tH / 0.52);
+      else tmp.copy(cMid).lerp(cPeak, (tH - 0.52) / 0.48);
+      cols[i * 3] = tmp.r;
+      cols[i * 3 + 1] = tmp.g;
+      cols[i * 3 + 2] = tmp.b;
+    }
+    geoM.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geoM.computeVertexNormals();
+    const matM = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.94,
+      metalness: 0.02,
+      side: THREE.DoubleSide
+    });
+    return new THREE.Mesh(geoM, matM);
   }
-  const mtnOuterMesh = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 7), mtnOuter, 28);
-  for (let i = 0; i < 28; i++) {
-    const a = (i / 28) * Math.PI * 2 + 0.11;
-    const dist = 188 + (i % 2) * 14;
-    const h = 44 + ((i * 23) % 36);
-    const r = 34 + ((i * 15) % 18);
-    mtnDummy.position.set(Math.cos(a) * dist, h * 0.42 - 4, Math.sin(a) * dist);
-    mtnDummy.rotation.set(0, i * 1.1, 0);
-    mtnDummy.scale.set(r, h, r);
-    mtnDummy.updateMatrix();
-    mtnOuterMesh.setMatrixAt(i, mtnDummy.matrix);
-  }
-  overworldGroup.add(mtnInnerMesh, mtnOuterMesh);
+
+  const innerMountains = buildMountainRing(142, 186, 12, 34, 96, 7, 0x2f4b3b, 0x455b56, 0x7b8b8e, 1.3);
+  const outerMountains = buildMountainRing(178, 232, 22, 54, 96, 7, 0x263a47, 0x3f5466, 0x8ea4b5, 4.7);
+  overworldGroup.add(innerMountains, outerMountains);
 }
 
 export function buildFoliageAndNature() {
@@ -313,33 +346,44 @@ export function buildFoliageAndNature() {
   grassMesh.count = gi;
   overworldGroup.add(grassMesh);
 
-  // 2. Meadow Wildflowers (220 instanced blossoms)
-  const flGeo = new THREE.DodecahedronGeometry(0.14, 0);
-  const flMat = new THREE.MeshLambertMaterial({ color: 0xf7d88b });
-  const flMesh = new THREE.InstancedMesh(flGeo, flMat, 220);
+  // 2. Multi-Hue Joseon Meadow Wildflowers (Azalea Pink, Forsythia Gold, Mountain Ivory)
+  const flGeo = new THREE.OctahedronGeometry(0.14, 1);
+  flGeo.scale(1.15, 0.52, 1.15);
+  const flMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  applyWindSway(flMat, 0.14);
+  const flMesh = new THREE.InstancedMesh(flGeo, flMat, 260);
+  const flowerPalette = [new THREE.Color(0xf7d86a), new THREE.Color(0xf294b4), new THREE.Color(0xfbf5e6)];
   let fi = 0;
-  for (let i = 0; i < 450 && fi < 220; i++) {
-    const x = (Math.random() - 0.5) * 160;
-    const z = -40 + Math.random() * 110;
+  for (let i = 0; i < 520 && fi < 260; i++) {
+    const x = (Math.random() - 0.5) * 165;
+    const z = -42 + Math.random() * 114;
     const y = getGroundHeight(x, z);
-    if (y < 1.2 || Math.hypot(x, z - 22) < 13.5 || Math.abs(x) < 4.5) continue;
-    dummy.position.set(x, y + 0.25, z);
+    if (y < 1.2 || Math.hypot(x, z - 22) < 13.2 || Math.abs(x) < 4.5) continue;
+    dummy.position.set(x, y + 0.24, z);
     dummy.rotation.set(0, Math.random() * 6, 0);
-    const s = 0.7 + Math.random() * 0.8;
-    dummy.scale.set(s, s * 0.6, s);
+    const s = 0.72 + Math.random() * 0.85;
+    dummy.scale.set(s, s, s);
     dummy.updateMatrix();
-    flMesh.setMatrixAt(fi++, dummy.matrix);
+    flMesh.setMatrixAt(fi, dummy.matrix);
+    flMesh.setColorAt(fi, flowerPalette[fi % 3]);
+    fi++;
   }
   flMesh.count = fi;
+  if (flMesh.instanceColor) flMesh.instanceColor.needsUpdate = true;
   overworldGroup.add(flMesh);
 
-  // 3. Segmented Nodal Bamboo Groves in Whispering Woods (240 stalks + crown foliage)
-  const bamGeo = new THREE.CylinderGeometry(0.1, 0.14, 8.6, 6);
-  bamGeo.translate(0, 4.3, 0);
-  const bamLeafGeo = new THREE.ConeGeometry(1.15, 1.8, 6);
-  bamLeafGeo.translate(0, 8.1, 0);
-  const bamMesh = new THREE.InstancedMesh(bamGeo, new THREE.MeshLambertMaterial({ color: 0x4a8a44 }), 240);
-  const bamCrownMesh = new THREE.InstancedMesh(bamLeafGeo, new THREE.MeshLambertMaterial({ color: 0x3a7338 }), 240);
+  // 3. Wind-Swaying Nodal Bamboo Groves in Whispering Woods
+  const bamGeo = new THREE.CylinderGeometry(0.085, 0.135, 8.8, 7, 5);
+  bamGeo.translate(0, 4.4, 0);
+  const bamLeafGeo = new THREE.DodecahedronGeometry(1.15, 1);
+  bamLeafGeo.scale(1.35, 0.48, 1.35);
+  bamLeafGeo.translate(0, 8.2, 0);
+  const bamMat = new THREE.MeshStandardMaterial({ color: 0x4b8f45, roughness: 0.58 });
+  const bamCrownMat = new THREE.MeshLambertMaterial({ color: 0x377238 });
+  applyWindSway(bamMat, 0.09);
+  applyWindSway(bamCrownMat, 0.09);
+  const bamMesh = new THREE.InstancedMesh(bamGeo, bamMat, 240);
+  const bamCrownMesh = new THREE.InstancedMesh(bamLeafGeo, bamCrownMat, 240);
   let bi = 0;
   for (let i = 0; i < 420 && bi < 240; i++) {
     const x = -46 - Math.random() * 60;
@@ -348,7 +392,7 @@ export function buildFoliageAndNature() {
     const y = getGroundHeight(x, z);
     if (y < 1.5) continue;
     dummy.position.set(x, y, z);
-    dummy.rotation.set((Math.random() - 0.5) * 0.1, Math.random() * 6, (Math.random() - 0.5) * 0.1);
+    dummy.rotation.set((Math.random() - 0.5) * 0.08, Math.random() * 6, (Math.random() - 0.5) * 0.08);
     const s = 0.8 + Math.random() * 0.65;
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
@@ -360,87 +404,136 @@ export function buildFoliageAndNature() {
   bamCrownMesh.count = bi;
   overworldGroup.add(bamMesh, bamCrownMesh);
 
-  // 4. Sculpted Multi-Branch Hero Cherry Blossoms & Korean Red Pines (Miryang Village) + Instanced Outer Forest
+  // 4. Sculpted Organic Curved Hero Cherry Blossoms & Korean Red Pines (TubeGeometry trunks + layered wind-swayed clouds!)
   const barkMat = new THREE.MeshStandardMaterial({
     map: TEX.wood,
-    bumpMap: TEX.woodBump,
-    bumpScale: 0.16,
-    color: 0x704a34,
+    normalMap: TEX.woodNormal,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughnessMap: TEX.woodRough,
+    color: 0x6e4730,
     roughness: 0.9
   });
-  const pineDark = new THREE.MeshLambertMaterial({ color: 0x224c30 });
-  const pineLight = new THREE.MeshLambertMaterial({ color: 0x326640 });
-  const blossomPink = new THREE.MeshLambertMaterial({ color: 0xf8b9ca });
-  const blossomPale = new THREE.MeshLambertMaterial({ color: 0xfde2ea });
+  const pineDark = new THREE.MeshStandardMaterial({ color: 0x1f492d, roughness: 0.88 });
+  const pineLight = new THREE.MeshStandardMaterial({ color: 0x31663d, roughness: 0.84 });
+  const blossomPink = new THREE.MeshStandardMaterial({ color: 0xf7b2c6, roughness: 0.78 });
+  const blossomPale = new THREE.MeshStandardMaterial({ color: 0xfee5ed, roughness: 0.75 });
+  applyWindSway(pineDark, 0.045);
+  applyWindSway(pineLight, 0.055);
+  applyWindSway(blossomPink, 0.055);
+  applyWindSway(blossomPale, 0.065);
 
-  const heroLowGeo = new THREE.CylinderGeometry(0.28, 0.44, 2.5, 8);
-  const heroHighGeo = new THREE.CylinderGeometry(0.18, 0.28, 2.5, 8);
-  const heroBranchGeo = new THREE.CylinderGeometry(0.08, 0.14, 2.2, 6);
-  const heroCanopyGeo = new THREE.DodecahedronGeometry(1.7, 1);
+  // Organic bumped canopy cloud cluster (not a uniform icosphere!)
+  function makeOrganicFoliageGeo(radius = 1.45) {
+    const g = new THREE.IcosahedronGeometry(radius, 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const vx = p.getX(i);
+      const vy = p.getY(i);
+      const vz = p.getZ(i);
+      const lobe = 1.0 + Math.sin(vx * 2.4 + vz * 1.9) * 0.16 + Math.cos(vy * 3.1 - vx * 1.7) * 0.12;
+      p.setXYZ(i, vx * lobe, vy * lobe * 0.56, vz * lobe);
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+  const heroCloudGeo = makeOrganicFoliageGeo(1.48);
 
-  function placeHeroSculptedTree(x, z, isBlossom) {
+  function placeHeroSculptedTree(x, z, isBlossom, seed = 1) {
     const y = getGroundHeight(x, z);
     const grp = new THREE.Group();
-    const lean = (Math.random() - 0.5) * 0.26;
-    const tLow = new THREE.Mesh(heroLowGeo, barkMat);
-    tLow.position.y = 1.25;
-    tLow.rotation.z = lean;
-    tLow.castShadow = true;
-    grp.add(tLow);
+    const leanX = Math.sin(seed * 3.1) * 0.52;
+    const leanZ = Math.cos(seed * 2.3) * 0.42;
 
-    const tHigh = new THREE.Mesh(heroHighGeo, barkMat);
-    tHigh.position.set(-Math.sin(lean) * 1.1, 3.3, 0);
-    tHigh.rotation.z = -lean * 0.8;
-    grp.add(tHigh);
+    // Curved gnarled Sonamu / Sakura trunk using CatmullRomCurve3 + TubeGeometry
+    const trunkCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, -0.25, 0),
+      new THREE.Vector3(leanX * 0.55, 1.35, leanZ * 0.5),
+      new THREE.Vector3(leanX * 0.95, 2.85, leanZ * 0.8),
+      new THREE.Vector3(leanX * 0.45, 4.35, leanZ * 0.35)
+    ]);
+    const trunkMesh = new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 12, 0.29, 8, false), barkMat);
+    trunkMesh.castShadow = true;
+    grp.add(trunkMesh);
+
+    // Flared root buttresses grounding the trunk into the earth
+    for (let r = 0; r < 4; r++) {
+      const ra = (r / 4) * Math.PI * 2 + seed;
+      const root = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.24, 0.95, 6), barkMat);
+      root.position.set(Math.cos(ra) * 0.26, 0.2, Math.sin(ra) * 0.26);
+      root.rotation.z = -Math.cos(ra) * 0.52;
+      root.rotation.x = Math.sin(ra) * 0.52;
+      grp.add(root);
+    }
 
     const mA = isBlossom ? blossomPink : pineDark;
     const mB = isBlossom ? blossomPale : pineLight;
-    for (let b = 0; b < 3; b++) {
-      const ang = (b / 3) * Math.PI * 2 + Math.random() * 0.6;
-      const br = new THREE.Mesh(heroBranchGeo, barkMat);
-      br.position.set(Math.cos(ang) * 0.85, 4.1 + b * 0.32, Math.sin(ang) * 0.85);
-      br.rotation.z = -Math.cos(ang) * 0.85;
-      br.rotation.x = Math.sin(ang) * 0.85;
-      grp.add(br);
+    const topOrigin = new THREE.Vector3(leanX * 0.55, 3.85, leanZ * 0.42);
 
-      const canopy = new THREE.Mesh(heroCanopyGeo, b % 2 === 0 ? mA : mB);
-      canopy.scale.set(1.38 - b * 0.08, 0.52, 1.32 - b * 0.08);
-      canopy.position.set(Math.cos(ang) * 1.45, 4.65 + b * 0.48, Math.sin(ang) * 1.45);
-      canopy.castShadow = b === 0;
-      grp.add(canopy);
+    // 4 spreading curved limbs each topped by paired layered foliage clouds
+    for (let b = 0; b < 4; b++) {
+      const ang = (b / 4) * Math.PI * 2 + seed * 0.7;
+      const reach = 1.85 + (b % 2) * 0.45;
+      const endY = 4.55 + (b % 3) * 0.42;
+      const endPt = new THREE.Vector3(
+        topOrigin.x + Math.cos(ang) * reach,
+        endY,
+        topOrigin.z + Math.sin(ang) * reach
+      );
+      const midPt = new THREE.Vector3(
+        topOrigin.x + Math.cos(ang) * reach * 0.55,
+        endY - 0.15,
+        topOrigin.z + Math.sin(ang) * reach * 0.55
+      );
+      const bCurve = new THREE.CatmullRomCurve3([topOrigin.clone().add(new THREE.Vector3(0, -0.3 + b * 0.14, 0)), midPt, endPt]);
+      const branch = new THREE.Mesh(new THREE.TubeGeometry(bCurve, 6, 0.11, 6, false), barkMat);
+      grp.add(branch);
+
+      const mainCloud = new THREE.Mesh(heroCloudGeo, b % 2 === 0 ? mA : mB);
+      mainCloud.position.copy(endPt).add(new THREE.Vector3(0, 0.35, 0));
+      mainCloud.rotation.y = ang;
+      mainCloud.scale.setScalar(0.95 + (b % 2) * 0.18);
+      mainCloud.castShadow = b < 2;
+      grp.add(mainCloud);
+
+      const subCloud = new THREE.Mesh(heroCloudGeo, b % 2 === 0 ? mB : mA);
+      subCloud.position.copy(endPt).add(new THREE.Vector3(Math.cos(ang + 0.5) * 0.65, 0.62, Math.sin(ang + 0.5) * 0.65));
+      subCloud.scale.setScalar(0.66);
+      grp.add(subCloud);
     }
 
-    const crown = new THREE.Mesh(heroCanopyGeo, mB);
-    crown.scale.set(1.25, 0.48, 1.22);
-    crown.position.set(0, 5.7, 0);
-    grp.add(crown);
+    // Layered crown cap
+    const crownA = new THREE.Mesh(heroCloudGeo, mA);
+    crownA.position.set(leanX * 0.4, 5.55, leanZ * 0.3);
+    crownA.scale.set(1.12, 0.92, 1.08);
+    const crownB = new THREE.Mesh(heroCloudGeo, mB);
+    crownB.position.set(leanX * 0.4 + 0.35, 5.95, leanZ * 0.3 - 0.25);
+    crownB.scale.set(0.78, 0.82, 0.78);
+    grp.add(crownA, crownB);
 
     grp.position.set(x, y, z);
     overworldGroup.add(grp);
     addCircleCol(x, z, 0.58);
   }
 
-  // Iconic Sculpted Hero Cherry Blossoms & Red Pines framing Miryang Village Square & Shrine
+  // Iconic Sculpted Hero Cherry Blossoms & Red Pines cleanly framing Miryang Village (zero Hanok clipping!)
   [
-    [20.5, 24.5, true],
-    [-19.5, 25.5, true],
-    [18.5, 8.5, true],
-    [-18.5, 8.5, true],
-    [8.5, 35.5, true],
-    [-10.5, 36.5, true],
-    [15.5, 16.5, false],
-    [-15.5, 12.5, false]
-  ].forEach(([tx, tz, isBlossom]) => placeHeroSculptedTree(tx, tz, isBlossom));
+    [21.5, 24.0, true, 1.1],
+    [-20.5, 24.5, true, 2.3],
+    [18.5, 6.5, true, 3.4],
+    [-18.5, 6.5, true, 4.7],
+    [8.8, 37.5, true, 5.2],
+    [-9.2, 37.5, true, 6.1],
+    [22.5, 13.0, false, 7.5],
+    [-21.5, 13.5, false, 8.9]
+  ].forEach(([tx, tz, isBlossom, sd]) => placeHeroSculptedTree(tx, tz, isBlossom, sd));
 
-  // Instanced Outer Forest Trees (Korean Red Pines + Cherry Blossoms = 5 total draw calls!)
-  const fTrunkGeo = new THREE.CylinderGeometry(0.2, 0.42, 4.8, 7);
-  fTrunkGeo.translate(0, 2.4, 0);
-  const fLowCanGeo = new THREE.DodecahedronGeometry(2.35, 1);
-  fLowCanGeo.scale(1.28, 0.52, 1.24);
-  fLowCanGeo.translate(0, 4.6, 0);
-  const fTopCanGeo = new THREE.DodecahedronGeometry(1.7, 1);
-  fTopCanGeo.scale(1.25, 0.5, 1.2);
-  fTopCanGeo.translate(0, 5.85, 0);
+  // Instanced Outer Forest Trees (organic sculpted canopies with subtle wind sway)
+  const fTrunkGeo = new THREE.CylinderGeometry(0.18, 0.42, 4.9, 8);
+  fTrunkGeo.translate(0, 2.45, 0);
+  const fLowCanGeo = makeOrganicFoliageGeo(2.35);
+  fLowCanGeo.translate(0, 4.7, 0);
+  const fTopCanGeo = makeOrganicFoliageGeo(1.65);
+  fTopCanGeo.translate(0.25, 5.9, -0.15);
 
   const forestTrunks = new THREE.InstancedMesh(fTrunkGeo, barkMat, 100);
   const pineLowInst = new THREE.InstancedMesh(fLowCanGeo, pineDark, 80);
@@ -459,7 +552,7 @@ export function buildFoliageAndNature() {
       y < 1.3 ||
       Math.abs(x) < 10 ||
       (Math.abs(x) < 32 && z < -54) ||
-      Math.hypot(x, z - 22) < 24 ||
+      Math.hypot(x, z - 22) < 25 ||
       Math.hypot(x - 70, z + 30) < 20 ||
       Math.hypot(x + 64, z + 24) < 13 ||
       Math.hypot(x + 54, z + 56) < 11
@@ -494,25 +587,36 @@ export function buildFoliageAndNature() {
   blosTopInst.count = blI;
   overworldGroup.add(forestTrunks, pineLowInst, pineTopInst, blosLowInst, blosTopInst);
 
-  // 5. Instanced Textured Mossy Granite Boulders + Instanced Riverside Reeds
+  // 5. Instanced Sculpted Mossy Granite Boulders + Instanced Riverside Reeds
   const rockMat = new THREE.MeshStandardMaterial({
     map: TEX.stone,
-    bumpMap: TEX.stoneBump,
-    bumpScale: 0.2,
-    color: 0x7c8279,
+    normalMap: TEX.stoneNormal,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughnessMap: TEX.stoneRough,
+    color: 0x7d8479,
     roughness: 0.9
   });
-  const rockInst = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 1), rockMat, 48);
+  const boulderGeo = new THREE.IcosahedronGeometry(1, 2);
+  const bp = boulderGeo.attributes.position;
+  for (let i = 0; i < bp.count; i++) {
+    const vx = bp.getX(i);
+    const vy = bp.getY(i);
+    const vz = bp.getZ(i);
+    const n = 1.0 + Math.sin(vx * 3.1 + vy * 2.2) * 0.14 + Math.cos(vz * 2.8 - vx * 1.9) * 0.11;
+    bp.setXYZ(i, vx * n, vy * n * (vy < 0 ? 0.65 : 0.9), vz * n);
+  }
+  boulderGeo.computeVertexNormals();
+  const rockInst = new THREE.InstancedMesh(boulderGeo, rockMat, 48);
   let ri = 0;
   for (let i = 0; i < 70 && ri < 48; i++) {
     const x = (Math.random() - 0.5) * 220;
     const z = (Math.random() - 0.5) * 220;
     const y = getGroundHeight(x, z);
-    if (y < 1.1 || Math.abs(x) < 10 || Math.hypot(x, z - 22) < 22) continue;
+    if (y < 1.1 || Math.abs(x) < 10 || Math.hypot(x, z - 22) < 23) continue;
     const r = 0.85 + Math.random() * 1.15;
-    dummy.position.set(x, y + r * 0.32, z);
-    dummy.rotation.set(Math.random(), Math.random(), Math.random());
-    dummy.scale.set(r * 1.25, r * 0.72, r * 1.1);
+    dummy.position.set(x, y + r * 0.25, z);
+    dummy.rotation.set(Math.random() * 0.4, Math.random() * 6.28, Math.random() * 0.4);
+    dummy.scale.set(r * 1.25, r * 0.76, r * 1.12);
     dummy.updateMatrix();
     rockInst.setMatrixAt(ri++, dummy.matrix);
     addCircleCol(x, z, r * 0.92);
@@ -523,7 +627,7 @@ export function buildFoliageAndNature() {
   // Instanced Riverside Reeds lining both riverbanks (with GPU wind sway)
   const reedMat = new THREE.MeshStandardMaterial({ color: 0x4b7440, roughness: 0.85 });
   applyWindSway(reedMat, 0.16);
-  const reedInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.08, 1.45, 5), reedMat, 64);
+  const reedInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.075, 1.5, 6), reedMat, 64);
   let rdi = 0;
   for (let z = -64; z <= 64 && rdi < 62; z += 4.5) {
     if (Math.abs(z + 2) < 4 || Math.abs(z - 6) < 3) continue;
@@ -540,18 +644,36 @@ export function buildFoliageAndNature() {
   reedInst.count = rdi;
   overworldGroup.add(reedInst);
 
-  // 6. Swimming River Koi + Lotus Pads + Floating Glowing Yudeung Lanterns
-  const koiGeo = new THREE.ConeGeometry(0.18, 0.8, 6);
+  // 6. Sculpted Swimming River Koi (tapered fish body + forked tail fin) + Lotus Pads
+  const koiBodyPts = [
+    new THREE.Vector2(0.01, -0.38),
+    new THREE.Vector2(0.09, -0.22),
+    new THREE.Vector2(0.16, 0.04),
+    new THREE.Vector2(0.15, 0.22),
+    new THREE.Vector2(0.09, 0.34),
+    new THREE.Vector2(0.01, 0.4)
+  ];
+  const koiBodyGeo = new THREE.LatheGeometry(koiBodyPts, 10);
+  koiBodyGeo.rotateX(Math.PI / 2);
+  const koiTailGeo = new THREE.ConeGeometry(0.14, 0.26, 4);
+  koiTailGeo.scale(0.28, 1, 1);
+  koiTailGeo.rotateX(-Math.PI / 2);
   for (let i = 0; i < 10; i++) {
-    const koi = new THREE.Mesh(
-      koiGeo,
-      new THREE.MeshStandardMaterial({ color: i % 2 ? 0xf97316 : 0xfef3c7, emissive: 0x451a03, roughness: 0.3 })
-    );
-    koi.rotation.x = Math.PI / 2;
+    const koiGrp = new THREE.Group();
+    const koiMat = new THREE.MeshStandardMaterial({
+      color: i % 2 ? 0xf97316 : 0xfef3c7,
+      emissive: 0x451a03,
+      emissiveIntensity: 0.2,
+      roughness: 0.25
+    });
+    const body = new THREE.Mesh(koiBodyGeo, koiMat);
+    const tail = new THREE.Mesh(koiTailGeo, koiMat);
+    tail.position.z = -0.44;
+    koiGrp.add(body, tail);
     const z = -26 + i * 7;
-    koi.position.set(riverCenterX(z), WATER_Y + 0.05, z);
-    overworldGroup.add(koi);
-    koiFish.push({ mesh: koi, baseZ: z, phase: Math.random() * 6.28 });
+    koiGrp.position.set(riverCenterX(z), WATER_Y + 0.04, z);
+    overworldGroup.add(koiGrp);
+    koiFish.push({ mesh: koiGrp, tail, baseZ: z, phase: Math.random() * 6.28 });
   }
 
   const lotusPadMat = new THREE.MeshStandardMaterial({ color: 0x2b7a4f, roughness: 0.65 });
@@ -658,9 +780,14 @@ export function updateKoiFish(dt) {
   TEX.waterBump.offset.y -= dt * 0.14;
 
   for (const k of koiFish) {
-    k.phase += dt * 1.2;
-    k.mesh.position.z = k.baseZ + Math.sin(k.phase) * 3.5;
-    k.mesh.position.x = riverCenterX(k.mesh.position.z) + Math.cos(k.phase) * 1.8;
+    const prevX = k.mesh.position.x;
+    const prevZ = k.mesh.position.z;
+    k.phase += dt * 1.25;
+    const nextZ = k.baseZ + Math.sin(k.phase) * 3.5;
+    const nextX = riverCenterX(nextZ) + Math.cos(k.phase) * 1.8;
+    k.mesh.position.set(nextX, WATER_Y + 0.04, nextZ);
+    k.mesh.rotation.y = Math.atan2(nextX - prevX, nextZ - prevZ);
+    if (k.tail) k.tail.rotation.y = Math.sin(k.phase * 7.5) * 0.35;
   }
 
   for (const rl of riverLanterns) {

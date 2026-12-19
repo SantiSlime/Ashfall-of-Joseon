@@ -83,7 +83,7 @@ const AMBIENT_DEFS = [
       dawn: [{ x: 3.2, z: 24.5, act: 'Reciting morning classics' }, { x: 8.5, z: 28.5, act: 'Discussing court news' }],
       day: [{ x: 1.5, z: -38.0, act: 'Traveling the Royal Road' }, { x: 5.5, z: 24.0, act: 'Studying village inscriptions' }],
       dusk: [{ x: -19.0, z: 3.0, act: 'Admiring dusk over the river' }],
-      night: [{ x: 2.8, z: 27.2, act: 'Reading scrolls by the Waystone' }]
+      night: [{ x: 2.4, z: 22.8, act: 'Reading scrolls by the Waystone' }]
     },
     chatter: {
       dawn: ['The ancients wrote of Five-Element harmony: Water, Wood, Fire.', 'Lady Yoon Seo-ha knows more about Gyeongbok than she lets on.'],
@@ -167,7 +167,7 @@ const AMBIENT_DEFS = [
       dawn: [{ x: 5.2, z: 27.0, act: 'Arranging celadon bowls' }],
       day: [{ x: 5.2, z: 27.0, act: 'Calling to market shoppers' }, { x: -5.2, z: 27.0, act: 'Trading silk bolts' }],
       dusk: [{ x: 5.5, z: 23.0, act: 'Greeting Night Market arrivals' }],
-      night: [{ x: 5.0, z: 22.8, act: 'Admiring Peddler Im’s rare curios' }]
+      night: [{ x: 1.4, z: 29.0, act: 'Admiring Peddler Im’s rare curios' }]
     },
     chatter: {
       dawn: ['Finest Miryang silk and celadon bowls!', 'Trade slowed since the outbreak began...'],

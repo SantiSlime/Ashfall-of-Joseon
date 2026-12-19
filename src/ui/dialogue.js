@@ -158,7 +158,7 @@ export function openNpcDialogue(npc) {
     facing: Math.atan2(state.player.x - npc.x, state.player.z - npc.z)
   };
 
-  // Pre-Outbreak Prologue (Eve of Ash) dedicated narrative & tutorial dialogues!
+  // Pre-Outbreak Prologue (Eve of Ash) dedicated narrative & structured training dialogues!
   if (isPrologueActive()) {
     if (npc.id === 'seoyeon' && state.prologueStep === 5) {
       triggerOutbreakClimax();
@@ -169,10 +169,10 @@ export function openNpcDialogue(npc) {
         'Scout Jin-ho',
         'Miryang Watch Captain · Lantern Eve',
         '정',
-        'There you are! Fine autumn morning for Lantern Eve, isn’t it? You’ve noticed the golden Objective Beacon and Guiding Qi Wind (H / 🌬️)—whenever you wonder where to go in Joseon, let the wind guide your footsteps.\n\nBefore tonight’s lanterns are lit, let’s run a quick drill at the Sparring Post right beside us: test your Hwando blade, Hot-Swap (X) to your Gakgung horn bow, and shift between Blue Dragon and White Tiger stances (R)!',
+        'There you are! Fine autumn morning for Lantern Eve—and glad to see you mastered Guiding Qi Wind (H / 🌬️). Whenever you wonder where to head across Joseon, summon the wind to trace a glowing path straight to your goal.\n\nBefore tonight’s lanterns are lit, let’s sharpen your form on the wooden Sparring Post (허수아비) beside us! We’ll walk through 4 core arts one step at a time:\n1) Hwando saber combos & Stamina management\n2) Mid-combo Weapon Hot-Swap (X / SWAP) to your Gakgung Horn Bow\n3) Vertical Gakgung archery from range\n4) Shifting between Blue Dragon (speed) & White Tiger (heavy posture break) stances (R)!',
         [
           {
-            label: 'BEGIN COMBAT DRILLS!',
+            label: 'BEGIN WEAPON & STANCE DRILLS!',
             primary: true,
             fn: () => {
               closeDialogue();
@@ -192,8 +192,8 @@ export function openNpcDialogue(npc) {
     if (npc.id === 'jinho' && (state.prologueStep === 1 || state.prologueStep === 2)) {
       const tipText =
         state.prologueStep === 1
-          ? 'Step up to the wooden Sparring Post right here! Strike with your Hwando (Left-Click / STRIKE), Hot-Swap (X / SWAP) to your Gakgung bow, fire an arrow, and switch your Martial Stance (R).'
-          : 'Now watch for the dummy’s golden flash! Dodge (Space), Chyeonaegi Parry (Right-Click / K), cast a Qi Skill (1–3), unleash your glowing 100% Qi Ultimate (V / 각성), and summon Healer Seo-yeon’s Assist (G / ALLY)!';
+          ? 'Follow each active lesson card at the top of your screen beside the Sparring Post:\n• STRIKE (Left-Click) chains curved Hwando combos that build Qi and spend Stamina.\n• SWAP (X) hot-swaps mid-combo to your Off-Hand Gakgung Horn Bow.\n• SHOOT looses vertical Qi arrows from 16.5m away.\n• STANCE (R) toggles Blue Dragon (speed & Qi) vs. White Tiger (+20% ATK & +55% Posture Break).'
+          : 'Real Joseon battles punish reckless button-mashing! Practice all 5 defensive & Qi techniques on the Sparring Post:\n• DODGE (Space) through strikes or Crimson Unblockable rings to trigger SHADOWSTEP.\n• PARRY (Right-Click / K) during a GOLDEN telegraph ring to negate damage, reflect orbs & break Posture for a 2.25× Execution!\n• QI SKILLS (1–3), 100% Qi AWAKENING ULTIMATE (V / 각성), and ALLY ASSIST (G) turn the tide against bosses.';
       openDialogue(
         'Scout Jin-ho',
         'Miryang Watch Captain · Training Drills',
@@ -205,11 +205,33 @@ export function openNpcDialogue(npc) {
       );
       return;
     }
+    if (npc.id === 'jang' && state.prologueStep === 4) {
+      openDialogue(
+        'Master Jang',
+        'Royal Blacksmith · Forge & Martial Arts',
+        '장',
+        'Fine ore you hauled back! Open your Forge menu (CRAFT / C) to either craft a Blight-Ward Elixir / new weapon, OR switch to the TEMPER tab to reinforce your blade to +1 using Iron & Coal.\n\nThen open your Satchel (BAG / I) → SKILLS tab and spend your Martial Skill Point to unlock a permanent passive technique!',
+        [
+          {
+            label: 'OPEN FORGE & ALCHEMY (C)',
+            primary: true,
+            fn: () => {
+              closeDialogue();
+              openModal('craft', 'recipes');
+            }
+          },
+          { label: 'I UNDERSTAND', fn: closeDialogue }
+        ],
+        'jang',
+        focus
+      );
+      return;
+    }
     if (npc.id === 'seoyeon' && state.prologueStep < 5) {
       const seoText =
         state.prologueStep === 3
-          ? 'Thank you for helping prepare Lantern Eve remedies! Follow the glowing 3D Beacon to pluck Moon-Root Ginseng, mine an Iron Vein near Master Jang’s smithy, and angle a Spirit Koi down at Miryang Dock.'
-          : 'Good morning! Captain Jin-ho is waiting by Miryang Square for your morning drills. Come see me once your preparations are done and the Lantern Eve dusk settles!';
+          ? 'Thank you for helping gather supplies before dusk! Follow the golden 3D Beacon step by step:\n1) Pluck Moon-Root Ginseng for healing & buff elixirs.\n2) Mine a sparkling Miryang Iron Vein (tap STRIKE inside the golden resonance zone for double ore!).\n3) Angle a Spirit Koi at Miryang River Dock by reeling inside the glowing band.'
+          : 'Good morning! Captain Jin-ho is waiting right beside Miryang Square to walk you through your blade, bow, stance, and deflect drills. Come see me once your preparations are complete and Lantern Eve dusk arrives!';
       openDialogue(
         'Healer Seo-yeon',
         'Royal Physician · Eve of Lanterns',
