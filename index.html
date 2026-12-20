@@ -24,24 +24,92 @@
 
   <!-- TITLE SCREEN -->
   <div id="title-screen">
-    <div class="hanji-scroll" style="max-width:520px; width:100%; border-radius:14px; padding:26px 22px; text-align:center;">
-      <div style="display:flex; align-items:center; justify-content:center; gap:10px; margin-bottom:6px;">
+    <div class="hanji-scroll" style="max-width:536px; width:100%; border-radius:14px; padding:22px 22px 24px; text-align:center;">
+      <!-- Panoramic Joseon Sumukhwa Ink-Wash & Harvest Moon Artwork -->
+      <div class="title-art-banner" aria-hidden="true">
+        <svg viewBox="0 0 520 118" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="tSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#191c34"/>
+              <stop offset="55%" stop-color="#352a48"/>
+              <stop offset="100%" stop-color="#6b3738"/>
+            </linearGradient>
+            <radialGradient id="tMoon" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#fff4d2"/>
+              <stop offset="58%" stop-color="#f6c778"/>
+              <stop offset="100%" stop-color="#e36d45" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="tMist" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f6d58e" stop-opacity="0.22"/>
+              <stop offset="100%" stop-color="#14100d" stop-opacity="0.95"/>
+            </linearGradient>
+          </defs>
+          <rect width="520" height="118" fill="url(#tSky)"/>
+          <!-- Harvest Moon Glow & Disc -->
+          <circle cx="260" cy="46" r="48" fill="url(#tMoon)" opacity="0.62"/>
+          <circle cx="260" cy="46" r="24" fill="#fff3d0" opacity="0.94"/>
+          <!-- Drifting Anime Cloud Ribbons -->
+          <path d="M18 32 Q62 22 108 32 Q140 38 176 30 L176 36 Q135 42 98 36 Q56 30 18 36 Z" fill="#f7d6a5" opacity="0.22"/>
+          <path d="M332 28 Q376 18 424 27 Q462 34 504 24 L504 30 Q462 39 418 32 Q374 26 332 34 Z" fill="#f7d6a5" opacity="0.24"/>
+          <!-- Distant Sansuhwa Mountain Silhouettes -->
+          <path d="M0 98 L44 58 L84 74 L138 42 L198 76 L246 60 L306 72 L364 38 L422 68 L472 50 L520 82 L520 118 L0 118 Z" fill="#232036" opacity="0.88"/>
+          <path d="M0 106 L64 78 L118 88 L174 68 L228 92 L292 82 L352 66 L418 90 L476 74 L520 96 L520 118 L0 118 Z" fill="#181520"/>
+          <!-- Miryang Curved Joseon Pavilion Silhouette (Left) -->
+          <g fill="#120e10" stroke="#d9ae59" stroke-width="0.65" stroke-opacity="0.55">
+            <path d="M214 78 Q260 66 306 78 L298 83 L222 83 Z"/>
+            <path d="M226 67 Q260 56 294 67 L288 71 L232 71 Z"/>
+            <rect x="234" y="83" width="4" height="16"/><rect x="258" y="83" width="4" height="16"/><rect x="282" y="83" width="4" height="16"/>
+            <rect x="220" y="98" width="80" height="6" rx="1"/>
+          </g>
+          <!-- Warm Lantern Glow inside Pavilion -->
+          <circle cx="260" cy="89" r="9" fill="#ff9e44" opacity="0.34"/>
+          <circle cx="260" cy="89" r="3" fill="#ffeec2"/>
+          <!-- 5-Tier Pagoda Spire Silhouette (Right Ridge) -->
+          <g fill="#141118" stroke="#d9ae59" stroke-width="0.5" stroke-opacity="0.45">
+            <polygon points="390,46 392,55 388,55"/>
+            <polygon points="382,56 398,56 395,60 385,60"/>
+            <polygon points="380,62 400,62 396,66 384,66"/>
+            <polygon points="378,68 402,68 398,73 382,73"/>
+            <polygon points="376,75 404,75 400,80 380,80"/>
+            <rect x="383" y="80" width="14" height="14"/>
+          </g>
+          <!-- Sweeping Foreground Cherry Blossom Branches & Petals -->
+          <path d="M0 18 Q56 28 112 16 Q138 11 160 22" fill="none" stroke="#160f10" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M520 14 Q468 28 420 19 Q394 14 374 25" fill="none" stroke="#160f10" stroke-width="2.8" stroke-linecap="round"/>
+          <g fill="#f7b7cd">
+            <circle cx="54" cy="24" r="4.2" opacity="0.9"/><circle cx="76" cy="21" r="3.4" opacity="0.85"/><circle cx="96" cy="18" r="4.6" opacity="0.92"/>
+            <circle cx="122" cy="15" r="3.6" opacity="0.85"/><circle cx="146" cy="19" r="3.2" opacity="0.82"/>
+            <circle cx="468" cy="22" r="4.4" opacity="0.9"/><circle cx="442" cy="21" r="3.5" opacity="0.85"/><circle cx="416" cy="18" r="4.2" opacity="0.9"/>
+            <circle cx="388" cy="21" r="3.2" opacity="0.8"/>
+            <!-- Drifting Embers & Sakura Petals -->
+            <ellipse cx="182" cy="42" rx="2.6" ry="1.3" transform="rotate(-24 182 42)" opacity="0.78"/>
+            <ellipse cx="332" cy="48" rx="2.4" ry="1.2" transform="rotate(28 332 48)" opacity="0.76"/>
+            <ellipse cx="212" cy="30" rx="2.0" ry="1.0" transform="rotate(14 212 30)" fill="#ff8f54" opacity="0.85"/>
+            <ellipse cx="308" cy="34" rx="2.2" ry="1.1" transform="rotate(-18 308 34)" fill="#ff8f54" opacity="0.82"/>
+          </g>
+          <!-- Valley Mist & Golden River Shimmer -->
+          <rect x="0" y="96" width="520" height="22" fill="url(#tMist)"/>
+          <line x1="226" y1="108" x2="294" y2="108" stroke="#f6d58e" stroke-width="1.2" opacity="0.55" stroke-dasharray="14 6 8 5"/>
+          <line x1="238" y1="113" x2="282" y2="113" stroke="#7ee0c3" stroke-width="0.9" opacity="0.45" stroke-dasharray="10 5"/>
+        </svg>
+      </div>
+      <div style="display:flex; align-items:center; justify-content:center; gap:10px; margin-bottom:5px;">
         <span class="dojang-seal" style="padding:4px 7px; font-size:12px;">재의 조선</span>
         <span class="font-cinzel" style="font-size:11px; letter-spacing:0.22em; color:var(--gold);">JOSEON ACTION-RPG SAGA</span>
       </div>
-      <h1 class="font-cinzel" style="margin:4px 0 8px; font-size:clamp(26px, 6vw, 40px); font-weight:800; color:var(--hanji); letter-spacing:0.08em; text-shadow:0 4px 16px rgba(0,0,0,0.8);">
+      <h1 class="font-cinzel" style="margin:2px 0 6px; font-size:clamp(24px, 5.6vw, 38px); font-weight:800; color:var(--hanji); letter-spacing:0.08em; text-shadow:0 4px 16px rgba(0,0,0,0.8);">
         ASHFALL OF JOSEON
       </h1>
-      <div style="height:1px; width:64%; margin:10px auto 14px; background:linear-gradient(90deg, transparent, var(--gold), transparent);"></div>
-      <p style="margin:0 0 18px; font-size:15px; line-height:1.52; color:var(--hanji-dim);">
+      <div class="hanji-divider"><span>✦</span></div>
+      <p style="margin:0 0 16px; font-size:14.8px; line-height:1.5; color:var(--hanji-dim);">
         On <strong style="color:var(--gold-bright);">Day 1</strong> of the outbreak, a mysterious ember-fever strikes Miryang—turning victims to ash in <strong style="color:#f27268;">seven days</strong>.
         Walk untouched through the blaze: delve into Joseon vaults, switch between <strong style="color:var(--jade-bright);">Blue Dragon</strong> &amp; <strong style="color:var(--gold-bright);">White Tiger</strong> steel, forge Relics through life skills, deepen Inyeon bonds, and expose the conspiracy reaching Gyeongbok’s throne.
       </p>
       <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-        <button id="btn-continue" class="vermilion-btn font-cinzel" style="display:none; padding:12px 24px; border-radius:10px; font-size:13px; font-weight:700; letter-spacing:0.12em;">CONTINUE SAGA</button>
-        <button id="btn-new-game" class="gilded-btn font-cinzel" style="padding:12px 26px; border-radius:10px; font-size:13px; font-weight:700; letter-spacing:0.12em; color:var(--gold-bright);">BEGIN JOURNEY</button>
+        <button id="btn-continue" class="vermilion-btn font-cinzel" style="display:none; padding:11px 24px; border-radius:10px; font-size:13px; font-weight:700; letter-spacing:0.12em;">CONTINUE SAGA</button>
+        <button id="btn-new-game" class="gilded-btn font-cinzel" style="padding:11px 26px; border-radius:10px; font-size:13px; font-weight:700; letter-spacing:0.12em; color:var(--gold-bright);">BEGIN JOURNEY</button>
       </div>
-      <p style="margin:15px 0 0; font-size:11.5px; line-height:1.5; color:#9e8e74;">
+      <p style="margin:13px 0 0; font-size:11px; line-height:1.48; color:#9e8e74;">
         Mobile: Left Thumb Floating Stick · Drag Orbit · Bottom-Center Tactical Dock · Right-Thumb Combat Fan<br/>
         PC: WASD · Middle-Drag Orbit · Left-Click Strike · Right-Click/K Parry · Space Dodge · X Swap · R Stance · V Ult · G Ally · H Qi Wind · E Interact
       </p>
@@ -51,7 +119,7 @@
   <!-- NARRATIVE INTRO CHRONICLE SCREEN (4-Slide Pre-Outbreak Story Sequence) -->
   <div id="intro-screen" style="display:none;">
     <div class="hanji-scroll" style="max-width:600px; width:100%; border-radius:14px; padding:24px 22px;">
-      <div style="display:flex; align-items:center; gap:14px; margin-bottom:12px;">
+      <div style="display:flex; align-items:center; gap:14px; margin-bottom:10px;">
         <div id="intro-portrait" style="flex-shrink:0;"></div>
         <div style="text-align:left; flex:1;">
           <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
@@ -63,7 +131,7 @@
           </h2>
         </div>
       </div>
-      <div style="height:1px; width:100%; margin:0 0 14px; background:linear-gradient(90deg, transparent, var(--gold), transparent);"></div>
+      <div class="hanji-divider" style="width:100%; margin:8px 0 14px;"><span>✦</span></div>
       <p id="intro-body" style="margin:0 0 18px; font-size:16px; line-height:1.62; color:var(--hanji); white-space:pre-line; text-align:left;"></p>
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
         <div id="intro-progress" style="display:flex; gap:7px; align-items:center;"></div>
@@ -106,18 +174,22 @@
             </div>
           </button>
           <button id="btn-guiding-wind" class="lacquer-panel wind-btn" title="Release 3D Guiding Qi Wind toward Objective (Key H)">
-            <span>🌬️</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="1.9" stroke-linecap="round">
+              <path d="M3 9.5C6.5 9.5 8.5 7 12 7C14.8 7 16.5 5.6 16.5 4.2C16.5 3.1 15.6 2.4 14.5 2.4C13.4 2.4 12.6 3.1 12.6 4.1"/>
+              <path d="M2 13.5H17.5C19.6 13.5 21.2 12.1 21.2 10.3C21.2 8.7 19.8 7.5 18.2 7.5C16.9 7.5 15.9 8.3 15.7 9.4" stroke="#f6d58e"/>
+              <path d="M5 17.5H13.5C15.2 17.5 16.4 18.6 16.4 19.9C16.4 21.1 15.4 22 14.1 22C13.1 22 12.3 21.3 12.2 20.4"/>
+            </svg>
           </button>
         </div>
         <div id="buff-bar" class="buff-bar">
           <button id="btn-buff-atk" class="lacquer-panel buff-pill empty" style="display:none;" title="Crimson Tiger Draught (+35% ATK · Key 4)">
-            <span>⚔️</span><span id="buff-val-atk" class="font-cinzel">0</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#f27268" stroke-width="2" stroke-linecap="round"><path d="M19 4L6 17"/><path d="M5 4L18 17"/><path d="M4 15L8 19M20 15L16 19"/></svg><span id="buff-val-atk" class="font-cinzel">0</span>
           </button>
           <button id="btn-buff-def" class="lacquer-panel buff-pill empty" style="display:none;" title="Iron Tortoise Decoction (+12 DEF & -20% DMG · Key 5)">
-            <span>🛡️</span><span id="buff-val-def" class="font-cinzel">0</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="2" stroke-linejoin="round"><path d="M12 3L19 6V12C19 16.8 15.8 19.8 12 21C8.2 19.8 5 16.8 5 12V6L12 3Z"/><circle cx="12" cy="11.5" r="2.2"/></svg><span id="buff-val-def" class="font-cinzel">0</span>
           </button>
           <button id="btn-buff-qi" class="lacquer-panel buff-pill empty" style="display:none;" title="Celadon Spirit Tea (+8 Qi/s · Key 6)">
-            <span>🍵</span><span id="buff-val-qi" class="font-cinzel">0</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="2" stroke-linecap="round"><path d="M5 11H19V13.5C19 17.2 16 20 12 20C8 20 5 17.2 5 13.5V11Z"/><path d="M9 7.5C9 6.2 10 5.5 10 4.2M15 7.5C15 6.2 16 5.5 16 4.2"/></svg><span id="buff-val-qi" class="font-cinzel">0</span>
           </button>
           <button id="btn-leave-dungeon" class="vermilion-btn buff-pill font-cinzel" style="display:none;" title="Return to Joseon Overworld">
             EXIT VAULT
@@ -165,7 +237,9 @@
       <div class="top-right-wrap hud-interactive">
         <div class="minimap-row">
           <button id="btn-time-dial" class="lacquer-panel time-dial" title="Tap to Advance Time (+4h)">
-            <span id="time-icon" style="font-size:15px; line-height:1;">☀️</span>
+            <span id="time-icon" style="display:inline-flex; align-items:center; justify-content:center; height:17px; line-height:1;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4.5" fill="#f6d58e" fill-opacity="0.35"/><path d="M12 2.5V5M12 19V21.5M2.5 12H5M19 12H21.5M5.3 5.3L7.1 7.1M16.9 16.9L18.7 18.7M18.7 5.3L16.9 7.1M7.1 16.9L5.3 18.7"/></svg>
+            </span>
             <span id="time-text" class="font-cinzel" style="font-size:10px; color:var(--gold-bright); font-weight:700; margin-top:2px;">08:30</span>
             <span id="time-phase" class="time-phase" style="font-size:9px; color:var(--hanji-dim);">Morning</span>
           </button>
@@ -180,20 +254,34 @@
         <!-- Streamlined 4-Button Touch-Friendly Menu Bar -->
         <div class="icon-bar">
           <button data-modal="inventory" class="gilded-btn hud-icon-btn" title="Satchel, Martial Skills & Hanbok Dyes (I)">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f0e2c8" stroke-width="1.8"><path d="M6 8h12l1.5 11a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f0e2c8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8.5 7.5C6.5 10 4.5 13 5 16.8C5.4 19.6 8.2 21 12 21C15.8 21 18.6 19.6 19 16.8C19.5 13 17.5 10 15.5 7.5Z" fill="#d9ae59" fill-opacity="0.16"/>
+              <path d="M8.5 7.5L7 4.2L12 5.4L17 4.2L15.5 7.5" stroke="#f6d58e"/>
+              <path d="M7.8 8.4H16.2" stroke="#f27268" stroke-width="1.9"/>
+              <circle cx="12" cy="14" r="2" stroke="#7ee0c3" stroke-width="1.5"/>
+            </svg>
             <span class="tiny-lbl">BAG</span>
             <span id="sp-badge" class="sp-badge">1</span>
           </button>
           <button data-modal="craft" class="gilded-btn hud-icon-btn" title="Forge, Temper, Reforge & Herb Garden (C)">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f0e2c8" stroke-width="1.8"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f0e2c8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 13H18.5C19.6 13 20.6 12.2 21 11.1L17.5 11.1V10.5H8.5C6.5 10.5 4.8 11.4 4 13Z" fill="#d9ae59" fill-opacity="0.22"/>
+              <path d="M8.5 13V17.5L6.5 20H18.5L16.5 17.5V13"/>
+              <path d="M9.5 7.5L14 3.5L16.5 6L12 10" stroke="#f6d58e"/>
+              <path d="M18.8 4.2L19.4 5.8L21 6.4L19.4 7L18.8 8.6L18.2 7L16.6 6.4L18.2 5.8Z" fill="#ff9b42" stroke="none"/>
+            </svg>
             <span class="tiny-lbl">CRAFT</span>
           </button>
           <button data-modal="journal" class="gilded-btn hud-icon-btn" title="Chronicle, Triage, Deduction & Bounties (J)">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9ae59" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 4H18C19.1 4 20 4.9 20 6V17.5C20 19.2 18.6 20.5 17 20.5H6C4.9 20.5 4 19.6 4 18.5V6.5C4 5.1 5.1 4 6.5 4Z" fill="#f0e2c8" fill-opacity="0.14"/>
+              <path d="M7.5 8.5H16.5M7.5 12H15M7.5 15.5H12.5" stroke="#f0e2c8" stroke-width="1.5"/>
+              <rect x="14.2" y="14.2" width="3.6" height="3.6" rx="0.6" fill="#e0463b" stroke="none"/>
+            </svg>
             <span class="tiny-lbl">LORE</span>
           </button>
           <button id="btn-menu-drawer" class="gilded-btn hud-icon-btn" title="More: Bonds, Vaults, Settings, Photo & Audio">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
             <span class="tiny-lbl">MENU</span>
           </button>
         </div>
@@ -213,7 +301,7 @@
             <span>SETTINGS</span>
           </button>
           <button id="btn-drawer-photo" class="gilded-btn drawer-btn font-cinzel" title="HUD-Free Photo Mode (P)">
-            <span>📷</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5C4 7.4 4.9 6.5 6 6.5H8.5L10 4.5H14L15.5 6.5H18C19.1 6.5 20 7.4 20 8.5V17.5C20 18.6 19.1 19.5 18 19.5H6C4.9 19.5 4 18.6 4 17.5V8.5Z"/><circle cx="12" cy="13" r="3.2"/></svg>
             <span>PHOTO</span>
           </button>
           <button id="btn-mute" class="gilded-btn drawer-btn font-cinzel" title="Toggle Audio & Music">
@@ -226,7 +314,10 @@
   </div>
 
   <!-- PHOTO MODE EXIT PILL -->
-  <button id="btn-photo-exit" class="vermilion-btn font-cinzel" style="display:none;">📷 EXIT PHOTO MODE (P)</button>
+  <button id="btn-photo-exit" class="vermilion-btn font-cinzel" style="display:none; align-items:center; gap:7px;">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff8ea" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5C4 7.4 4.9 6.5 6 6.5H8.5L10 4.5H14L15.5 6.5H18C19.1 6.5 20 7.4 20 8.5V17.5C20 18.6 19.1 19.5 18 19.5H6C4.9 19.5 4 18.6 4 17.5V8.5Z"/><circle cx="12" cy="13" r="3.2"/></svg>
+    <span>EXIT PHOTO MODE (P)</span>
+  </button>
 
   <!-- DEDICATED FLOATING CONTEXT INTERACT PILL (Completely separated from Combat Controls!) -->
   <button id="btn-interact" class="vermilion-btn context-glow interact-pill" style="display:none;">
@@ -253,7 +344,7 @@
       <span class="pc-key">G</span>
     </button>
     <button id="btn-elixir" class="dock-btn gilded-btn" style="border-color:var(--jade);" title="Blight-Ward Elixir (Key Q)">
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="1.9"><path d="M10 3h4v2c0 1.2 2 2 2 4.2 0 1.8-1.2 2.8-1.2 3.8s2.2 2 2.2 4.5A4.5 4.5 0 0 1 12 22a4.5 4.5 0 0 1-5-4.5c0-2.5 2.2-3.5 2.2-4.5S8 11 8 9.2C8 7 10 6.2 10 5V3z"/></svg>
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="1.9"><path d="M10 3h4v2c0 1.2 2 2 2 4.2 0 1.8-1.2 2.8-1.2 3.8s2.2 2 2.2 4.5A4.5 4.5 0 0 1 12 22a4.5 4.5 0 0 1-5-4.5c0-2.5 2.2-3.5 2.2-4.5S8 11 8 9.2C8 7 10 6.2 10 5V3z" fill="#7ee0c3" fill-opacity="0.16"/></svg>
       <span id="elixir-count" class="qi-pip" style="background:#0f2922;">3</span>
       <span class="pc-key">Q</span>
     </button>
@@ -262,8 +353,9 @@
   <!-- LEFT-THUMB FLOATING MULTI-TOUCH JOYSTICK -->
   <div id="joystick-capture">
     <div id="joystick-base">
-      <svg class="joy-compass" viewBox="0 0 100 100" style="width:88%; height:88%; position:absolute; opacity:0.45; pointer-events:none;">
+      <svg class="joy-compass" viewBox="0 0 100 100" style="width:88%; height:88%; position:absolute; opacity:0.5; pointer-events:none;">
         <circle cx="50" cy="50" r="46" fill="none" stroke="#d9ae59" stroke-width="1" stroke-dasharray="4 4"/>
+        <circle cx="50" cy="50" r="32" fill="none" stroke="#d9ae59" stroke-width="0.6" opacity="0.45"/>
         <path d="M50 4 L53 12 L47 12 Z M50 96 L53 88 L47 88 Z M4 50 L12 53 L12 47 Z M96 50 L88 53 L88 47 Z" fill="#d9ae59"/>
       </svg>
       <div id="joystick-knob"></div>
@@ -287,7 +379,7 @@
 
     <!-- Clean Quarter-Circle Qi Skill Fan (54px targets with 18-30px separation) -->
     <button id="btn-skill-3" class="c-btn gilded-btn" style="width:54px; height:54px; left:34px; top:92px;" title="Lotus Ward (Key 3)">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f29eb0" stroke-width="1.8"><path d="M12 4c2.5 3.5 3.5 6.5 3.5 9.5a3.5 3.5 0 0 1-7 0C8.5 10.5 9.5 7.5 12 4z"/><path d="M12 17c-4 0-7-2.5-8-6 3 0 5.5 1.5 8 6z"/><path d="M12 17c4 0 7-2.5 8-6-3 0-5.5 1.5-8 6z"/></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f29eb0" stroke-width="1.8"><path d="M12 4c2.5 3.5 3.5 6.5 3.5 9.5a3.5 3.5 0 0 1-7 0C8.5 10.5 9.5 7.5 12 4z" fill="#f29eb0" fill-opacity="0.22"/><path d="M12 17c-4 0-7-2.5-8-6 3 0 5.5 1.5 8 6z"/><path d="M12 17c4 0 7-2.5 8-6-3 0-5.5 1.5-8 6z"/></svg>
       <span class="qi-pip">45</span>
       <span class="pc-key">3</span>
       <svg class="cd-ring" viewBox="0 0 40 40"><circle id="cd-arc-2" cx="20" cy="20" r="18" fill="none" stroke="#f29eb0" stroke-width="2.5" stroke-dasharray="113" stroke-dashoffset="113"/></svg>
@@ -295,7 +387,7 @@
     </button>
 
     <button id="btn-skill-1" class="c-btn gilded-btn" style="width:54px; height:54px; left:100px; top:56px;" title="Crescent Cleave (Key 1)">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="1.9"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="1.9"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="#f6d58e" fill-opacity="0.22"/></svg>
       <span class="qi-pip">25</span>
       <span class="pc-key">1</span>
       <svg class="cd-ring" viewBox="0 0 40 40"><circle id="cd-arc-0" cx="20" cy="20" r="18" fill="none" stroke="#d9ae59" stroke-width="2.5" stroke-dasharray="113" stroke-dashoffset="113"/></svg>
@@ -303,7 +395,7 @@
     </button>
 
     <button id="btn-skill-2" class="c-btn gilded-btn" style="width:54px; height:54px; left:176px; top:60px;" title="Gale Thrust (Key 2)">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="1.9"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="1.9" stroke-linecap="round"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
       <span class="qi-pip">35</span>
       <span class="pc-key">2</span>
       <svg class="cd-ring" viewBox="0 0 40 40"><circle id="cd-arc-1" cx="20" cy="20" r="18" fill="none" stroke="#7ee0c3" stroke-width="2.5" stroke-dasharray="113" stroke-dashoffset="113"/></svg>
@@ -312,18 +404,20 @@
 
     <!-- Lower Defensive Arc: Dodge & Parry -->
     <button id="btn-dodge" class="c-btn gilded-btn" style="width:58px; height:58px; left:2px; top:166px;" title="Shadowstep Dodge (Space)">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="1.9"><path d="M13 4v4l5 3-5 3v4"/><path d="M4 11h9"/></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7ee0c3" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4v4l5 3-5 3v4"/><path d="M4 11h9"/><path d="M5.5 7.5h4.5M5.5 14.5h4.5" opacity="0.55"/></svg>
       <span class="font-cinzel" style="font-size:8px; color:var(--jade-bright);">DODGE</span>
     </button>
 
     <button id="btn-parry" class="c-btn gilded-btn" style="width:62px; height:62px; left:76px; top:162px; border-color:var(--gold);" title="Chyeonaegi Deflect Parry (Right-Click / Key K)">
-      <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+      <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="1.9" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="#f6d58e" fill-opacity="0.16"/><path d="M9 12l2 2 4-4" stroke-linecap="round"/></svg>
       <span class="font-cinzel" style="font-size:8px; color:var(--gold-bright);">PARRY</span>
     </button>
 
-    <!-- Primary Right-Thumb Anchor: Strike / Thrust / Loose -->
+    <!-- Primary Right-Thumb Anchor: Strike / Thrust / Loose (Dynamically swaps Joseon weapon SVG!) -->
     <button id="btn-attack" class="c-btn vermilion-btn" style="width:86px; height:86px; left:156px; top:136px;">
-      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff6e5" stroke-width="2"><path d="M19 3L5 17"/><path d="M14 3h5v5"/><path d="M4 14l6 6"/><path d="M3 21l3-3"/></svg>
+      <span id="attack-svg" style="display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px;">
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none"><path d="M29.5 4.8C24.4 7.8 18.6 13.4 12.6 20.6L15.4 23.4C22.4 17.2 27.6 11.4 30.8 6.1C31.2 5.4 30.3 4.3 29.5 4.8Z" fill="#fff7e6" stroke="#fff8e8" stroke-width="1.3"/><ellipse cx="13.8" cy="22.2" rx="4.4" ry="1.8" transform="rotate(45 13.8 22.2)" fill="#f6d58e"/><path d="M12.2 23.8L7.4 28.6" stroke="#3c2418" stroke-width="3.2" stroke-linecap="round"/></svg>
+      </span>
       <span id="attack-lbl" class="font-cinzel" style="font-size:9px; font-weight:800; letter-spacing:0.1em;">STRIKE</span>
     </button>
   </div>

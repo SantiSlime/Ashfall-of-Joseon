@@ -3,7 +3,7 @@ import { state } from '../core/state.js';
 import { addCircleCol } from '../world/collision.js';
 import { isNightMarketOpen } from '../world/landmarks.js';
 import { DOCK_X, DOCK_Z, getTerrainHeight } from '../world/topography.js';
-import { createJoseonCharacter } from './characterBuilder.js';
+import { createJoseonCharacter, updateCharacterBlink } from './characterBuilder.js';
 
 export const npcs = [];
 
@@ -306,12 +306,16 @@ export function updateNpcs(dt, player) {
       n.rig.head.rotation.y = lerp(n.rig.head.rotation.y, headTargetY, headSmooth);
       n.rig.head.rotation.x = lerp(n.rig.head.rotation.x, headTargetX, headSmooth);
     }
-    // Gentle breeze sway on Hanbok tails & flowing hair
+    updateCharacterBlink(n.rig, dt);
+    // Gentle breeze sway on Hanbok tails, flowing hair & Norigae tassel
     const breeze = Math.sin(t * 1.35) * 0.055 + Math.cos(t * 0.72) * 0.025;
     if (n.rig.coatTailBack) n.rig.coatTailBack.rotation.x = lerp(n.rig.coatTailBack.rotation.x, 0.04 + breeze, smooth);
     if (n.rig.hairTail) {
       n.rig.hairTail.rotation.x = lerp(n.rig.hairTail.rotation.x, 0.06 + breeze * 1.4, smooth);
       n.rig.hairTail.rotation.z = lerp(n.rig.hairTail.rotation.z, Math.sin(t * 1.1) * 0.05, smooth);
+    }
+    if (n.rig.norigaePivot) {
+      n.rig.norigaePivot.rotation.z = lerp(n.rig.norigaePivot.rotation.z, Math.sin(t * 1.65) * 0.08 + targetTorsoZ * 1.4, smooth);
     }
   }
 }

@@ -1,7 +1,7 @@
 import { overworldGroup } from '../core/scene.js';
 import { state } from '../core/state.js';
 import { getTerrainHeight } from '../world/topography.js';
-import { createJoseonCharacter } from './characterBuilder.js';
+import { createJoseonCharacter, updateCharacterBlink } from './characterBuilder.js';
 
 // 10 Environmental Joseon Villagers, Patrol Guards, Scholars, Herbalists & Children with 24-Hour Daily Routines
 export const ambientNpcs = [];
@@ -376,11 +376,12 @@ export function updateAmbientNpcs(dt, player) {
       );
     }
 
-    // Natural stride bob, gentle forward lean & breathing
+    // Natural stride bob, gentle forward lean, walking shoulder counter-twist & breathing
     const targetTorsoY =
       0.86 + Math.abs(Math.sin(n.stridePhase)) * 0.032 * speedNorm + Math.sin(n.animT * 2.2) * 0.012 * (1 - speedNorm);
     n.rig.torso.position.y = lerp(n.rig.torso.position.y, targetTorsoY, poseSmooth);
     n.rig.torso.rotation.x = lerp(n.rig.torso.rotation.x, 0.07 * speedNorm, poseSmooth);
+    n.rig.torso.rotation.y = lerp(n.rig.torso.rotation.y, -Math.sin(n.stridePhase) * 0.09 * speedNorm, poseSmooth);
 
     // Polite head glance toward protagonist when passing nearby, or gentle nod while chatting
     if (n.rig.head) {
@@ -394,14 +395,19 @@ export function updateAmbientNpcs(dt, player) {
       n.rig.head.rotation.y = lerp(n.rig.head.rotation.y, headY, 1 - Math.exp(-8 * dt));
       n.rig.head.rotation.x = lerp(n.rig.head.rotation.x, isTalking ? Math.sin(n.animT * 4.4) * 0.08 : 0, 1 - Math.exp(-8 * dt));
     }
+    updateCharacterBlink(n.rig, dt);
 
-    // Flowing Hanbok coat tail & hair motion
+    // Flowing Hanbok coat tail, hair & Norigae motion
     const breeze = Math.sin(n.animT * 1.8) * 0.045;
     if (n.rig.coatTailBack) {
       n.rig.coatTailBack.rotation.x = lerp(n.rig.coatTailBack.rotation.x, 0.16 * speedNorm + breeze, poseSmooth);
     }
     if (n.rig.hairTail) {
       n.rig.hairTail.rotation.x = lerp(n.rig.hairTail.rotation.x, 0.22 * speedNorm + breeze * 1.3, poseSmooth);
+    }
+    if (n.rig.norigaePivot) {
+      n.rig.norigaePivot.rotation.x = lerp(n.rig.norigaePivot.rotation.x, -0.22 * speedNorm + Math.sin(n.stridePhase) * 0.12 * speedNorm, poseSmooth);
+      n.rig.norigaePivot.rotation.z = lerp(n.rig.norigaePivot.rotation.z, Math.sin(n.animT * 2.1) * 0.08, poseSmooth);
     }
 
     // Periodic ambient overhead speech bubble when near player

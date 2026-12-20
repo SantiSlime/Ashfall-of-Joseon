@@ -156,10 +156,10 @@ export function createJoseonCharacter(cfg) {
       normalMap: TEX.clothNormal,
       normalScale: new THREE.Vector2(0.75, 0.75),
       roughnessMap: TEX.clothRough,
-      roughness: 0.68,
+      roughness: 0.64,
       side: THREE.DoubleSide
     }),
-    { rimStrength: 0.44, celBlend: 0.48, shadowLift: 0.18 }
+    { rimStrength: 0.46, celBlend: 0.52, shadowLift: 0.20, hairSheen: 0.16 }
   );
   const trimMat = applyAnimeStylize(
     new THREE.MeshStandardMaterial({
@@ -167,15 +167,15 @@ export function createJoseonCharacter(cfg) {
       roughness: 0.30,
       metalness: 0.48
     }),
-    { rimStrength: 0.48, celBlend: 0.35 }
+    { rimStrength: 0.48, celBlend: 0.38 }
   );
   const skinMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({ color: cfg.skin || 0xf4d2b4, roughness: 0.55 }),
-    { rimStrength: 0.32, celBlend: 0.52, shadowLift: 0.16 }
+    new THREE.MeshStandardMaterial({ color: cfg.skin || 0xf4d2b4, roughness: 0.52 }),
+    { rimStrength: 0.36, celBlend: 0.56, shadowLift: 0.18 }
   );
   const hairMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({ color: cfg.hairColor || 0x1a1720, roughness: 0.42, metalness: 0.12 }),
-    { rimStrength: 0.52, celBlend: 0.45, rimColor: 0xdbeafe }
+    new THREE.MeshStandardMaterial({ color: cfg.hairColor || 0x1a1720, roughness: 0.38, metalness: 0.14 }),
+    { rimStrength: 0.56, celBlend: 0.50, hairSheen: 0.52, rimColor: 0xdbeafe }
   );
   const darkMat = applyAnimeStylize(
     new THREE.MeshStandardMaterial({ color: 0x1b1817, roughness: 0.68 }),
@@ -242,6 +242,20 @@ export function createJoseonCharacter(cfg) {
   body.receiveShadow = true;
   attachInkOutline(body, 0.015, 0x1a1312);
   torso.add(body);
+
+  // Swaying Traditional Joseon Norigae (Celadon-Jade Ring & Silk Tassel Waist Pendant!)
+  const norigaePivot = new THREE.Group();
+  norigaePivot.position.set(-0.26, cfg.skirt ? 0.50 : 0.34, 0.24);
+  const nKnot = new THREE.Mesh(new THREE.SphereGeometry(0.032, 7, 7), trimMat);
+  const nJade = new THREE.Mesh(
+    new THREE.TorusGeometry(0.044, 0.014, 6, 12),
+    applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x5cc4aa, roughness: 0.2, metalness: 0.22 }), { rimStrength: 0.45 })
+  );
+  nJade.position.y = -0.065;
+  const nTassel = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.20, 6), crimsonMat);
+  nTassel.position.y = -0.19;
+  norigaePivot.add(nKnot, nJade, nTassel);
+  torso.add(norigaePivot);
 
   // Flowing Curved Flared Dopo Coat Skirt Panels + Rear Silk Dae Waist Sash (sway dynamically!)
   let coatTailBack = null;
@@ -435,44 +449,48 @@ export function createJoseonCharacter(cfg) {
   mouth.position.set(0, -0.095, 0.186);
   head.add(nose, mouth);
 
-  // Large Expressive 3D Anime Eyes (almond sclera + colored iris + dark pupil + curved upper lash + dual glossy white catchlights!)
+  // Large Expressive 3D Anime Eyes grouped inside eyeBlinkGrp for natural periodic anime blinking!
+  const eyeBlinkGrp = new THREE.Group();
+  eyeBlinkGrp.position.y = 0.018;
   for (const sx of [-1, 1]) {
     const ex = sx * 0.072;
     const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), scleraMat);
     sclera.scale.set(1.18, 0.92, 0.45);
-    sclera.position.set(ex, 0.018, 0.182);
+    sclera.position.set(ex, 0.0, 0.182);
 
     const iris = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), irisMat);
     iris.scale.set(0.96, 1.06, 0.42);
-    iris.position.set(ex, 0.015, 0.192);
+    iris.position.set(ex, -0.003, 0.192);
 
     const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), pupilMat);
     pupil.scale.set(0.92, 1.05, 0.35);
-    pupil.position.set(ex, 0.014, 0.198);
+    pupil.position.set(ex, -0.004, 0.198);
 
     // Dual iconic anime glossy white catchlight glints!
     const glintMain = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 6), glintMat);
-    glintMain.position.set(ex - 0.009, 0.027, 0.203);
+    glintMain.position.set(ex - 0.009, 0.009, 0.203);
     const glintSub = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 6, 6), glintMat);
-    glintSub.position.set(ex + 0.009, 0.006, 0.203);
+    glintSub.position.set(ex + 0.009, -0.012, 0.203);
 
     // Dark curved upper eyelash arch framing the anime eye
     const lash = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0065, 5, 10, Math.PI * 0.85), pupilMat);
     lash.rotation.z = Math.PI * 0.075;
-    lash.position.set(ex, 0.022, 0.195);
+    lash.position.set(ex, 0.004, 0.195);
 
-    // Expressive slender anime eyebrow
+    eyeBlinkGrp.add(sclera, iris, pupil, glintMain, glintSub, lash);
+
+    // Expressive slender anime eyebrow & soft coral cheek blush stay fixed on head
     const brow = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.011, 0.012), hairMat);
     brow.position.set(ex, 0.074, 0.188);
     brow.rotation.z = sx < 0 ? 0.08 : -0.08;
 
-    // Subtle soft anime cheek blush
     const blush = new THREE.Mesh(new THREE.CircleGeometry(0.028, 10), blushMat);
     blush.position.set(sx * 0.112, -0.036, 0.172);
     blush.rotation.y = sx * 0.38;
 
-    head.add(sclera, iris, pupil, glintMain, glintSub, lash, brow, blush);
+    head.add(brow, blush);
   }
+  head.add(eyeBlinkGrp);
 
   // Authentic Joseon Headwear
   if (cfg.hat === 'gat') {
@@ -762,6 +780,8 @@ export function createJoseonCharacter(cfg) {
     root,
     torso,
     head,
+    eyeBlinkGrp,
+    norigaePivot,
     hairTail,
     leftArm,
     rightArm,
@@ -777,8 +797,30 @@ export function createJoseonCharacter(cfg) {
     trimMat,
     bladeMat,
     weaponMeshes,
-    handLantern
+    handLantern,
+    blinkTimer: 1.8 + Math.random() * 3.6,
+    blinkProg: 0
   };
+}
+
+// Smooth natural periodic anime eye-blinking (quick close, silky open every 3–5.5s!)
+export function updateCharacterBlink(rig, dt) {
+  if (!rig || !rig.eyeBlinkGrp) return;
+  if (rig.blinkProg > 0) {
+    rig.blinkProg += dt * 7.8;
+    if (rig.blinkProg >= Math.PI) {
+      rig.blinkProg = 0;
+      rig.eyeBlinkGrp.scale.y = 1;
+      rig.blinkTimer = 2.8 + Math.random() * 3.4;
+    } else {
+      rig.eyeBlinkGrp.scale.y = Math.max(0.08, 1 - Math.sin(rig.blinkProg) * 0.92);
+    }
+  } else {
+    rig.blinkTimer -= dt;
+    if (rig.blinkTimer <= 0) {
+      rig.blinkProg = 0.01;
+    }
+  }
 }
 
 let cachedPlayerRig = null;

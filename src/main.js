@@ -63,7 +63,7 @@ import {
   updateDungeonObjects
 } from './dungeons/dungeonSystem.js';
 import { buildAmbientNpcs, updateAmbientNpcs } from './models/ambientNpcs.js';
-import { createPlayerRig, updatePlayerAppearance } from './models/characterBuilder.js';
+import { createPlayerRig, updateCharacterBlink, updatePlayerAppearance } from './models/characterBuilder.js';
 import { buildNpcs, syncPrologueNpcPositions, updateNpcs } from './models/npcs.js';
 import { recordBountyKill } from './quests/bounties.js';
 import { getNearestInteraction, triggerInteraction } from './quests/interactions.js';
@@ -462,10 +462,11 @@ function boot() {
       const targetLean = p.moving ? THREE.MathUtils.clamp(-turnDelta * 0.28, -0.17, 0.17) : 0;
       p.turnLean = THREE.MathUtils.lerp(p.turnLean, targetLean, 1 - Math.exp(-10 * dt));
 
-      let torsoRotX = p.dodgeTimer > 0 ? 0.36 : 0.12 * strideAmp;
-      let torsoRotY = 0;
-      let torsoRotZ = p.turnLean;
-      let headRotY = THREE.MathUtils.clamp(turnDelta * 0.32, -0.35, 0.35);
+      // Subtle athletic shoulder counter-twist while running + gentle weight-shift idle
+      let torsoRotX = p.dodgeTimer > 0 ? 0.42 : 0.12 * strideAmp;
+      let torsoRotY = strideAmp > 0.05 ? -Math.sin(p.stridePhase) * 0.11 * strideAmp : Math.sin(p.animTime * 1.1) * 0.03;
+      let torsoRotZ = p.turnLean + (strideAmp < 0.08 ? Math.sin(p.animTime * 0.95) * 0.022 : 0);
+      let headRotY = THREE.MathUtils.clamp(turnDelta * 0.34, -0.36, 0.36) - torsoRotY * 0.5;
 
       let lArmX = 0, lArmY = 0, lArmZ = 0.08;
       let lForeX = -0.24, lForeZ = 0;
@@ -476,58 +477,67 @@ function boot() {
       const wm = playerRig.weaponMeshes;
 
       if (p.bowAnim > 0 && wClass === 'gakgung') {
-        // Authentic Joseon Gungdo Archery Draw Stance: Sideways torso, VERTICAL horn bow in left hand, right elbow drawing string!
+        // Authentic Joseon Gungdo Archery Draw Stance: Sideways torso, VERTICAL horn bow, taut string draw & crisp release recoil!
         const drawT = Math.min(1, p.bowAnim / 0.36);
-        torsoRotY = -0.36;
+        const snapDraw = 1 - Math.pow(1 - drawT, 2.4);
+        torsoRotY = -0.38;
         torsoRotZ = 0;
-        headRotY = 0.34;
+        headRotY = 0.36;
         lArmX = -1.52; lArmY = 0.28; lArmZ = 0.04;
         lForeX = -0.04;
         rArmX = -1.32; rArmY = -0.34; rArmZ = -0.22;
-        rForeX = -0.72 - drawT * 0.56; rForeZ = -0.34;
+        rForeX = -0.70 - snapDraw * 0.62; rForeZ = -0.34;
         bowPitchOffset = 0;
         bowYaw = -0.28;
         bowRoll = -0.06;
-        bowPull = drawT > 0.35 ? (drawT - 0.35) * 0.52 : 0;
-        bowShowArrow = drawT > 0.42;
+        bowPull = drawT > 0.32 ? (drawT - 0.32) * 0.56 : 0;
+        bowShowArrow = drawT > 0.4;
       } else if (p.parryTimer > 0) {
-        // Diagonal Chyeonaegi Defensive Guard Pose
-        torsoRotY = 0.26;
-        torsoRotX = 0.08;
-        torsoRotZ = 0;
-        rArmX = -1.18; rArmY = -0.48; rArmZ = -0.42;
-        rForeX = -0.62; rForeZ = -0.26;
-        lArmX = -0.90; lArmY = 0.42; lArmZ = 0.32;
-        lForeX = -0.55;
+        // Diagonal Chyeonaegi Defensive Guard Pose with braced front shoulder
+        torsoRotY = 0.28;
+        torsoRotX = 0.10;
+        torsoRotZ = -0.04;
+        headRotY = -0.22;
+        rArmX = -1.20; rArmY = -0.50; rArmZ = -0.44;
+        rForeX = -0.64; rForeZ = -0.28;
+        lArmX = -0.92; lArmY = 0.44; lArmZ = 0.34;
+        lForeX = -0.58;
         bowPitchOffset = 0;
         bowRoll = -0.12;
       } else if (p.atkCd > 0.04 && wClass !== 'gakgung') {
-        const tAtk = Math.max(0, Math.min(1, 1 - p.atkCd / 0.34));
+        // Non-linear Anime Strike Curve: snappy anticipation -> explosive mid-arc acceleration -> poised Zanshin follow-through!
+        const rawT = Math.max(0, Math.min(1, 1 - p.atkCd / 0.34));
+        const tAtk = rawT < 0.16 ? (rawT / 0.16) * 0.06 : 0.06 + (1 - Math.pow(1 - (rawT - 0.16) / 0.84, 3.0)) * 0.94;
         torsoRotZ = 0;
         if (wClass === 'jangchang') {
-          // Explosive Two-Hand Jangchang War Spear Forward Lunge
-          torsoRotY = -0.28 + tAtk * 0.58;
-          torsoRotX = 0.14;
-          rArmX = -1.42; rArmY = 0; rArmZ = -0.08;
-          rForeX = -0.68 + tAtk * 0.65;
-          lArmX = -1.14; lArmY = 0.42; lArmZ = 0.24;
-          lForeX = -0.34;
+          // Explosive Two-Hand Jangchang War Spear Forward Lunge with coiled hip snap
+          torsoRotY = -0.36 + tAtk * 0.72;
+          torsoRotX = 0.08 + Math.sin(tAtk * Math.PI) * 0.14;
+          headRotY = -torsoRotY * 0.7;
+          rArmX = -1.44; rArmY = 0; rArmZ = -0.08;
+          rForeX = -0.78 + tAtk * 0.76;
+          lArmX = -1.16; lArmY = 0.44; lArmZ = 0.24;
+          lForeX = -0.36;
         } else {
-          // 3-Step Sweeping Hwando Saber Combo Arcs
+          // 3-Step Expressive Joseon Hwando Saber Choreography (Diagonal Slash -> Reverse Rising Cut -> Overhead Moon Cleave)
           const step = p.combo % 3;
           if (step === 0) {
-            torsoRotY = -0.44 + tAtk * 0.94;
-            rArmX = -1.72 + tAtk * 2.15; rArmY = -0.34 + tAtk * 0.85; rArmZ = -0.42 + tAtk * 0.62;
+            torsoRotY = -0.52 + tAtk * 1.10;
+            torsoRotX = 0.06 + Math.sin(tAtk * Math.PI) * 0.10;
+            rArmX = -1.78 + tAtk * 2.24; rArmY = -0.38 + tAtk * 0.96; rArmZ = -0.46 + tAtk * 0.70;
           } else if (step === 1) {
-            torsoRotY = 0.44 - tAtk * 0.92;
-            rArmX = -0.72 - tAtk * 0.95; rArmY = 0.42 - tAtk * 0.88; rArmZ = 0.34 - tAtk * 0.58;
+            torsoRotY = 0.52 - tAtk * 1.08;
+            torsoRotX = 0.08 + Math.sin(tAtk * Math.PI) * 0.08;
+            rArmX = -0.68 - tAtk * 1.04; rArmY = 0.46 - tAtk * 0.98; rArmZ = 0.38 - tAtk * 0.66;
           } else {
-            torsoRotX = -0.08 + tAtk * 0.38;
-            rArmX = -2.32 + tAtk * 2.75; rArmY = 0; rArmZ = 0.12;
+            torsoRotX = -0.14 + tAtk * 0.46;
+            torsoRotY = -0.18 + tAtk * 0.36;
+            rArmX = -2.42 + tAtk * 2.88; rArmY = 0; rArmZ = 0.14;
           }
-          rForeX = -0.26;
-          lArmX = -0.44; lArmY = 0.22; lArmZ = 0.24;
-          lForeX = -0.56;
+          headRotY = -torsoRotY * 0.65;
+          rForeX = -0.24 - Math.sin(tAtk * Math.PI) * 0.18;
+          lArmX = -0.48; lArmY = 0.26; lArmZ = 0.26;
+          lForeX = -0.58;
         }
       } else {
         // Natural Idle & Running Stance with Smooth Breathing, Bent Elbows & Upright Bow Carry
@@ -571,8 +581,9 @@ function boot() {
       if (playerRig.head) {
         playerRig.head.rotation.y = THREE.MathUtils.lerp(playerRig.head.rotation.y, headRotY, 1 - Math.exp(-10 * dt));
       }
+      updateCharacterBlink(playerRig, dt);
 
-      // Secondary Anime Cloth & Flowing Hair Physics (reacting to stride, dodge surge, wind & banking!)
+      // Secondary Anime Cloth, Flowing Hair & Joseon Norigae Waist Pendant Physics!
       const windWave = Math.sin(p.animTime * 2.7) * 0.045 + Math.cos(p.animTime * 1.4) * 0.02;
       if (playerRig.coatTailBack) {
         const targetTailLift =
@@ -596,6 +607,12 @@ function boot() {
           -p.turnLean * 1.35 + Math.sin(p.animTime * 2.1) * 0.04,
           1 - Math.exp(-8 * dt)
         );
+      }
+      if (playerRig.norigaePivot) {
+        const targetNorX = -(p.dodgeTimer > 0 ? 0.6 : 0.28 * strideAmp) + Math.sin(p.stridePhase - 0.6) * 0.18 * strideAmp;
+        const targetNorZ = -p.turnLean * 1.6 + Math.sin(p.animTime * 2.5) * 0.07;
+        playerRig.norigaePivot.rotation.x = THREE.MathUtils.lerp(playerRig.norigaePivot.rotation.x, targetNorX, 1 - Math.exp(-11 * dt));
+        playerRig.norigaePivot.rotation.z = THREE.MathUtils.lerp(playerRig.norigaePivot.rotation.z, targetNorZ, 1 - Math.exp(-9 * dt));
       }
 
       const targetTorsoY =

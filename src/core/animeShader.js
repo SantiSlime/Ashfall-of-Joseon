@@ -8,21 +8,23 @@ export const animeLightUniforms = {
 };
 
 /**
- * Enhances any MeshStandardMaterial / MeshPhysicalMaterial with a Genshin/Ghibli-inspired
- * 3D Anime cel-shading response: soft painterly tonal stepping, cool/warm shadow bounce,
- * and crisp backlit Fresnel rim-lighting while keeping full PBR maps, shadows, and fog.
+ * Enhances any MeshStandardMaterial / MeshPhysicalMaterial with a Genshin/Demon Slayer/Ghibli-inspired
+ * 3D Anime cel-shading response: crisp painterly 3-band tonal stepping, cool periwinkle shadow fill,
+ * warm sunlit sky bounce, optional glossy anime hair/silk angel-ring sheen, and directional backlit
+ * Fresnel rim-lighting while keeping full PBR maps, shadows, and fog.
  */
 export function applyAnimeStylize(mat, opts = {}) {
   if (!mat || mat.userData?._animeStylized) return mat;
-  const rimStrength = opts.rimStrength ?? 0.34;
-  const rimPower = opts.rimPower ?? 2.8;
-  const celBlend = opts.celBlend ?? 0.42;
-  const shadowLift = opts.shadowLift ?? 0.14;
+  const rimStrength = opts.rimStrength ?? 0.38;
+  const rimPower = opts.rimPower ?? 2.6;
+  const celBlend = opts.celBlend ?? 0.54;
+  const shadowLift = opts.shadowLift ?? 0.19;
+  const hairSheen = opts.hairSheen ?? 0.0;
   const rimColorHex = opts.rimColor ?? null;
 
-  const key = `anime_${rimStrength.toFixed(2)}_${rimPower.toFixed(1)}_${celBlend.toFixed(2)}_${shadowLift.toFixed(2)}_${rimColorHex ?? 'sun'}`;
   mat.userData = { ...(mat.userData || {}), _animeStylized: true };
-  mat.customProgramCacheKey = () => key;
+  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_anime2v1';
+  mat.customProgramCacheKey = () => mat.userData._shaderKeyTag;
 
   const prevCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
@@ -37,6 +39,7 @@ export function applyAnimeStylize(mat, opts = {}) {
     shader.uniforms.uAnimeRimPower = { value: rimPower };
     shader.uniforms.uAnimeCelBlend = { value: celBlend };
     shader.uniforms.uAnimeShadowLift = { value: shadowLift };
+    shader.uniforms.uAnimeHairSheen = { value: hairSheen };
 
     shader.fragmentShader =
       `
@@ -47,9 +50,11 @@ export function applyAnimeStylize(mat, opts = {}) {
       uniform float uAnimeRimPower;
       uniform float uAnimeCelBlend;
       uniform float uAnimeShadowLift;
+      uniform float uAnimeHairSheen;
       ` + shader.fragmentShader;
 
-    // Inject painterly anime soft-cel tonal banding, cool sky-shadow bounce, and crisp Fresnel rim glow
+    // Inject crisp painterly 3-band anime cel shading, luminous periwinkle shadow lift,
+    // anime angel-ring hair/silk highlight, and sun-aligned Fresnel rim light
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
       `
@@ -58,19 +63,34 @@ export function applyAnimeStylize(mat, opts = {}) {
         vec3 animeN = normalize(normal);
         vec3 animeV = normalize(geometryViewDir);
         float animeLum = dot(reflectedLight.directDiffuse, vec3(0.299, 0.587, 0.114));
-        // Soft 3-band Genshin/Ghibli anime shadow ramp (clean shadow edge without harsh plastic steps)
-        float celBand = smoothstep(0.06, 0.16, animeLum) * 0.58 + smoothstep(0.42, 0.58, animeLum) * 0.42;
-        float celRatio = mix(1.0, (celBand * 1.18 + 0.08) / max(animeLum, 0.08), uAnimeCelBlend);
-        reflectedLight.directDiffuse *= clamp(celRatio, 0.58, 1.42);
 
-        // Luminous anime shadow tint (soft periwinkle/indigo shadow fill instead of muddy grey)
-        float shadowAmt = 1.0 - smoothstep(0.04, 0.34, animeLum);
+        // Crisp 3-band Genshin/Ghibli anime shadow ramp (clean sunlit key, soft bounce mid-band, luminous shadow)
+        float band1 = smoothstep(0.05, 0.12, animeLum);
+        float band2 = smoothstep(0.36, 0.48, animeLum);
+        float celBand = 0.14 + band1 * 0.44 + band2 * 0.52;
+        float celRatio = mix(1.0, celBand / max(animeLum, 0.085), uAnimeCelBlend);
+        reflectedLight.directDiffuse *= clamp(celRatio, 0.54, 1.48);
+
+        // Slight chromatic warmth right along the shadow terminator (classic anime SSS skin/cloth edge!)
+        float terminator = smoothstep(0.03, 0.16, animeLum) * (1.0 - smoothstep(0.16, 0.34, animeLum));
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.16, 0.06, 0.03) * terminator * uAnimeCelBlend;
+
+        // Luminous anime periwinkle/indigo shadow lift (eliminates muddy dark greys)
+        float shadowAmt = 1.0 - smoothstep(0.05, 0.36, animeLum);
         reflectedLight.indirectDiffuse += diffuseColor.rgb * uAnimeShadowTint * shadowAmt * uAnimeShadowLift;
 
-        // Crisp backlit anime Fresnel rim highlight modulated by upward/grazing silhouette
+        // Glossy anime angel-ring specular band for hair crowns & silk robes
+        if (uAnimeHairSheen > 0.01) {
+          vec3 halfV = normalize(animeV + vec3(0.18, 0.88, 0.28));
+          float ringDot = abs(dot(animeN, halfV) - 0.84);
+          float angelRing = (1.0 - smoothstep(0.025, 0.095, ringDot)) * smoothstep(0.15, 0.65, animeN.y + 0.35);
+          reflectedLight.directSpecular += mix(vec3(1.0, 0.96, 0.92), uAnimeRimTint, 0.45) * angelRing * uAnimeHairSheen;
+        }
+
+        // Crisp backlit anime Fresnel rim highlight
         float fresnel = pow(1.0 - clamp(dot(animeN, animeV), 0.0, 1.0), uAnimeRimPower);
-        float rimBand = smoothstep(0.24, 0.72, fresnel);
-        float upLift = clamp(animeN.y * 0.45 + 0.65, 0.25, 1.15);
+        float rimBand = smoothstep(0.22, 0.64, fresnel);
+        float upLift = clamp(animeN.y * 0.5 + 0.68, 0.22, 1.2);
         reflectedLight.directSpecular += uAnimeRimTint * rimBand * upLift * uAnimeRimStrength;
       }
       `
@@ -85,7 +105,7 @@ const outlineMatCache = new Map();
 
 /**
  * Returns a shared GPU-extruded inverted-hull Sumukhwa ink outline ShaderMaterial
- * for crisp anime character & boss silhouettes (uniform thickness along vertex normals).
+ * with distance-compensated width so anime silhouettes stay crisp close-up and clean at range.
  */
 export function getInkOutlineMaterial(thickness = 0.018, colorHex = 0x1a1311) {
   const key = `${thickness.toFixed(4)}_${colorHex}`;
@@ -98,14 +118,21 @@ export function getInkOutlineMaterial(thickness = 0.018, colorHex = 0x1a1311) {
     },
     vertexShader: `
       uniform float uThickness;
+      varying float vDist;
       void main() {
-        vec3 extruded = position + normalize(normal) * uThickness;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vDist = -mvPos.z;
+        // Distance-compensated ink line width (crisp fine ink up close, readable contour mid-range)
+        float distScale = clamp(vDist * 0.092, 0.68, 1.95);
+        vec3 extruded = position + normalize(normal) * (uThickness * distScale);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(extruded, 1.0);
       }
     `,
     fragmentShader: `
       uniform vec3 uColor;
+      varying float vDist;
       void main() {
+        if (vDist > 78.0) discard;
         gl_FragColor = vec4(uColor, 1.0);
       }
     `,

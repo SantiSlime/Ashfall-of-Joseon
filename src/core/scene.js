@@ -42,9 +42,9 @@ let sunbeamUniforms = null;
 const JOSEON_GRADE_SHADER = {
   uniforms: {
     tDiffuse: { value: null },
-    uVignette: { value: 0.21 },
-    uWarmth: { value: 0.045 },
-    uVibrance: { value: 0.22 }
+    uVignette: { value: 0.19 },
+    uWarmth: { value: 0.052 },
+    uVibrance: { value: 0.27 }
   },
   vertexShader: `
     varying vec2 vUv;
@@ -61,19 +61,20 @@ const JOSEON_GRADE_SHADER = {
     varying vec2 vUv;
     void main() {
       vec4 col = texture2D(tDiffuse, vUv);
-      // Smart anime vibrance lift (enriches sky azures, jade silk, cherry pink & autumn reds without clipping highlights)
+      // Smart Genshin/Shinkai anime vibrance & luminous contrast curve
       float lum = dot(col.rgb, vec3(0.299, 0.587, 0.114));
       float maxC = max(col.r, max(col.g, col.b));
       float minC = min(col.r, min(col.g, col.b));
       float sat = maxC - minC;
-      col.rgb = mix(vec3(lum), col.rgb, 1.0 + uVibrance * (1.0 - sat * 0.65));
+      col.rgb = mix(vec3(lum), col.rgb, 1.0 + uVibrance * (1.0 - sat * 0.62));
 
-      // Gentle sunlit golden highlight sheen & cool shadow poise
-      col.rgb += vec3(uWarmth, uWarmth * 0.58, -uWarmth * 0.18) * smoothstep(0.38, 0.94, lum);
-      col.rgb += vec3(-0.008, 0.002, 0.018) * (1.0 - smoothstep(0.05, 0.34, lum));
+      // Filmic anime clarity: crisp sunlit golden highlights & airy periwinkle shadows
+      col.rgb = mix(col.rgb, smoothstep(0.0, 1.0, col.rgb), 0.11);
+      col.rgb += vec3(uWarmth, uWarmth * 0.60, -uWarmth * 0.14) * smoothstep(0.36, 0.94, lum);
+      col.rgb += vec3(-0.008, 0.004, 0.024) * (1.0 - smoothstep(0.04, 0.34, lum));
 
       vec2 centered = vUv - 0.5;
-      float vig = smoothstep(0.95, 0.36, length(centered));
+      float vig = smoothstep(0.96, 0.38, length(centered));
       col.rgb *= mix(1.0 - uVignette, 1.0, vig);
       gl_FragColor = col;
     }
@@ -130,11 +131,11 @@ void main() {
   float h = dir.y;
   vec3 col;
   if (h >= 0.0) {
-    float t = pow(clamp(h, 0.0, 1.0), 0.52);
+    float t = pow(clamp(h, 0.0, 1.0), 0.50);
     col = mix(uHorizon, uZenith, t);
-    // Painterly anime horizon luminescence band (soft turquoise/peach aerial perspective)
-    float mistBand = exp(-h * 8.2);
-    col = mix(col, uHorizon * 1.14 + vec3(0.04, 0.05, 0.06) * (1.0 - uNight), mistBand * 0.48);
+    // Painterly Shinkai anime horizon glow band
+    float mistBand = exp(-h * 7.6);
+    col = mix(col, uHorizon * 1.18 + vec3(0.05, 0.06, 0.07) * (1.0 - uNight), mistBand * 0.54);
   } else {
     float t = pow(clamp(-h, 0.0, 1.0), 0.7);
     col = mix(uHorizon, uGround, t);
@@ -143,6 +144,15 @@ void main() {
   vec3 sunDirN = normalize(uSunDir);
   float sunDot = max(dot(dir, sunDirN), 0.0);
 
+  // Delicate high-altitude swept anime cirrus streaks
+  if (h > 0.10) {
+    vec2 cirUv = vec2(dir.x * 2.8 + dir.z * 0.65, dir.z * 0.85 - dir.x * 0.25) / (h + 0.35) + vec2(uTime * 0.005, 0.0);
+    float cir = smoothstep(0.56, 0.78, fbm(cirUv * 2.2));
+    float cirMask = cir * smoothstep(0.10, 0.32, h) * (1.0 - smoothstep(0.75, 0.98, h)) * (1.0 - uNight * 0.75);
+    vec3 cirCol = mix(vec3(0.98, 0.96, 0.94), uSunColor * 1.15, 0.38);
+    col = mix(col, cirCol, cirMask * 0.32);
+  }
+
   // Towering Ghibli / Shinkai painterly anime cumulus clouds with crisp cel-lit rims & periwinkle bellies
   if (h > 0.02) {
     vec2 uv = dir.xz / (h + 0.22) * 1.28 + vec2(uTime * 0.010, uTime * 0.004);
@@ -150,26 +160,26 @@ void main() {
     float cPuff = fbm(uv * 2.15 - vec2(uTime * 0.007, -uTime * 0.003));
     float cBillow = cBase * 0.68 + cPuff * 0.36;
     // Crisp painterly anime cloud silhouette
-    float density = smoothstep(0.47, 0.64, cBillow);
-    float rimEdge = smoothstep(0.45, 0.55, cBillow) * (1.0 - smoothstep(0.58, 0.72, cBillow));
+    float density = smoothstep(0.46, 0.62, cBillow);
+    float rimEdge = smoothstep(0.44, 0.54, cBillow) * (1.0 - smoothstep(0.57, 0.70, cBillow));
     float mask = density * smoothstep(0.02, 0.16, h) * (1.0 - smoothstep(0.62, 0.94, h));
 
     // Directional shade along sun vector so cloud tops glow cream-gold and undersides carry cool anime blue-lavender
-    float sunShade = clamp(cPuff * 0.85 + pow(sunDot, 2.2) * 0.62 + h * 0.28, 0.0, 1.0);
-    float celLit = smoothstep(0.32, 0.68, sunShade);
-    vec3 cloudShadow = mix(mix(uHorizon * 0.78, vec3(0.56, 0.66, 0.86), 0.42), vec3(0.11, 0.16, 0.28), uNight);
-    vec3 cloudLit = mix(mix(vec3(1.0, 0.98, 0.94), uSunColor * 1.18, 0.34), vec3(0.26, 0.34, 0.52), uNight);
+    float sunShade = clamp(cPuff * 0.86 + pow(sunDot, 2.2) * 0.64 + h * 0.28, 0.0, 1.0);
+    float celLit = smoothstep(0.30, 0.65, sunShade);
+    vec3 cloudShadow = mix(mix(uHorizon * 0.76, vec3(0.54, 0.65, 0.88), 0.48), vec3(0.11, 0.16, 0.28), uNight);
+    vec3 cloudLit = mix(mix(vec3(1.0, 0.98, 0.94), uSunColor * 1.22, 0.36), vec3(0.26, 0.34, 0.52), uNight);
     vec3 cloudCol = mix(cloudShadow, cloudLit, celLit);
     // Silver-gold anime lining along backlit cloud edges
-    cloudCol += uSunColor * rimEdge * (0.28 + pow(sunDot, 4.0) * 0.72) * (1.0 - uNight * 0.65);
+    cloudCol += uSunColor * rimEdge * (0.34 + pow(sunDot, 4.0) * 0.78) * (1.0 - uNight * 0.65);
 
-    col = mix(col, cloudCol, mask * 0.72);
+    col = mix(col, cloudCol, mask * 0.76);
   }
 
   // Radiant anime sun corona & subtle atmospheric scattering bloom
-  col += uSunColor * pow(sunDot, 5.5) * 0.38;
-  col += uSunColor * pow(sunDot, 48.0) * 0.65;
-  col += vec3(1.0, 0.98, 0.92) * pow(sunDot, 220.0) * 0.85;
+  col += uSunColor * pow(sunDot, 5.2) * 0.42;
+  col += uSunColor * pow(sunDot, 46.0) * 0.68;
+  col += vec3(1.0, 0.98, 0.92) * pow(sunDot, 210.0) * 0.90;
 
   // Starlit anime night sky with crisp twinkling stars & subtle indigo-jade Milky Way veil
   if (uNight > 0.04 && h > 0.06) {
@@ -416,12 +426,12 @@ export function initScene() {
   }
   overworldGroup.add(sunbeamGroup);
 
-  // Selective Post-Processing Pipeline with graceful direct-render fallback on constrained mobile GPUs
+  // Selective Half-Resolution Post-Processing Pipeline with graceful direct-render fallback on constrained mobile GPUs
   try {
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
     bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
       0.34, // gentle bloom strength for lanterns, braziers & Qi slashes
       0.44, // soft anime glow radius
       0.86 // clean threshold so plaster & sunlit clouds stay detailed
@@ -483,6 +493,7 @@ export function handleResize() {
   if (composer) {
     composer.setPixelRatio(renderer.getPixelRatio());
     composer.setSize(w, h);
+    if (bloomPass) bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
   }
 }
 
@@ -506,21 +517,33 @@ export function updateDayNight(dt) {
   const mm = Math.floor((h % 1) * 60).toString().padStart(2, '0');
 
   let phase = 'Night';
-  let icon = '🌙';
+  let iconKey = 'night';
   if (h >= 5.5 && h < 8) {
     phase = 'Dawn';
-    icon = '🌅';
+    iconKey = 'dawn';
   } else if (h >= 8 && h < 16.5) {
     phase = 'Day';
-    icon = '☀️';
+    iconKey = 'day';
   } else if (h >= 16.5 && h < 19.5) {
     phase = 'Dusk';
-    icon = '🌇';
+    iconKey = 'dusk';
   }
+  const activeKey = state.activeDungeon ? 'vault' : iconKey;
 
   document.getElementById('time-text').textContent = `${hh}:${mm}`;
   document.getElementById('time-phase').textContent = state.activeDungeon ? 'Vault' : phase;
-  document.getElementById('time-icon').textContent = state.activeDungeon ? '⛩️' : icon;
+  const tiEl = document.getElementById('time-icon');
+  if (tiEl && tiEl.dataset.iconKey !== activeKey) {
+    tiEl.dataset.iconKey = activeKey;
+    const svgs = {
+      day: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4.5" fill="#f6d58e" fill-opacity="0.38"/><path d="M12 2.5V5M12 19V21.5M2.5 12H5M19 12H21.5M5.3 5.3L7.1 7.1M16.9 16.9L18.7 18.7M18.7 5.3L16.9 7.1M7.1 16.9L5.3 18.7"/></svg>',
+      dawn: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f7b28b" stroke-width="1.9" stroke-linecap="round"><path d="M4 17H20"/><path d="M7.5 17A4.5 4.5 0 0 1 16.5 17" fill="#f7b28b" fill-opacity="0.35"/><path d="M12 6.5V9M6.2 10.2L7.8 11.8M17.8 10.2L16.2 11.8"/></svg>',
+      dusk: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ff8254" stroke-width="1.9" stroke-linecap="round"><path d="M3 17.5L8 13L12.5 16L16.5 12.5L21 17.5"/><path d="M8.5 12.5A4 4 0 0 1 15.8 11.8" fill="#ff8254" fill-opacity="0.35"/><path d="M12 4.5V6.5"/></svg>',
+      night: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c8dcff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 13.8A7.5 7.5 0 1 1 10.2 4.5a6 6 0 0 0 9.3 9.3z" fill="#c8dcff" fill-opacity="0.28"/><circle cx="17.5" cy="6.5" r="1" fill="#fff4cf" stroke="none"/></svg>',
+      vault: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7H20M6 10.5H18M8 7V20M16 7V20M12 7V10.5"/></svg>'
+    };
+    tiEl.innerHTML = svgs[activeKey] || svgs.day;
+  }
 
   if (dungeonTheme) {
     sunLight.position.set(state.player.x + 8, 22, state.player.z + 8);

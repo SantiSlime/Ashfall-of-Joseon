@@ -65,6 +65,7 @@ import { canCompleteSideQuest } from '../quests/questSystem.js';
 import { COMPANION_DEFS, LORE_SCROLLS, SIDE_QUESTS, STORY } from '../quests/storyData.js';
 import { canTreatPatient, getCuredPatientCount, treatPatient, TRIAGE_PATIENTS } from '../quests/triage.js';
 import { setWeatherMode } from '../world/weather.js';
+import { getItemIconSvg } from './icons.js';
 import { showBanner, toast } from './notifications.js';
 import { getPortraitSvg } from './portraits.js';
 import { renderDaedongMap } from './worldMap.js';
@@ -91,7 +92,16 @@ export function registerModalNgPlusHook(fn) {
 }
 
 export function closeModal() {
-  document.getElementById('menu-modal').style.display = 'none';
+  const modal = document.getElementById('menu-modal');
+  const body = document.getElementById('modal-body');
+  if (body) {
+    body.querySelectorAll('canvas').forEach((c) => {
+      c.width = 0;
+      c.height = 0;
+    });
+    body.innerHTML = '';
+  }
+  if (modal) modal.style.display = 'none';
   state.paused = false;
 }
 
@@ -172,13 +182,19 @@ function renderInventoryModal(body, title, seal, subTab) {
     ]) {
       const it = eq[slotKey];
       if (!it) continue;
-      html += `<div class="lacquer-panel" style="padding:9px; border-radius:8px; ${slotKey === 'secondaryWeapon' ? 'border-style:dashed;' : ''}">
+      const rCol = RARITY[it.rarity].color;
+      html += `<div class="lacquer-panel" style="padding:9px; border-radius:8px; border-left:3px solid ${rCol}; ${slotKey === 'secondaryWeapon' ? 'border-style:dashed; border-left-style:solid;' : ''}">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span class="font-cinzel" style="font-size:9px; color:var(--gold);">${label} ${renderTemperPips(it.temper || 0)}</span>
           ${slotKey === 'secondaryWeapon' ? '<button id="btn-bag-swap" class="gilded-btn font-cinzel" style="padding:2px 6px; border-radius:4px; font-size:9px;">SWAP</button>' : ''}
         </div>
-        <div style="font-size:14px; font-weight:700; color:${RARITY[it.rarity].color}; margin-top:2px;">${formatGearName(it)}${renderWeaponClassTag(it)}${renderSetTag(it)}</div>
-        <div style="font-size:11.5px; color:var(--hanji-dim);">ATK +${it.atk} · DEF +${it.def} · HP +${it.hp}</div>
+        <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
+          <span class="item-icon-badge" style="border-color:${rCol}88;">${getItemIconSvg(it, rCol)}</span>
+          <div style="min-width:0; flex:1;">
+            <div style="font-size:13.5px; font-weight:700; color:${rCol}; line-height:1.2;">${formatGearName(it)}${renderWeaponClassTag(it)}${renderSetTag(it)}</div>
+            <div style="font-size:11px; color:var(--hanji-dim); margin-top:2px;">ATK +${it.atk} · DEF +${it.def} · HP +${it.hp}</div>
+          </div>
+        </div>
         ${renderAffixLine(it)}
       </div>`;
     }
@@ -207,6 +223,7 @@ function renderInventoryModal(body, title, seal, subTab) {
     }
     state.inventory.forEach((it, i) => {
       const cur = eq[it.slot];
+      const rCol = RARITY[it.rarity].color;
       const dAtk = it.atk - cur.atk;
       const dDef = it.def - cur.def;
       const dHp = it.hp - cur.hp;
@@ -214,11 +231,14 @@ function renderInventoryModal(body, title, seal, subTab) {
         v === 0
           ? ''
           : `<span style="color:${v > 0 ? '#6ee7b7' : '#f87171'}; margin-left:6px;">${l} ${v > 0 ? '▲' : '▼'}${Math.abs(v)}</span>`;
-      html += `<div class="lacquer-panel" style="padding:10px; border-radius:8px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-        <div>
-          <div style="font-size:15px; font-weight:700; color:${RARITY[it.rarity].color};">${formatGearName(it)} ${renderTemperPips(it.temper || 0)}${renderWeaponClassTag(it)}${renderSetTag(it)}</div>
-          <div style="font-size:12px; color:var(--hanji-dim);">${it.slot.toUpperCase()} · ATK ${it.atk} DEF ${it.def} HP ${it.hp} ${cmp(dAtk, 'ATK')}${cmp(dDef, 'DEF')}${cmp(dHp, 'HP')}</div>
-          ${renderAffixLine(it)}
+      html += `<div class="lacquer-panel" style="padding:10px; border-radius:8px; border-left:3px solid ${rCol}; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:9px; min-width:0; flex:1;">
+          <span class="item-icon-badge" style="border-color:${rCol}88;">${getItemIconSvg(it, rCol)}</span>
+          <div style="min-width:0;">
+            <div style="font-size:14.5px; font-weight:700; color:${rCol};">${formatGearName(it)} ${renderTemperPips(it.temper || 0)}${renderWeaponClassTag(it)}${renderSetTag(it)}</div>
+            <div style="font-size:12px; color:var(--hanji-dim);">${it.slot.toUpperCase()} · ATK ${it.atk} DEF ${it.def} HP ${it.hp} ${cmp(dAtk, 'ATK')}${cmp(dDef, 'DEF')}${cmp(dHp, 'HP')}</div>
+            ${renderAffixLine(it)}
+          </div>
         </div>
         <div style="display:flex; gap:6px;">
           <button data-equip="${i}" class="vermilion-btn font-cinzel" style="padding:6px 11px; border-radius:6px; font-size:10.5px;">EQUIP</button>

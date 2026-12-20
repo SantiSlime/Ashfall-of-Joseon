@@ -132,6 +132,51 @@
   transition: width 0.2s ease-out;
 }
 
+.title-art-banner {
+  width: 100%;
+  height: 112px;
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 12px;
+  border: 1.5px solid rgba(226, 184, 102, 0.56);
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(255, 238, 190, 0.16);
+}
+
+.hanji-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 72%;
+  margin: 8px auto 12px;
+  color: var(--gold-bright);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.hanji-divider::before,
+.hanji-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(226, 184, 102, 0.78), transparent);
+}
+
+.item-icon-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 35% 28%, rgba(246, 213, 142, 0.14), rgba(10, 8, 7, 0.9));
+  border: 1px solid rgba(217, 174, 89, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.16);
+}
+
 #title-screen .hanji-scroll,
 #intro-screen .hanji-scroll,
 #dialogue-modal .hanji-scroll,
@@ -149,7 +194,12 @@
 
   #title-screen .hanji-scroll,
   #intro-screen .hanji-scroll {
-    padding: 14px 15px !important;
+    padding: 13px 14px !important;
+  }
+
+  .title-art-banner {
+    height: 76px;
+    margin-bottom: 8px;
   }
 
   #intro-body,
@@ -177,5 +227,12 @@
   #toast-wrap .lacquer-panel {
     padding: 4px 10px !important;
     font-size: 11px !important;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .title-art-banner {
+    height: 56px;
+    margin-bottom: 6px;
   }
 }

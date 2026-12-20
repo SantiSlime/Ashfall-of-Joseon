@@ -439,18 +439,27 @@ export function drawMinimap() {
     const tz = (target.z - p.z) * scale;
     const tDist = Math.hypot(tx, tz);
     if (tDist <= R - 12) {
-      ctx.strokeStyle = `rgba(246, 213, 142, ${0.45 + pulse * 0.55})`;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = `rgba(246, 213, 142, ${0.28 + pulse * 0.45})`;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(tx, tz, 6.5 + pulse * 3.5, 0, Math.PI * 2);
+      ctx.arc(tx, tz, 9.5 + pulse * 5.0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(251, 191, 36, ${0.55 + pulse * 0.45})`;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(tx, tz, 6.2 + pulse * 2.8, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillStyle = '#fbbf24';
       ctx.beginPath();
-      ctx.arc(tx, tz, 4.8, 0, Math.PI * 2);
+      ctx.arc(tx, tz, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff9e6';
+      ctx.beginPath();
+      ctx.arc(tx, tz, 1.9, 0, Math.PI * 2);
       ctx.fill();
     } else {
       const ang = Math.atan2(tz, tx);
-      const rimR = R - 10;
+      const rimR = R - 11;
       const pxRim = Math.cos(ang) * rimR;
       const pzRim = Math.sin(ang) * rimR;
       ctx.save();
@@ -460,10 +469,10 @@ export function drawMinimap() {
       ctx.strokeStyle = '#181410';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(8, 0);
-      ctx.lineTo(-5, -5.5);
+      ctx.moveTo(8.5, 0);
+      ctx.lineTo(-5.2, -5.8);
       ctx.lineTo(-2.5, 0);
-      ctx.lineTo(-5, 5.5);
+      ctx.lineTo(-5.2, 5.8);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -477,42 +486,88 @@ export function drawMinimap() {
   const camScreenAngle = rotateMap ? -Math.PI / 2 : -Math.PI / 2 - state.cam.yaw;
   ctx.save();
   ctx.translate(cx, cy);
-  const coneGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 44);
-  coneGrad.addColorStop(0, 'rgba(126, 224, 195, 0.26)');
+  const coneGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 48);
+  coneGrad.addColorStop(0, 'rgba(126, 224, 195, 0.30)');
+  coneGrad.addColorStop(0.65, 'rgba(246, 213, 142, 0.09)');
   coneGrad.addColorStop(1, 'rgba(126, 224, 195, 0.0)');
   ctx.fillStyle = coneGrad;
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.arc(0, 0, 44, camScreenAngle - 0.52, camScreenAngle + 0.52);
+  ctx.arc(0, 0, 48, camScreenAngle - 0.52, camScreenAngle + 0.52);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
 
-  // Player Facing Arrow (accurate in both Rotate-with-Camera and Lock-North-Up modes!)
+  // Player Facing Arrow (Celadon-Gold anime kite chevron with luminous center)
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(-p.facing + Math.PI + mapRot);
+  ctx.shadowColor = 'rgba(126, 224, 195, 0.72)';
+  ctx.shadowBlur = 6;
   ctx.fillStyle = '#7ee0c3';
   ctx.strokeStyle = '#13100d';
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.moveTo(0, -9.5);
-  ctx.lineTo(6.5, 6.5);
-  ctx.lineTo(0, 3.5);
-  ctx.lineTo(-6.5, 6.5);
+  ctx.moveTo(0, -10);
+  ctx.lineTo(6.8, 6.8);
+  ctx.lineTo(0, 3.6);
+  ctx.lineTo(-6.8, 6.8);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#fff9e6';
+  ctx.beginPath();
+  ctx.moveTo(0, -6.2);
+  ctx.lineTo(2.4, 2.2);
+  ctx.lineTo(0, 0.8);
+  ctx.lineTo(-2.4, 2.2);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 
-  // Subtle Inner Vignette Ring
-  const rimGrad = ctx.createRadialGradient(cx, cy, R - 18, cx, cy, R);
+  // Subtle Inner Vignette Ring + Brass Compass Graduations (24 ticks)
+  const rimGrad = ctx.createRadialGradient(cx, cy, R - 20, cx, cy, R);
   rimGrad.addColorStop(0, 'rgba(0,0,0,0)');
-  rimGrad.addColorStop(1, 'rgba(10,8,6,0.65)');
+  rimGrad.addColorStop(1, 'rgba(10,8,6,0.68)');
   ctx.fillStyle = rimGrad;
   ctx.fillRect(0, 0, W, W);
 
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(mapRot);
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const major = i % 6 === 0;
+    const r0 = major ? R - 8 : R - 5;
+    ctx.strokeStyle = major ? 'rgba(246, 213, 142, 0.72)' : 'rgba(217, 174, 89, 0.34)';
+    ctx.lineWidth = major ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+    ctx.lineTo(Math.cos(a) * (R - 1), Math.sin(a) * (R - 1));
+    ctx.stroke();
+  }
+  ctx.restore();
+
   ctx.restore(); // End circular clip
+
+  // Subtle Cardinal Korean Ink Glyphs (동 / 남 / 서) along bezel
+  ctx.save();
+  ctx.font = '700 8px "Noto Serif KR", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const [label, offset] of [
+    ['동', 0],
+    ['남', Math.PI / 2],
+    ['서', Math.PI]
+  ]) {
+    const a = offset + mapRot;
+    const txC = cx + Math.cos(a) * (R - 11);
+    const tyC = cy + Math.sin(a) * (R - 11);
+    ctx.fillStyle = 'rgba(246, 213, 142, 0.74)';
+    ctx.fillText(label, txC, tyC);
+  }
+  ctx.restore();
 
   // Rotating Brass Cardinal 'N' (북) Seal Marker on Outer Rim
   const nAngle = -Math.PI / 2 + mapRot;
@@ -520,9 +575,9 @@ export function drawMinimap() {
   const ny = cy + Math.sin(nAngle) * (R - 7);
   ctx.fillStyle = '#b52b23';
   ctx.strokeStyle = '#f6d58e';
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.arc(nx, ny, 8.5, 0, Math.PI * 2);
+  ctx.arc(nx, ny, 8.6, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#fff6e5';

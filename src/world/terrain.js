@@ -10,6 +10,7 @@ import { getGroundHeight, riverCenterX } from './topography.js';
 export const koiFish = [];
 const riverLanterns = [];
 const valleyMist = [];
+const ambientInsects = [];
 
 let waterUniforms = null;
 let cobbleMatRef = null;
@@ -39,48 +40,63 @@ float riverCenter(float z) {
 }
 
 void main() {
-  // Dual-layer scrolling Joseon river ripples
+  // Dual-layer scrolling Joseon anime river ripples
   vec2 p = vWorldPos.xz;
   float w1 = sin(p.x * 1.45 + p.y * 0.85 + uTime * 2.1) * 0.5
            + cos(p.y * 1.65 - uTime * 2.6 + sin(p.x * 0.7)) * 0.5;
   float w2 = sin(p.x * 2.9 - p.y * 2.2 - uTime * 1.7) * 0.5
            + cos(p.x * 2.1 + p.y * 2.5 + uTime * 2.9) * 0.5;
-  vec3 N = normalize(vec3((w1 + w2) * 0.085, 1.0, (w1 - w2) * 0.085));
+  vec3 N = normalize(vec3((w1 + w2) * 0.088, 1.0, (w1 - w2) * 0.088));
   vec3 V = normalize(cameraPosition - vWorldPos);
 
-  // Fresnel sky reflection blending deep celadon jade riverbed with live sky horizon
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
-  vec3 deepCol = vec3(0.07, 0.29, 0.36);
-  vec3 shallowCol = vec3(0.16, 0.49, 0.48);
+  // Fresnel sky reflection blending deep jade riverbed with luminous cel-turquoise shallows
+  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+  vec3 deepCol = vec3(0.06, 0.30, 0.40);
+  vec3 shallowCol = vec3(0.16, 0.56, 0.54);
   float bankDist = abs(vWorldPos.x - riverCenter(vWorldPos.z));
-  float shallowT = smoothstep(2.2, 5.4, bankDist);
+  float shallowT = smoothstep(2.0, 5.4, bankDist);
   vec3 waterBase = mix(deepCol, shallowCol, shallowT);
-  vec3 col = mix(waterBase, uSkyColor * 1.08, clamp(fresnel * 0.78 + 0.1, 0.0, 0.85));
 
-  // Sun / Moonlight specular sparkle glints
+  // Stylized Genshin/Ghibli anime caustic webbing shimmering beneath shallow river water!
+  float cA = sin(p.x * 2.8 + uTime * 1.5 + sin(p.y * 1.9 - uTime * 1.2));
+  float cB = cos(p.y * 3.1 - uTime * 1.8 + cos(p.x * 2.2 + uTime * 1.1));
+  float caustic = smoothstep(0.68, 0.94, abs(cA * cB));
+  waterBase += vec3(0.18, 0.36, 0.34) * caustic * (0.38 + shallowT * 0.55);
+
+  vec3 col = mix(waterBase, uSkyColor * 1.12, clamp(fresnel * 0.76 + 0.10, 0.0, 0.86));
+
+  // Crisp anime cel-stepped diamond sun/moon specular sparkles
   vec3 H = normalize(normalize(uSunDir) + V);
-  float spec = pow(max(dot(N, H), 0.0), 84.0);
-  col += uSunColor * spec * 1.15;
+  float specRaw = pow(max(dot(N, H), 0.0), 76.0);
+  float celGlint = smoothstep(0.28, 0.52, specRaw);
+  col += uSunColor * (specRaw * 0.95 + celGlint * 0.85);
 
-  // Animated riverbank shoreline foam ripples
-  float foamNoise = 0.5 + 0.5 * sin(vWorldPos.z * 2.1 - uTime * 2.4 + bankDist * 3.0);
-  float foam = smoothstep(4.55, 5.65, bankDist) * (0.42 + 0.58 * foamNoise);
-  col = mix(col, vec3(0.86, 0.94, 0.95), clamp(foam * 0.58, 0.0, 0.62));
+  // Crisp ink-brush animated riverbank foam ribbons
+  float foamNoise = 0.5 + 0.5 * sin(vWorldPos.z * 2.4 - uTime * 2.6 + bankDist * 3.4);
+  float foam = smoothstep(4.5, 5.6, bankDist) * smoothstep(0.32, 0.72, foamNoise);
+  col = mix(col, vec3(0.92, 0.98, 0.99), clamp(foam * 0.68, 0.0, 0.72));
 
   // Match scene FogExp2 seamlessly
   float dist = length(cameraPosition - vWorldPos);
   float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
   col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
-  gl_FragColor = vec4(col, 0.89);
+  gl_FragColor = vec4(col, 0.90);
 }
 `;
 
-function applyWindSway(mat, amp = 0.14) {
-  mat.onBeforeCompile = (shader) => {
+function applyWindSway(mat, amp = 0.14, hanging = false) {
+  mat.userData = { ...(mat.userData || {}), _windSway: true };
+  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_wind1';
+  mat.customProgramCacheKey = () => mat.userData._shaderKeyTag;
+  const prevCompile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prevCompile) prevCompile(shader, renderer);
     shader.uniforms.uWindTime = windUniform;
+    shader.uniforms.uWindAmp = { value: amp };
+    shader.uniforms.uWindHang = { value: hanging ? 1.0 : 0.0 };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;\nuniform float uWindAmp;\nuniform float uWindHang;')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -88,10 +104,16 @@ function applyWindSway(mat, amp = 0.14) {
          #ifdef USE_INSTANCING
            instOrigin = instanceMatrix * instOrigin;
          #endif
-         float wPhase = uWindTime * 1.9 + instOrigin.x * 0.23 + instOrigin.z * 0.19;
-         float sway = sin(wPhase) * ${amp.toFixed(3)} + cos(wPhase * 0.55) * ${(amp * 0.45).toFixed(3)};
-         transformed.x += sway * max(0.0, position.y);
-         transformed.z += sway * 0.5 * max(0.0, position.y);`
+         // Traveling diagonal valley wind gust wave + fine leaf flutter (Ghibli meadow nuance!)
+         float gustFront = sin(instOrigin.x * 0.085 + instOrigin.z * 0.068 - uWindTime * 1.45);
+         float gustBoost = 0.65 + 0.55 * smoothstep(-0.3, 0.85, gustFront);
+         float wPhase = uWindTime * 2.05 + instOrigin.x * 0.24 + instOrigin.z * 0.19;
+         float fineFlutter = sin(uWindTime * 4.4 + instOrigin.x * 0.9 + position.x * 2.0) * 0.16;
+         float sway = (sin(wPhase) * 0.85 + cos(wPhase * 0.55) * 0.35 + fineFlutter) * uWindAmp * gustBoost;
+         float hFactor = mix(max(0.0, position.y), max(0.0, -position.y), uWindHang);
+         transformed.x += sway * hFactor;
+         transformed.z += sway * 0.55 * hFactor;
+         transformed.y -= abs(sway) * 0.10 * hFactor;`
       );
   };
 }
@@ -149,12 +171,12 @@ export function buildTerrain() {
     else if (z < -104) col.setHex(n > 0.5 ? 0x4b4043 : 0x3a3135);
     else if (z < -56 && Math.abs(x) < 34) col.setHex(n > 0.5 ? 0xa99f8e : 0x958c7d);
     else if (x > 36 && z < 6) col.setHex(n > 0.5 ? 0x5c4c40 : 0x493d35);
-    else if (x < -38 && z < 14) col.setHex(n > 0.5 ? 0x3b633e : 0x2c4f31);
+    else if (x < -38 && z < 14) col.setHex(n > 0.5 ? 0x3c6940 : 0x2c5233);
     else {
       const onRoad =
         (Math.abs(x) < 4.5 && z < 35 && z > -106) || (Math.abs(z + 2) < 4.2 && x > -68 && x < 68);
-      if (onRoad) col.setHex(n > 0.5 ? 0x9c8765 : 0x8a7657);
-      else col.setHex(n > 0.55 ? 0x587542 : n > 0.35 ? 0x4b6839 : 0x425b31);
+      if (onRoad) col.setHex(n > 0.5 ? 0xa38d69 : 0x8f7a59);
+      else col.setHex(n > 0.58 ? 0x628546 : n > 0.34 ? 0x4e703b : 0x436032);
     }
     colors[i * 3] = col.r;
     colors[i * 3 + 1] = col.g;
@@ -165,28 +187,34 @@ export function buildTerrain() {
   geo.computeVertexNormals();
   const terrain = new THREE.Mesh(
     geo,
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      map: TEX.terrainDetail,
-      normalMap: TEX.terrainNormal,
-      normalScale: new THREE.Vector2(0.75, 0.75),
-      roughnessMap: TEX.terrainRough,
-      roughness: 0.94,
-      metalness: 0.02
-    })
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: TEX.terrainDetail,
+        normalMap: TEX.terrainNormal,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughnessMap: TEX.terrainRough,
+        roughness: 0.92,
+        metalness: 0.02
+      }),
+      { rimStrength: 0.14, celBlend: 0.34, shadowLift: 0.14 }
+    )
   );
   terrain.receiveShadow = true;
   overworldGroup.add(terrain);
 
   // Hand-laid Bakseok Flagstone Miryang Village Square + Carved Granite Curb Ring (rain-reactive PBR!)
-  const cobbleMat = new THREE.MeshStandardMaterial({
-    map: TEX.cobble,
-    normalMap: TEX.cobbleNormal,
-    normalScale: new THREE.Vector2(1.05, 1.05),
-    roughnessMap: TEX.cobbleRough,
-    roughness: 0.86,
-    metalness: 0.06
-  });
+  const cobbleMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      map: TEX.cobble,
+      normalMap: TEX.cobbleNormal,
+      normalScale: new THREE.Vector2(1.05, 1.05),
+      roughnessMap: TEX.cobbleRough,
+      roughness: 0.86,
+      metalness: 0.06
+    }),
+    { rimStrength: 0.14, celBlend: 0.32 }
+  );
   cobbleMatRef = cobbleMat;
   const plazaY = getGroundHeight(0, 22);
   const squarePlaza = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 11.9, 0.14, 40), cobbleMat);
@@ -194,14 +222,17 @@ export function buildTerrain() {
   squarePlaza.receiveShadow = true;
   overworldGroup.add(squarePlaza);
 
-  const stoneSlabMat = new THREE.MeshStandardMaterial({
-    map: TEX.stone,
-    normalMap: TEX.stoneNormal,
-    normalScale: new THREE.Vector2(0.9, 0.9),
-    roughnessMap: TEX.stoneRough,
-    roughness: 0.84,
-    metalness: 0.05
-  });
+  const stoneSlabMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      map: TEX.stone,
+      normalMap: TEX.stoneNormal,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughnessMap: TEX.stoneRough,
+      roughness: 0.84,
+      metalness: 0.05
+    }),
+    { rimStrength: 0.16, celBlend: 0.32 }
+  );
   stoneSlabMatRef = stoneSlabMat;
 
   // Carved Granite Curb Rim edging Miryang Town Circle cleanly into the turf
@@ -238,7 +269,7 @@ export function buildTerrain() {
   eodo.receiveShadow = true;
   overworldGroup.add(eodo);
 
-  // Custom GLSL Miryang River Water Plane (Fresnel reflection, ripples, shoreline foam & sun shimmer)
+  // Custom GLSL Miryang River Water Plane (Fresnel reflection, anime caustics, ripples, foam & sun glints)
   waterUniforms = {
     uTime: { value: 0 },
     uSkyColor: { value: new THREE.Color(0x9fc8de) },
@@ -299,33 +330,42 @@ export function buildTerrain() {
     }
     geoM.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     geoM.computeVertexNormals();
-    const matM = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.94,
-      metalness: 0.02,
-      side: THREE.DoubleSide
-    });
+    const matM = applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.92,
+        metalness: 0.02,
+        side: THREE.DoubleSide
+      }),
+      { rimStrength: 0.24, celBlend: 0.36, shadowLift: 0.22 }
+    );
     return new THREE.Mesh(geoM, matM);
   }
 
-  const innerMountains = buildMountainRing(142, 186, 12, 34, 96, 7, 0x2f4b3b, 0x455b56, 0x7b8b8e, 1.3);
-  const outerMountains = buildMountainRing(178, 232, 22, 54, 96, 7, 0x263a47, 0x3f5466, 0x8ea4b5, 4.7);
+  const innerMountains = buildMountainRing(142, 186, 12, 34, 96, 7, 0x2e4f3e, 0x45605b, 0x869ba3, 1.3);
+  const outerMountains = buildMountainRing(178, 232, 22, 54, 96, 7, 0x263d50, 0x425b74, 0x9cb5cc, 4.7);
   overworldGroup.add(innerMountains, outerMountains);
 }
 
 export function buildFoliageAndNature() {
   const dummy = new THREE.Object3D();
 
-  // 1. Crossed Multi-Blade Organic Grass Tufts (1,600 instanced tufts with lush Lambert shading)
+  // 1. Crossed Multi-Blade Organic Grass Tufts (1,800 instanced tufts with dappled Ghibli sunlit variation & traveling wind waves!)
   const grassGeo = createGrassClumpGeo();
   const grassMat = new THREE.MeshLambertMaterial({
-    color: 0x567f3f,
+    color: 0xffffff,
     side: THREE.DoubleSide
   });
-  applyWindSway(grassMat, 0.24);
-  const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, 1600);
+  applyWindSway(grassMat, 0.28);
+  const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, 1800);
+  const grassPalette = [
+    new THREE.Color(0x4c7c3b),
+    new THREE.Color(0x5e9444),
+    new THREE.Color(0x6da64d),
+    new THREE.Color(0x3f6e34)
+  ];
   let gi = 0;
-  for (let i = 0; i < 3000 && gi < 1600; i++) {
+  for (let i = 0; i < 3200 && gi < 1800; i++) {
     const x = (Math.random() - 0.5) * 245;
     const z = (Math.random() - 0.5) * 245;
     const y = getGroundHeight(x, z);
@@ -339,12 +379,15 @@ export function buildFoliageAndNature() {
     }
     dummy.position.set(x, y, z);
     dummy.rotation.set(0, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.14);
-    const s = 0.72 + Math.random() * 0.85;
+    const s = 0.72 + Math.random() * 0.88;
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
-    grassMesh.setMatrixAt(gi++, dummy.matrix);
+    grassMesh.setMatrixAt(gi, dummy.matrix);
+    grassMesh.setColorAt(gi, grassPalette[gi % grassPalette.length]);
+    gi++;
   }
   grassMesh.count = gi;
+  if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
   overworldGroup.add(grassMesh);
 
   // 2. Sculpted 5-Petal Joseon Meadow Wildflowers (Azalea Pink, Forsythia Gold, Mountain Ivory — zero octahedrons!)
@@ -998,6 +1041,154 @@ export function buildFoliageAndNature() {
     overworldGroup.add(sp);
     valleyMist.push({ sprite: sp, mat: mistMat, baseX: x, baseZ: z, phase: i * 1.4 });
   }
+
+  // 8. Graceful Sculpted Joseon Weeping Willows (Beodeunamu) arching over Miryang River with swaying vine curtains!
+  const willowBark = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ map: TEX.wood, normalMap: TEX.woodNormal, color: 0x5c4632, roughness: 0.9 }),
+    { rimStrength: 0.22 }
+  );
+  const willowVineMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ color: 0x5ca854, roughness: 0.72, side: THREE.DoubleSide }),
+    { rimStrength: 0.42, celBlend: 0.48, rimColor: 0xd9f99d }
+  );
+  applyWindSway(willowVineMat, 0.22, true);
+
+  const willowSpots = [
+    { z: 16, side: 1 },
+    { z: 30, side: -1 },
+    { z: -14, side: 1 },
+    { z: -26, side: -1 }
+  ];
+  const sharedFrondGeo = new THREE.PlaneGeometry(0.28, 1.0, 1, 3);
+  sharedFrondGeo.translate(0, -0.5, 0);
+  const willowVinesInst = new THREE.InstancedMesh(sharedFrondGeo, willowVineMat, willowSpots.length * 18);
+  const vineDummy = new THREE.Object3D();
+  let vineIdx = 0;
+
+  for (let w = 0; w < willowSpots.length; w++) {
+    const ws = willowSpots[w];
+    const wx = riverCenterX(ws.z) + ws.side * 6.8;
+    const wy = getGroundHeight(wx, ws.z);
+    const wGrp = new THREE.Group();
+    const lean = -ws.side * 1.45; // Arches lovingly over the river water!
+    const wCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, -0.2, 0),
+      new THREE.Vector3(lean * 0.35, 1.8, 0.2),
+      new THREE.Vector3(lean * 0.85, 3.6, -0.15),
+      new THREE.Vector3(lean * 1.15, 4.9, 0.1)
+    ]);
+    const wTrunk = new THREE.Mesh(new THREE.TubeGeometry(wCurve, 10, 0.28, 8, false), willowBark);
+    wTrunk.castShadow = true;
+    wGrp.add(wTrunk);
+
+    // Sculpted drooping willow crown + 18 instanced cascading wind-swaying frond curtains
+    const wCrown = new THREE.Mesh(heroCloudGeo, willowVineMat);
+    wCrown.position.set(lean * 1.05, 5.15, 0.05);
+    wCrown.scale.set(1.55, 0.9, 1.45);
+    wGrp.add(wCrown);
+
+    for (let v = 0; v < 18; v++) {
+      const va = (v / 18) * Math.PI * 2;
+      const vr = 0.9 + (v % 3) * 0.58;
+      const vLen = 2.4 + (v % 4) * 0.52;
+      vineDummy.position.set(wx + lean * 1.05 + Math.cos(va) * vr, wy + 5.05, ws.z + Math.sin(va) * vr);
+      vineDummy.rotation.set(0, va, 0);
+      vineDummy.scale.set(1, vLen, 1);
+      vineDummy.updateMatrix();
+      willowVinesInst.setMatrixAt(vineIdx++, vineDummy.matrix);
+    }
+    wGrp.position.set(wx, wy, ws.z);
+    overworldGroup.add(wGrp);
+    addCircleCol(wx, ws.z, 0.56);
+  }
+  willowVinesInst.instanceMatrix.needsUpdate = true;
+  overworldGroup.add(willowVinesInst);
+
+  // 9. 18 Fluttering 3D Anime Butterflies & Golden River Dragonflies hovering over flowers, herbs & lotus pads!
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(0, 0);
+  wingShape.quadraticCurveTo(0.08, 0.11, 0.15, 0.06);
+  wingShape.quadraticCurveTo(0.11, -0.01, 0.04, -0.02);
+  wingShape.quadraticCurveTo(0.10, -0.07, 0.06, -0.11);
+  wingShape.quadraticCurveTo(0.01, -0.08, 0, -0.03);
+  wingShape.closePath();
+  const bWingGeo = new THREE.ShapeGeometry(wingShape, 5);
+  bWingGeo.rotateX(-Math.PI / 2);
+  const dfWingGeo = new THREE.PlaneGeometry(0.22, 0.055);
+  dfWingGeo.rotateX(-Math.PI / 2);
+  dfWingGeo.translate(0.11, 0, 0);
+  const dfBodyGeo = new THREE.CylinderGeometry(0.012, 0.01, 0.24, 5);
+  dfBodyGeo.rotateX(Math.PI / 2);
+  const bBodyGeo = new THREE.CylinderGeometry(0.012, 0.01, 0.11, 5);
+  bBodyGeo.rotateX(Math.PI / 2);
+  const dfBodyMat = new THREE.MeshBasicMaterial({ color: 0x165e68 });
+  const bBodyMat = new THREE.MeshBasicMaterial({ color: 0x261d18 });
+
+  const butterflyColors = [0xfef08a, 0x93c5fd, 0xfbcfe8, 0xfdba74, 0x7ee0c3];
+  const insectHomes = [
+    // Miryang Square & Clinic herbs & Well wildflowers
+    { x: -3.5, z: 22.0, r: 3.2, isDragonfly: false },
+    { x: 9.8, z: 13.5, r: 3.6, isDragonfly: false },
+    { x: 6.5, z: 27.5, r: 3.5, isDragonfly: false },
+    { x: -6.5, z: 27.5, r: 3.5, isDragonfly: false },
+    { x: 14.5, z: 23.0, r: 4.5, isDragonfly: false },
+    { x: -12.0, z: 20.5, r: 4.2, isDragonfly: false },
+    { x: 2.0, z: 15.0, r: 4.8, isDragonfly: false },
+    { x: -10.0, z: 36.0, r: 4.2, isDragonfly: false },
+    { x: 17.0, z: 6.0, r: 4.5, isDragonfly: false },
+    { x: -16.0, z: 8.0, r: 4.5, isDragonfly: false },
+    // Miryang River Lotus & Dock dragonflies + swallowtails
+    { x: riverCenterX(18), z: 18, r: 4.0, isDragonfly: true },
+    { x: riverCenterX(8), z: 8, r: 4.2, isDragonfly: true },
+    { x: riverCenterX(-6), z: -6, r: 4.5, isDragonfly: true },
+    { x: riverCenterX(-18), z: -18, r: 4.5, isDragonfly: true },
+    { x: riverCenterX(26), z: 26, r: 3.8, isDragonfly: false },
+    { x: -62, z: -20, r: 5.0, isDragonfly: false },
+    { x: 0, z: -74, r: 6.0, isDragonfly: false },
+    { x: 3.8, z: 22.5, r: 3.0, isDragonfly: false }
+  ];
+
+  const bWingMats = butterflyColors.map(
+    (c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, transparent: true, opacity: 0.94 })
+  );
+  const dfWingMat = new THREE.MeshBasicMaterial({
+    color: 0x9ef7ea,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.72
+  });
+
+  for (let i = 0; i < insectHomes.length; i++) {
+    const home = insectHomes[i];
+    const grp = new THREE.Group();
+    const wMat = home.isDragonfly ? dfWingMat : bWingMats[i % bWingMats.length];
+    const body = new THREE.Mesh(home.isDragonfly ? dfBodyGeo : bBodyGeo, home.isDragonfly ? dfBodyMat : bBodyMat);
+    const leftW = new THREE.Group();
+    const rightW = new THREE.Group();
+    const wGeo = home.isDragonfly ? dfWingGeo : bWingGeo;
+    leftW.add(new THREE.Mesh(wGeo, wMat));
+    const rw = new THREE.Mesh(wGeo, wMat);
+    rw.scale.x = -1;
+    rightW.add(rw);
+    grp.add(body, leftW, rightW);
+    const baseY = home.isDragonfly ? WATER_Y + 0.65 : getGroundHeight(home.x, home.z) + 1.15;
+    grp.position.set(home.x, baseY, home.z);
+    overworldGroup.add(grp);
+    ambientInsects.push({
+      mesh: grp,
+      leftW,
+      rightW,
+      homeX: home.x,
+      homeZ: home.z,
+      baseY,
+      r: home.r,
+      x: home.x,
+      z: home.z,
+      phase: i * 1.73,
+      speed: home.isDragonfly ? 1.15 : 0.65 + (i % 3) * 0.14,
+      flapFreq: home.isDragonfly ? 34 : 15 + (i % 4) * 2
+    });
+  }
 }
 
 function lerpKoiAngle(a, b, t) {
@@ -1067,6 +1258,26 @@ export function updateKoiFish(dt) {
     rl.mesh.rotation.x = Math.sin(rl.phase * 0.8) * 0.05;
     rl.mesh.rotation.z = Math.cos(rl.phase * 0.7) * 0.05;
     rl.mesh.rotation.y += dt * 0.28;
+  }
+
+  // Fluttering anime butterflies & river dragonflies dancing smoothly in daytime/dusk
+  const isDayButterflies = state.timeOfDay >= 6.0 && state.timeOfDay < 19.8 && state.weather !== 'rain';
+  for (const ins of ambientInsects) {
+    ins.mesh.visible = isDayButterflies;
+    if (!isDayButterflies) continue;
+    ins.phase += dt * ins.speed;
+    const nx = ins.homeX + Math.sin(ins.phase) * ins.r;
+    const nz = ins.homeZ + Math.sin(ins.phase * 1.65) * ins.r * 0.72;
+    const ny = ins.baseY + Math.sin(ins.phase * 2.8) * 0.42;
+    const dx = nx - ins.x;
+    const dz = nz - ins.z;
+    ins.x = nx;
+    ins.z = nz;
+    ins.mesh.position.set(nx, ny, nz);
+    ins.mesh.rotation.y = Math.atan2(dx, dz);
+    const flap = Math.sin(ins.phase * ins.flapFreq) * 0.92;
+    ins.leftW.rotation.z = flap;
+    ins.rightW.rotation.z = -flap;
   }
 
   // Drift Sansuhwa valley mist gently (heavier at Dawn, Dusk & Rain)

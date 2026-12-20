@@ -864,6 +864,140 @@ const deerCoatPair = makeCanvasPair(
   { strength: 1.4, minR: 0.68, maxR: 0.92 }
 );
 
+// 16. Weathered Mossy Granite Masonry (for Miryang Village Well, Pagoda & Riverside Stones)
+const mossStonePair = makeCanvasPair(
+  256,
+  (g, b, s) => {
+    const rng = makeRng(1616);
+    g.fillStyle = '#47463e';
+    g.fillRect(0, 0, s, s);
+    b.fillStyle = '#1e1e1e';
+    b.fillRect(0, 0, s, s);
+
+    const rows = 6;
+    const rowH = s / rows;
+    for (let r = 0; r < rows; r++) {
+      const y = r * rowH;
+      const offset = (r % 2) * 30;
+      let x = -offset;
+      while (x < s) {
+        const w = 44 + Math.floor(rng() * 24);
+        const shade = 112 + Math.floor((rng() - 0.5) * 32);
+        const warm = Math.floor((rng() - 0.4) * 14);
+        g.fillStyle = `rgb(${shade + warm},${shade + Math.floor(warm * 0.5)},${shade - 6})`;
+        g.fillRect(x + 2, y + 2, w - 4, rowH - 4);
+        // Chiseled granite highlight along top-left edge
+        g.fillStyle = 'rgba(245, 240, 224, 0.2)';
+        g.fillRect(x + 3, y + 3, w - 6, 3);
+        // Height bump
+        b.fillStyle = `rgb(${180 + Math.floor(rng() * 45)},${180 + Math.floor(rng() * 45)},${180 + Math.floor(rng() * 45)})`;
+        b.fillRect(x + 3, y + 3, w - 6, rowH - 6);
+        // Emerald Joseon moss clinging to mortar seams & lower courses
+        if (rng() < 0.55 || r >= 4) {
+          g.fillStyle = `rgba(66, 114, 58, ${0.32 + rng() * 0.42})`;
+          g.beginPath();
+          g.ellipse(x + 6 + rng() * (w - 12), y + rowH - 3, 10 + rng() * 14, 4 + rng() * 5, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+        x += w;
+      }
+    }
+    // Fine granite mineral speckle
+    for (let i = 0; i < 650; i++) {
+      g.fillStyle = i % 2 ? 'rgba(255,250,235,0.14)' : 'rgba(28,28,24,0.18)';
+      g.fillRect(rng() * s, rng() * s, 2, 2);
+    }
+  },
+  2,
+  1,
+  { strength: 2.8, minR: 0.52, maxR: 0.94 }
+);
+
+// 17. Hand-Loomed Striped Joseon Market Awning Canvas (with gilded brocade trim band)
+const awningStripePair = makeCanvasPair(
+  256,
+  (g, b, s) => {
+    g.fillStyle = '#f3e5c8';
+    g.fillRect(0, 0, s, s);
+    b.fillStyle = '#808080';
+    b.fillRect(0, 0, s, s);
+    // Alternating broad linen & woven stripe bands (white base tints cleanly via material color!)
+    const stripes = 8;
+    const sw = s / stripes;
+    for (let i = 0; i < stripes; i++) {
+      g.fillStyle = i % 2 === 0 ? '#ffffff' : '#d2c2a8';
+      g.fillRect(i * sw, 0, sw, s);
+      // Thin decorative stitching stripe along seam
+      g.fillStyle = 'rgba(235, 198, 116, 0.65)';
+      g.fillRect(i * sw, 0, 2, s);
+      b.fillStyle = i % 2 === 0 ? '#989898' : '#707070';
+      b.fillRect(i * sw, 0, sw, s);
+    }
+    // Fine cross-woven linen thread grid
+    for (let y = 0; y < s; y += 4) {
+      g.fillStyle = 'rgba(0,0,0,0.05)';
+      g.fillRect(0, y, s, 1);
+      b.fillStyle = y % 8 === 0 ? '#909090' : '#747474';
+      b.fillRect(0, y, s, 1);
+    }
+    // Decorative lower eave border stripe
+    g.fillStyle = '#e5be69';
+    g.fillRect(0, s - 22, s, 7);
+    g.fillStyle = '#f9efe0';
+    g.fillRect(0, s - 13, s, 4);
+  },
+  1,
+  1,
+  { strength: 1.5, minR: 0.68, maxR: 0.92 }
+);
+
+// 18. Mulberry Cloth Merchant Shop Banner (Calligraphic Emblem + Vermilion Dojang Stamp)
+const shopBannerPair = makeCanvasPair(
+  256,
+  (g, b, s) => {
+    const gr = g.createLinearGradient(0, 0, 0, s);
+    gr.addColorStop(0, '#f4e6c8');
+    gr.addColorStop(1, '#dfd0ae');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, s, s);
+    b.fillStyle = '#828282';
+    b.fillRect(0, 0, s, s);
+    // Ink frame
+    g.strokeStyle = '#382a1e';
+    g.lineWidth = 10;
+    g.strokeRect(14, 14, s - 28, s - 28);
+    g.strokeStyle = '#a83226';
+    g.lineWidth = 3;
+    g.strokeRect(24, 24, s - 48, s - 48);
+    // Bold Sumukhwa calligraphic brush strokes (stylized Joseon market crest)
+    g.fillStyle = '#1c1714';
+    g.fillRect(58, 56, 140, 14);
+    g.fillRect(118, 42, 20, 128);
+    g.beginPath();
+    g.arc(128, 118, 44, 0, Math.PI * 2);
+    g.lineWidth = 14;
+    g.strokeStyle = '#1c1714';
+    g.stroke();
+    g.fillRect(68, 174, 120, 12);
+    // Vermilion Dojang square seal at lower right
+    g.fillStyle = '#be2e24';
+    g.fillRect(166, 196, 36, 36);
+    g.strokeStyle = '#f6dfcb';
+    g.lineWidth = 3;
+    g.strokeRect(171, 201, 26, 26);
+    // Woven cloth grain
+    for (let y = 0; y < s; y += 5) {
+      g.fillStyle = 'rgba(70,50,30,0.06)';
+      g.fillRect(0, y, s, 1);
+      b.fillStyle = y % 10 === 0 ? '#909090' : '#767676';
+      b.fillRect(0, y, s, 1);
+    }
+  },
+  1,
+  1,
+  { strength: 1.2, minR: 0.72, maxR: 0.94 }
+);
+
 const glowSpriteTex = makeGlowSpriteTex();
 
 // Release temporary Canvas2D backing stores immediately so iOS Safari stays far below its Canvas memory cap!
@@ -891,6 +1025,9 @@ export const TEX = {
   stoneBump: stonePair.bumpMap,
   stoneNormal: stonePair.normalMap,
   stoneRough: stonePair.roughnessMap,
+  mossStone: mossStonePair.map,
+  mossStoneNormal: mossStonePair.normalMap,
+  mossStoneRough: mossStonePair.roughnessMap,
   cobble: cobblePair.map,
   cobbleBump: cobblePair.bumpMap,
   cobbleNormal: cobblePair.normalMap,
@@ -907,6 +1044,10 @@ export const TEX = {
   clothBump: clothPair.bumpMap,
   clothNormal: clothPair.normalMap,
   clothRough: clothPair.roughnessMap,
+  awningStripe: awningStripePair.map,
+  awningStripeNormal: awningStripePair.normalMap,
+  shopBanner: shopBannerPair.map,
+  shopBannerNormal: shopBannerPair.normalMap,
   tigerFur: tigerFurPair.map,
   tigerFurNormal: tigerFurPair.normalMap,
   koiCalico: koiCalicoPair.map,

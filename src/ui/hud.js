@@ -11,7 +11,10 @@ import {
   updatePrologueCoachHud
 } from '../quests/prologue.js';
 import { STORY } from '../quests/storyData.js';
+import { WEAPON_ICONS } from './icons.js';
 import { toast } from './notifications.js';
+
+let lastAtkWeaponId = '';
 
 export function applyMobileSettings() {
   const s = state.settings || { quality: 'high', hudScale: 1.0, leftHanded: false };
@@ -63,11 +66,16 @@ export function updateHud() {
     }
   }
 
-  // Dynamic Strike button label matching equipped Joseon weapon class
+  // Dynamic Strike button label & bespoke Joseon weapon SVG matching equipped class
   const atkLbl = document.getElementById('attack-lbl');
+  const atkSvg = document.getElementById('attack-svg');
+  const wc = getEquippedWeaponClass();
   if (atkLbl) {
-    const wc = getEquippedWeaponClass();
     atkLbl.textContent = wc.id === 'gakgung' ? 'LOOSE' : wc.id === 'jangchang' ? 'THRUST' : 'STRIKE';
+  }
+  if (atkSvg && lastAtkWeaponId !== wc.id) {
+    lastAtkWeaponId = wc.id;
+    atkSvg.innerHTML = WEAPON_ICONS[wc.id] || WEAPON_ICONS.hwando;
   }
 
   // Off-Hand Weapon Hot-Swap label

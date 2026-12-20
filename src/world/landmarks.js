@@ -16,9 +16,60 @@ let vigilLanternGroup = null;
 let festivalLanternGroup = null;
 let royalBannersGroup = null;
 let mooredBoat = null;
+let wellBucketPivot = null;
+let wellWaterRipple = null;
 const swayingBanners = [];
 const swayingLanterns = [];
 const animatedFlames = [];
+const risingSmokePuffs = [];
+
+function createCurvedAwningMesh(w, d, mat) {
+  const geo = new THREE.PlaneGeometry(w, d, 12, 8);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const nx = x / (w * 0.5);
+    const nz = z / (d * 0.5); // -1 back to +1 front
+    // Authentic sagging linen canopy stretched across wooden ribs with gentle ripple
+    const sag = -Math.sin((nz * 0.5 + 0.5) * Math.PI) * 0.12 - Math.cos(nx * Math.PI * 2.5) * 0.025;
+    const slope = -nz * 0.18;
+    pos.setY(i, sag + slope);
+  }
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function addRisingSmoke(parent, x, y, z, colorHex = 0xe8e4dc, count = 4, heightSpan = 2.4, baseScale = 0.24) {
+  for (let i = 0; i < count; i++) {
+    const mat = new THREE.SpriteMaterial({
+      map: TEX.glow,
+      color: colorHex,
+      transparent: true,
+      opacity: 0.26,
+      depthWrite: false
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.position.set(x, y, z);
+    sp.scale.setScalar(baseScale);
+    parent.add(sp);
+    risingSmokePuffs.push({
+      sprite: sp,
+      mat,
+      baseX: x,
+      baseY: y,
+      baseZ: z,
+      t: i / count,
+      speed: 0.24 + (i % 2) * 0.05,
+      heightSpan,
+      baseScale
+    });
+  }
+}
 
 function createSculptedSpiritFlame(colorHex, scale = 1.0) {
   const grp = new THREE.Group();
@@ -132,70 +183,104 @@ function getHanokMats() {
     bumpMap: TEX.changhojiBump,
     bumpScale: 0.09,
     emissive: 0xffb45c,
-    emissiveIntensity: 0.24
+    emissiveIntensity: 0.28
   });
   windowMats.push(winMat);
   sharedHanokMats = {
-    stoneMat: new THREE.MeshStandardMaterial({
-      map: TEX.stone,
-      normalMap: TEX.stoneNormal,
-      normalScale: new THREE.Vector2(0.95, 0.95),
-      roughnessMap: TEX.stoneRough,
-      roughness: 0.92
-    }),
-    woodMat: new THREE.MeshStandardMaterial({
-      map: TEX.wood,
-      normalMap: TEX.woodNormal,
-      normalScale: new THREE.Vector2(0.8, 0.8),
-      roughnessMap: TEX.woodRough,
-      roughness: 0.84
-    }),
-    giwaMat: new THREE.MeshStandardMaterial({
-      map: TEX.giwa,
-      normalMap: TEX.giwaNormal,
-      normalScale: new THREE.Vector2(1.25, 1.25),
-      roughnessMap: TEX.giwaRough,
-      roughness: 0.58,
-      metalness: 0.2,
-      side: THREE.DoubleSide
-    }),
-    dancheongMat: new THREE.MeshStandardMaterial({
-      map: TEX.dancheong,
-      normalMap: TEX.dancheongNormal,
-      normalScale: new THREE.Vector2(0.75, 0.75),
-      roughness: 0.6
-    }),
-    pillarWood: new THREE.MeshStandardMaterial({
-      color: 0x563520,
-      map: TEX.wood,
-      normalMap: TEX.woodNormal,
-      normalScale: new THREE.Vector2(0.6, 0.6),
-      roughness: 0.68
-    }),
-    pillarPalace: new THREE.MeshStandardMaterial({
-      color: 0x94241e,
-      normalMap: TEX.woodNormal,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.62
-    }),
-    wallPlaster: new THREE.MeshStandardMaterial({
-      map: TEX.plaster,
-      normalMap: TEX.plasterNormal,
-      normalScale: new THREE.Vector2(0.7, 0.7),
-      roughness: 0.88
-    }),
-    wallPalace: new THREE.MeshStandardMaterial({
-      color: 0x942620,
-      normalMap: TEX.plasterNormal,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.76
-    }),
+    stoneMat: applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        map: TEX.stone,
+        normalMap: TEX.stoneNormal,
+        normalScale: new THREE.Vector2(0.95, 0.95),
+        roughnessMap: TEX.stoneRough,
+        roughness: 0.9
+      }),
+      { rimStrength: 0.22, celBlend: 0.38 }
+    ),
+    mossStoneMat: applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        map: TEX.mossStone,
+        normalMap: TEX.mossStoneNormal,
+        normalScale: new THREE.Vector2(1.05, 1.05),
+        roughnessMap: TEX.mossStoneRough,
+        roughness: 0.88
+      }),
+      { rimStrength: 0.26, celBlend: 0.42 }
+    ),
+    woodMat: applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        map: TEX.wood,
+        normalMap: TEX.woodNormal,
+        normalScale: new THREE.Vector2(0.8, 0.8),
+        roughnessMap: TEX.woodRough,
+        roughness: 0.82
+      }),
+      { rimStrength: 0.24, celBlend: 0.4 }
+    ),
+    giwaMat: applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        map: TEX.giwa,
+        normalMap: TEX.giwaNormal,
+        normalScale: new THREE.Vector2(1.25, 1.25),
+        roughnessMap: TEX.giwaRough,
+        roughness: 0.54,
+        metalness: 0.22,
+        side: THREE.DoubleSide
+      }),
+      { rimStrength: 0.38, celBlend: 0.46, rimColor: 0xdbeafe }
+    ),
+    dancheongMat: applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        map: TEX.dancheong,
+        normalMap: TEX.dancheongNormal,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughness: 0.58
+      }),
+      { rimStrength: 0.26, celBlend: 0.42 }
+    ),
+    pillarWood: applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        color: 0x5c3720,
+        map: TEX.wood,
+        normalMap: TEX.woodNormal,
+        normalScale: new THREE.Vector2(0.6, 0.6),
+        roughness: 0.66
+      }),
+      { rimStrength: 0.24, celBlend: 0.42 }
+    ),
+    pillarPalace: applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        color: 0xa22620,
+        normalMap: TEX.woodNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.58
+      }),
+      { rimStrength: 0.3, celBlend: 0.44 }
+    ),
+    wallPlaster: applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        map: TEX.plaster,
+        normalMap: TEX.plasterNormal,
+        normalScale: new THREE.Vector2(0.7, 0.7),
+        roughness: 0.86
+      }),
+      { rimStrength: 0.22, celBlend: 0.45 }
+    ),
+    wallPalace: applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        color: 0x9c2822,
+        normalMap: TEX.plasterNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.74
+      }),
+      { rimStrength: 0.28, celBlend: 0.44 }
+    ),
     winMat
   };
   return sharedHanokMats;
 }
 
-// Upgraded intricately detailed Joseon Hanok with curved Paljak-jibung roof, rafters, Chimi finials & veranda balustrades
+// Upgraded intricately detailed Anime Joseon Hanok with curved Paljak-jibung roof, Gongpo brackets, Hyeonpan plaque, stone chimney & swaying Cheongsachorong lanterns
 export function addHanok(x, z, w, d, h, rot = 0, isPalace = false) {
   const y = getGroundHeight(x, z);
   const g = new THREE.Group();
@@ -223,7 +308,7 @@ export function addHanok(x, z, w, d, h, rot = 0, isPalace = false) {
     g.add(cheek);
   }
 
-  // Raised Daecheong Wooden Veranda Deck + Balustrade Rails & Posts
+  // Raised Daecheong Wooden Veranda Deck + Carved Balustrade Rails & Finial Posts
   const deck = new THREE.Mesh(new THREE.BoxGeometry(w + 1.1, 0.18, d + 1.5), woodMat);
   deck.position.y = 1.02;
   deck.receiveShadow = true;
@@ -238,10 +323,12 @@ export function addHanok(x, z, w, d, h, rot = 0, isPalace = false) {
     midRail.position.set(rx, 1.38, d / 2 + 0.62);
     const postEnd = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.72, 0.12), woodMat);
     postEnd.position.set(side * (stepW * 0.5 + 0.2), 1.42, d / 2 + 0.62);
-    g.add(rail, midRail, postEnd);
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), pillarMat);
+    finial.position.set(side * (stepW * 0.5 + 0.2), 1.82, d / 2 + 0.62);
+    g.add(rail, midRail, postEnd, finial);
   }
 
-  // Turned Timber / Vermilion Palace Columns on Carved Juchutdol Cornerstones
+  // Turned Timber / Vermilion Palace Columns on Carved Juchutdol Cornerstones + Gongpo Bracket Capitals
   const colCountX = isPalace ? 5 : 3;
   for (let ix = 0; ix < colCountX; ix++) {
     const px = -w / 2 - 0.2 + (ix / (colCountX - 1)) * (w + 0.4);
@@ -250,7 +337,12 @@ export function addHanok(x, z, w, d, h, rot = 0, isPalace = false) {
       pil.position.set(px, 1.05 + h / 2, pz);
       const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.24, 10), stoneMat);
       foot.position.set(px, 1.12, pz);
-      g.add(pil, foot);
+      // Traditional Joseon stepped Gongpo timber bracket set supporting the roof eave
+      const cap1 = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.46), dancheongMat);
+      cap1.position.set(px, 1.05 + h - 0.26, pz);
+      const cap2 = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.12, 0.56), dancheongMat);
+      cap2.position.set(px, 1.05 + h - 0.14, pz);
+      g.add(pil, foot, cap1, cap2);
     }
   }
 
@@ -261,15 +353,40 @@ export function addHanok(x, z, w, d, h, rot = 0, isPalace = false) {
   body.receiveShadow = true;
   g.add(body);
 
-  // Kkot-sal Glowing Changhoji Lattice Doors (front + side window)
+  // Kkot-sal Glowing Changhoji Lattice Doors framed by Dark Cedar Moulding + Engraved Hyeonpan Plaque!
   const frontWin = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.64, h * 0.66), winMat);
   frontWin.position.set(0, 1.05 + h * 0.48, d / 2 + 0.05);
-  g.add(frontWin);
+  const frameTop = new THREE.Mesh(new THREE.BoxGeometry(w * 0.68, 0.12, 0.12), pillarMat);
+  frameTop.position.set(0, 1.05 + h * 0.81, d / 2 + 0.06);
+  const plaque = new THREE.Mesh(
+    new THREE.BoxGeometry(Math.min(2.6, w * 0.36), 0.46, 0.1),
+    new THREE.MeshStandardMaterial({ color: isPalace ? 0x162b46 : 0x241913, roughness: 0.42 })
+  );
+  plaque.position.set(0, 1.05 + h - 0.48, d / 2 + 0.56);
+  const plaqueTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(Math.min(2.74, w * 0.38), 0.54, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0xe2b85c, metalness: 0.72, roughness: 0.26 })
+  );
+  plaqueTrim.position.set(0, 1.05 + h - 0.48, d / 2 + 0.53);
+  g.add(frontWin, frameTop, plaqueTrim, plaque);
+
   for (const side of [-1, 1]) {
     const sWin = new THREE.Mesh(new THREE.PlaneGeometry(d * 0.48, h * 0.48), winMat);
     sWin.rotation.y = (side * Math.PI) / 2;
     sWin.position.set(side * (w / 2 + 0.04), 1.05 + h * 0.52, 0);
     g.add(sWin);
+  }
+
+  // Traditional Joseon Stone Ondol Chimney (Gulttuk) with Soft Rising Hearth Smoke on village Hanoks
+  if (!isPalace) {
+    const chimBase = new THREE.Mesh(new THREE.BoxGeometry(0.66, h * 0.92, 0.66), stoneMat);
+    chimBase.position.set(-w * 0.5 - 0.55, 1.05 + h * 0.42, -d * 0.25);
+    chimBase.castShadow = true;
+    const chimCap = new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.38, 4), giwaMat);
+    chimCap.rotation.y = Math.PI / 4;
+    chimCap.position.set(-w * 0.5 - 0.55, 1.05 + h * 0.96, -d * 0.25);
+    g.add(chimBase, chimCap);
+    addRisingSmoke(g, -w * 0.5 - 0.55, 1.05 + h * 1.15, -d * 0.25, 0xf2eee4, 3, 2.8, 0.36);
   }
 
   // Ornate Dancheong Bracket Frieze + Exposed Round Seokkarae Rafter Beams
@@ -328,21 +445,29 @@ export function addHanok(x, z, w, d, h, rot = 0, isPalace = false) {
     g.add(chimi);
   }
 
-  // Hanging Cheongsachorong Red & Blue Silk Lanterns on Curved Wooden Brackets
+  // Swaying Traditional Cheongsachorong Red & Blue Silk Lanterns with Tassels under Front Eaves!
   for (const lx of [-w * 0.36, w * 0.36]) {
-    const lz = d / 2 + 0.65;
-    const ly = 1.05 + h - 0.42;
-    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.48, 5), ridgeMat);
-    cord.position.set(lx, ly + 0.32, lz);
-    const lanTop = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.24, 12), new THREE.MeshBasicMaterial({ color: 0xd64238 }));
-    const lanBot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.24, 12), new THREE.MeshBasicMaterial({ color: 0x225a8c }));
-    lanTop.position.set(lx, ly, lz);
-    lanBot.position.set(lx, ly - 0.24, lz);
-    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.04, 12), ridgeMat);
-    capTop.position.set(lx, ly + 0.12, lz);
-    const halo = makeGlowHalo(0xffb866, 1.55, 0.42);
-    halo.position.set(lx, ly - 0.1, lz);
-    g.add(cord, capTop, lanTop, lanBot, halo);
+    const lz = d / 2 + 0.68;
+    const ly = 1.05 + h - 0.14;
+    const lanPivot = new THREE.Group();
+    lanPivot.position.set(lx, ly, lz);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.34, 5), ridgeMat);
+    cord.position.y = -0.16;
+    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.045, 10), ridgeMat);
+    capTop.position.y = -0.32;
+    const lanTop = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.24, 12), new THREE.MeshBasicMaterial({ color: 0xe64539 }));
+    const lanBot = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.24, 12), new THREE.MeshBasicMaterial({ color: 0x2665a0 }));
+    lanTop.position.y = -0.45;
+    lanBot.position.y = -0.68;
+    const capBot = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.04, 10), ridgeMat);
+    capBot.position.y = -0.81;
+    const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.22, 6), new THREE.MeshStandardMaterial({ color: 0xd9ae59 }));
+    tassel.position.y = -0.94;
+    const halo = makeGlowHalo(0xffbe6b, 1.65, 0.44);
+    halo.position.y = -0.56;
+    lanPivot.add(cord, capTop, lanTop, lanBot, capBot, tassel, halo);
+    swayingLanterns.push({ grp: lanPivot, phase: Math.random() * 6.28 });
+    g.add(lanPivot);
   }
 
   g.position.set(x, y, z);
@@ -585,36 +710,61 @@ export function addHongyegyoBridge() {
   const bz = BRIDGE_Z;
   const rx = BRIDGE_RX;
   const g = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({
-    map: TEX.stone,
-    bumpMap: TEX.stoneBump,
-    bumpScale: 0.16,
-    roughness: 0.86
-  });
+  const { stoneMat, mossStoneMat } = getHanokMats();
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xe6be63, metalness: 0.65, roughness: 0.28 });
+
+  let prevX = null;
+  let prevY = null;
   for (let i = -10; i <= 10; i++) {
     const t = 1 - Math.abs(i) / 11;
     const archY = 1.52 + Math.sin(t * Math.PI * 0.5) * 1.45;
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.45, 5.4), stoneMat);
-    plank.position.set(i * 1.05, archY - 0.22, 0);
+    const bx = i * 1.05;
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.45, 5.4), stoneMat);
+    plank.position.set(bx, archY - 0.22, 0);
     plank.receiveShadow = true;
     plank.castShadow = true;
     g.add(plank);
+
+    // Continuous carved stone Nangan handrails spanning along both sides of the arch!
+    if (prevX !== null) {
+      const dx = bx - prevX;
+      const dy = archY - prevY;
+      const segLen = Math.hypot(dx, dy);
+      const tilt = Math.atan2(dy, dx);
+      for (const side of [-2.4, 2.4]) {
+        const topRail = new THREE.Mesh(new THREE.BoxGeometry(segLen + 0.08, 0.16, 0.22), stoneMat);
+        topRail.position.set((bx + prevX) * 0.5, (archY + prevY) * 0.5 + 0.88, side);
+        topRail.rotation.z = tilt;
+        const lowRail = new THREE.Mesh(new THREE.BoxGeometry(segLen + 0.08, 0.12, 0.16), stoneMat);
+        lowRail.position.set((bx + prevX) * 0.5, (archY + prevY) * 0.5 + 0.42, side);
+        lowRail.rotation.z = tilt;
+        g.add(topRail, lowRail);
+      }
+    }
+    prevX = bx;
+    prevY = archY;
+
     if (i % 3 === 0) {
       for (const side of [-2.4, 2.4]) {
-        const p = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.22, 0.36), stoneMat);
-        p.position.set(i * 1.05, archY + 0.58, side);
-        g.add(p);
-        const cap = new THREE.Mesh(
-          new THREE.SphereGeometry(0.22, 10, 10),
-          new THREE.MeshStandardMaterial({ color: 0xe2b85c, metalness: 0.55, roughness: 0.35 })
-        );
-        cap.position.set(i * 1.05, archY + 1.24, side);
-        g.add(cap);
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.26, 0.36), stoneMat);
+        p.position.set(bx, archY + 0.6, side);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), brassMat);
+        cap.position.set(bx, archY + 1.28, side);
+        g.add(p, cap);
+        // Hanging warm silk bridge lanterns flanking the high arch crest
+        if (i === 0) {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.4, 6), brassMat);
+          pole.position.set(bx, archY + 1.92, side);
+          const brLan = createHangingJoseonLantern(0xffd782, 0xffbe60, 0xc83b32);
+          brLan.scale.setScalar(0.75);
+          brLan.position.set(bx, archY + 2.28, side * 0.86);
+          g.add(pole, brLan);
+        }
       }
     }
   }
   for (const sx of [-10.5, 10.5]) {
-    const abut = new THREE.Mesh(new THREE.BoxGeometry(2.4, 4.2, 5.6), stoneMat);
+    const abut = new THREE.Mesh(new THREE.BoxGeometry(2.4, 4.2, 5.8), mossStoneMat);
     abut.position.set(sx, -0.4, 0);
     g.add(abut);
   }
@@ -625,17 +775,12 @@ export function addHongyegyoBridge() {
 export function addStoneWall(x, z, w, h, d, rot = 0) {
   const y = getGroundHeight(x, z);
   const grp = new THREE.Group();
-  const wall = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshStandardMaterial({ map: TEX.stone, bumpMap: TEX.stoneBump, bumpScale: 0.16, roughness: 0.9 })
-  );
+  const { stoneMat, giwaMat } = getHanokMats();
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stoneMat);
   wall.castShadow = true;
   wall.receiveShadow = true;
   grp.add(wall);
-  const cope = new THREE.Mesh(
-    new THREE.BoxGeometry(w + 0.35, 0.38, d + 0.45),
-    new THREE.MeshStandardMaterial({ map: TEX.giwa, bumpMap: TEX.giwaBump, bumpScale: 0.2, roughness: 0.58 })
-  );
+  const cope = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.38, d + 0.45), giwaMat);
   cope.position.y = h / 2 + 0.16;
   grp.add(cope);
 
@@ -648,10 +793,8 @@ export function addStoneWall(x, z, w, h, d, rot = 0) {
 function addRoyalBanner(parent, x, z, colorHex) {
   const y = getGroundHeight(x, z);
   const grp = new THREE.Group();
-  const pole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.06, 0.08, 4.4, 6),
-    new THREE.MeshStandardMaterial({ map: TEX.wood })
-  );
+  const { woodMat } = getHanokMats();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.4, 6), woodMat);
   pole.position.y = 2.2;
   const crossbar = new THREE.Mesh(
     new THREE.CylinderGeometry(0.04, 0.04, 1.1, 6),
@@ -661,14 +804,17 @@ function addRoyalBanner(parent, x, z, colorHex) {
   crossbar.position.y = 4.15;
   const cloth = new THREE.Mesh(
     new THREE.PlaneGeometry(0.95, 2.2, 2, 4),
-    new THREE.MeshStandardMaterial({
-      color: colorHex,
-      map: TEX.cloth,
-      bumpMap: TEX.clothBump,
-      bumpScale: 0.05,
-      side: THREE.DoubleSide,
-      roughness: 0.72
-    })
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        color: colorHex,
+        map: TEX.cloth,
+        bumpMap: TEX.clothBump,
+        bumpScale: 0.05,
+        side: THREE.DoubleSide,
+        roughness: 0.72
+      }),
+      { rimStrength: 0.3, celBlend: 0.42 }
+    )
   );
   cloth.position.set(0, 3.0, 0.04);
   grp.add(pole, crossbar, cloth);
@@ -678,7 +824,23 @@ function addRoyalBanner(parent, x, z, colorHex) {
 }
 
 export function buildOpenWorldLandmarks() {
-  // Miryang Village Hanoks (sculpted curved Paljak-jibung roofs)
+  const { stoneMat, mossStoneMat, woodMat, giwaMat, dancheongMat } = getHanokMats();
+  const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xe6be63, metalness: 0.68, roughness: 0.26 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x3b4250, metalness: 0.86, roughness: 0.26 });
+  const celadonMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ color: 0x62bca4, roughness: 0.16, metalness: 0.14 }),
+    { rimStrength: 0.5, celBlend: 0.36, rimColor: 0xd8fff5 }
+  );
+  const clayPotMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x824c2b, roughness: 0.34 }), {
+    rimStrength: 0.28,
+    celBlend: 0.4
+  });
+  const wickerMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ color: 0xc29b61, map: TEX.wood, roughness: 0.88 }),
+    { rimStrength: 0.24, celBlend: 0.4 }
+  );
+
+  // Miryang Village Hanoks (sculpted curved Paljak-jibung roofs, Gongpo brackets, chimneys & lanterns)
   addHanok(14, 16, 8, 6, 3.2, -0.3); // Healer Seo-yeon's Clinic
   addHanok(-14, 14, 7.5, 5.5, 3.0, 0.25); // Master Jang's Smithy
   addHanok(15, 32, 7, 5.5, 2.8, -0.5); // Elder & Archivist Residence
@@ -688,68 +850,102 @@ export function buildOpenWorldLandmarks() {
   addJangdokdae(18.5, 21.5, -0.3);
   addJangdokdae(-17.8, 28.5, 0.4);
 
-  // Herbal Drying Rack outside Seo-yeon's Clinic
+  // Healer Seo-yeon's Detailed Clinic Exterior: Swaying Herb Drying Rack + Simmering Apothecary Table
   const hy = getGroundHeight(9.8, 12.6);
   const herbRack = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ map: TEX.wood, bumpMap: TEX.woodBump, bumpScale: 0.1 });
-  for (const sx of [-1.1, 1.1]) {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 1.9, 6), woodMat);
-    p.position.set(sx, 0.95, 0);
+  for (const sx of [-1.15, 1.15]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 2.0, 8), woodMat);
+    p.position.set(sx, 1.0, 0);
+    p.castShadow = true;
     herbRack.add(p);
   }
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6), woodMat);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.55, 8), woodMat);
   bar.rotation.z = Math.PI / 2;
-  bar.position.y = 1.75;
+  bar.position.y = 1.82;
   herbRack.add(bar);
+  const herbColors = [0x479450, 0xc75478, 0x62a85c, 0xd8a846, 0x4f8a68];
   for (let i = -2; i <= 2; i++) {
+    const bunPivot = new THREE.Group();
+    bunPivot.position.set(i * 0.44, 1.80, 0);
+    const twine = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.16, 5), wickerMat);
+    twine.position.y = -0.08;
     const bundle = new THREE.Mesh(
-      new THREE.ConeGeometry(0.16, 0.55, 6),
-      new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x4b8a52 : 0xb84664 })
+      new THREE.ConeGeometry(0.16, 0.56, 7),
+      applyAnimeStylize(new THREE.MeshStandardMaterial({ color: herbColors[i + 2], roughness: 0.78 }), { rimStrength: 0.34 })
     );
-    bundle.position.set(i * 0.42, 1.42, 0);
-    herbRack.add(bundle);
+    bundle.position.y = -0.38;
+    bunPivot.add(twine, bundle);
+    swayingLanterns.push({ grp: bunPivot, phase: i * 1.1 + 0.5 });
+    herbRack.add(bunPivot);
   }
+  // Low Apothecary Worktable beneath the rack with simmering celadon decoction pot + mortar & pestle
+  const apothTbl = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.66, 0.72), woodMat);
+  apothTbl.position.set(0, 0.33, 0.25);
+  apothTbl.castShadow = true;
+  const brazierBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.18, 10), stoneMat);
+  brazierBase.position.set(-0.48, 0.74, 0.25);
+  const decPot = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), celadonMat);
+  decPot.scale.set(1.0, 0.82, 1.0);
+  decPot.position.set(-0.48, 0.94, 0.25);
+  addRisingSmoke(herbRack, -0.48, 1.15, 0.25, 0xa7f3d0, 3, 1.25, 0.18);
+  const mortar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.10, 0.16, 10), stoneMat);
+  mortar.position.set(0.24, 0.74, 0.24);
+  const pestle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.26, 6), woodMat);
+  pestle.position.set(0.28, 0.84, 0.24);
+  pestle.rotation.z = -0.42;
+  const herbTray = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.06, 12), wickerMat);
+  herbTray.position.set(0.68, 0.69, 0.26);
+  const herbMound = new THREE.Mesh(
+    new THREE.SphereGeometry(0.17, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    new THREE.MeshStandardMaterial({ color: 0x52a362, roughness: 0.85 })
+  );
+  herbMound.position.set(0.68, 0.72, 0.26);
+  herbRack.add(apothTbl, brazierBase, decPot, mortar, pestle, herbTray, herbMound);
   herbRack.position.set(9.8, hy, 12.6);
   herbRack.rotation.y = -0.35;
   overworldGroup.add(herbRack);
 
-  // Master Jang's Detailed Glowing Open-Air Blacksmith Forge, Horn Anvil, Quenching Tub & Weapon Rack
+  // Master Jang's Detailed Blazing Open-Air Blacksmith Forge: Fire, Chimney Smoke, Bellows, Red-Hot Blade on Anvil & Full Weapon Rack
   const fy = getGroundHeight(-9.2, 13.5);
   const forgeGrp = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({
-    map: TEX.stone,
-    normalMap: TEX.stoneNormal,
-    normalScale: new THREE.Vector2(1.0, 1.0),
-    roughnessMap: TEX.stoneRough,
-    roughness: 0.9
-  });
-  const ironMat = new THREE.MeshStandardMaterial({ color: 0x3b4250, metalness: 0.86, roughness: 0.28 });
-  const hearth = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.05, 1.48), stoneMat);
+  const hearth = new THREE.Mesh(new THREE.BoxGeometry(1.76, 1.05, 1.52), stoneMat);
   hearth.position.y = 0.52;
   hearth.castShadow = true;
   hearth.receiveShadow = true;
-  const hearthBack = new THREE.Mesh(new THREE.BoxGeometry(1.62, 1.25, 0.34), stoneMat);
+  const hearthBack = new THREE.Mesh(new THREE.BoxGeometry(1.66, 1.28, 0.34), stoneMat);
   hearthBack.position.set(0, 1.48, -0.52);
   hearthBack.castShadow = true;
-  const hood = new THREE.Mesh(new THREE.ConeGeometry(1.08, 1.25, 4), stoneMat);
+  const hood = new THREE.Mesh(new THREE.ConeGeometry(1.12, 1.28, 4), stoneMat);
   hood.rotation.y = Math.PI / 4;
   hood.position.set(0, 2.58, -0.15);
   hood.castShadow = true;
-  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 0.9, 8), stoneMat);
-  chimney.position.set(0, 3.45, -0.15);
-  // Glowing ember mound with charcoal chunks
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.96, 8), stoneMat);
+  chimney.position.set(0, 3.48, -0.15);
+  addRisingSmoke(forgeGrp, 0, 4.02, -0.15, 0xd4cfc7, 4, 3.1, 0.38);
+
+  // Glowing coal bed + live flickering sculpted forge fire
   const coals = new THREE.Mesh(
-    new THREE.SphereGeometry(0.55, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
-    new THREE.MeshStandardMaterial({ color: 0x2e1710, emissive: 0xff5a1f, emissiveIntensity: 1.5, roughness: 0.95 })
+    new THREE.SphereGeometry(0.56, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    new THREE.MeshStandardMaterial({ color: 0x2e1710, emissive: 0xff5a1f, emissiveIntensity: 1.7, roughness: 0.92 })
   );
-  coals.scale.set(1.15, 0.48, 0.95);
+  coals.scale.set(1.18, 0.48, 0.95);
   coals.position.set(0, 1.04, 0.08);
-  const forgeHalo = makeGlowHalo(0xff6b2b, 2.6, 0.62);
-  forgeHalo.position.set(0, 1.38, 0.08);
-  const forgePt = new THREE.PointLight(0xff6b2b, 1.55, 13, 0);
+  const forgeFlame = createSculptedSpiritFlame(0xff6b26, 0.95);
+  forgeFlame.position.set(0, 1.18, 0.08);
+  const forgeHalo = makeGlowHalo(0xff7433, 2.9, 0.68);
+  forgeHalo.position.set(0, 1.44, 0.08);
+  const forgePt = new THREE.PointLight(0xff6b2b, 1.65, 13.5, 0);
   forgePt.position.set(0, 1.58, 0.15);
-  // Sculpted Oak Anvil Stump + Horned Forging Anvil
-  const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.39, 0.68, 12), woodMat);
+
+  // Traditional Joseon Wooden Box Bellows (Pulmu) beside the hearth
+  const bellows = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.52, 0.88), woodMat);
+  bellows.position.set(-1.18, 0.92, -0.25);
+  const bellowsRod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 6), ironMat);
+  bellowsRod.rotation.x = Math.PI / 2;
+  bellowsRod.position.set(-1.18, 0.96, 0.38);
+
+  // Sculpted Oak Anvil Stump + Horned Forging Anvil + Glowing Red-Hot Forging Sword Blank!
+  const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.40, 0.68, 12), woodMat);
   stump.position.set(1.48, 0.34, 0.52);
   stump.castShadow = true;
   const anvilGrp = new THREE.Group();
@@ -762,10 +958,17 @@ export function buildOpenWorldLandmarks() {
   const anvilHorn = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.38, 8), ironMat);
   anvilHorn.rotation.z = -Math.PI / 2;
   anvilHorn.position.set(0.50, 0.32, 0);
-  anvilGrp.add(anvilFoot, anvilWaist, anvilFace, anvilHorn);
+  const hotBlade = new THREE.Mesh(
+    new THREE.BoxGeometry(0.58, 0.03, 0.075),
+    new THREE.MeshStandardMaterial({ color: 0xff8c38, emissive: 0xff4512, emissiveIntensity: 2.0, roughness: 0.3 })
+  );
+  hotBlade.position.set(0.04, 0.40, 0.02);
+  hotBlade.rotation.y = 0.18;
+  anvilGrp.add(anvilFoot, anvilWaist, anvilFace, anvilHorn, hotBlade);
   anvilGrp.position.set(1.48, 0.68, 0.52);
   anvilGrp.rotation.y = 0.3;
-  // Iron-banded wooden quenching barrel with glossy water top
+
+  // Iron-banded wooden quenching barrel with glossy water top & gentle steam
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.31, 0.78, 12), woodMat);
   barrel.position.set(-1.32, 0.39, 0.44);
   barrel.castShadow = true;
@@ -777,23 +980,57 @@ export function buildOpenWorldLandmarks() {
   }
   const quenchWater = new THREE.Mesh(
     new THREE.CircleGeometry(0.31, 12),
-    new THREE.MeshStandardMaterial({ color: 0x1d4c5c, roughness: 0.12, metalness: 0.35 })
+    new THREE.MeshStandardMaterial({ color: 0x1d4c5c, roughness: 0.1, metalness: 0.38 })
   );
   quenchWater.rotation.x = -Math.PI / 2;
   quenchWater.position.set(-1.32, 0.76, 0.44);
-  // Weapon Display Rack behind anvil
-  for (const rx of [-0.55, 0.55]) {
-    const rp = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 1.35, 6), woodMat);
-    rp.position.set(1.65 + rx, 0.67, -0.75);
+  addRisingSmoke(forgeGrp, -1.32, 0.88, 0.44, 0xdcecf2, 2, 1.0, 0.16);
+
+  // Stacked Iron Ingots & Full 3-Weapon Joseon Armory Display Rack behind anvil
+  for (let ii = 0; ii < 4; ii++) {
+    const ingot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.12), ironMat);
+    ingot.position.set(0.95 + (ii % 2) * 0.28, 0.04 + Math.floor(ii / 2) * 0.085, -0.58);
+    forgeGrp.add(ingot);
+  }
+  for (const rx of [-0.62, 0.62]) {
+    const rp = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 1.4, 6), woodMat);
+    rp.position.set(1.65 + rx, 0.7, -0.78);
     forgeGrp.add(rp);
   }
-  const rBar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.25, 6), woodMat);
+  const rBar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.38, 6), woodMat);
   rBar.rotation.z = Math.PI / 2;
-  rBar.position.set(1.65, 1.12, -0.75);
-  const rackBlade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.92, 0.1), ironMat);
-  rackBlade.position.set(1.48, 0.88, -0.72);
-  rackBlade.rotation.z = 0.12;
-  forgeGrp.add(hearth, hearthBack, hood, chimney, coals, forgeHalo, forgePt, stump, anvilGrp, barrel, quenchWater, rBar, rackBlade);
+  rBar.position.set(1.65, 1.15, -0.78);
+  const rackSaber = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.96, 0.09), ironMat);
+  rackSaber.position.set(1.32, 0.92, -0.74);
+  rackSaber.rotation.z = 0.12;
+  const rackSpear = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.028, 1.85, 6), woodMat);
+  rackSpear.position.set(1.68, 0.98, -0.74);
+  const rackSpearTip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.34, 6), ironMat);
+  rackSpearTip.position.set(1.68, 1.98, -0.74);
+  const rackBow = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.026, 6, 14, Math.PI * 1.15), woodMat);
+  rackBow.position.set(1.98, 1.0, -0.72);
+  rackBow.rotation.z = -0.6;
+  forgeGrp.add(
+    hearth,
+    hearthBack,
+    hood,
+    chimney,
+    coals,
+    forgeFlame,
+    forgeHalo,
+    forgePt,
+    bellows,
+    bellowsRod,
+    stump,
+    anvilGrp,
+    barrel,
+    quenchWater,
+    rBar,
+    rackSaber,
+    rackSpear,
+    rackSpearTip,
+    rackBow
+  );
   forgeGrp.position.set(-9.2, fy, 13.5);
   overworldGroup.add(forgeGrp);
   addCircleCol(-9.2, 13.5, 1.22);
@@ -802,63 +1039,182 @@ export function buildOpenWorldLandmarks() {
   addJangseung(-6.5, 2.5, 0.25);
   addJangseung(6.5, 2.5, -0.25);
 
-  // Miryang Village Well Pavilion (Clue 1) with coping rim, windlass crank, bucket & curved Giwa roof
+  // =========================================================================
+  // MASTERPIECE MIRYANG VILLAGE WELL PAVILION (Clue 1: -4, 22)
+  // Coursed mossy granite, glistening splash apron, animated water ripple,
+  // carved knee-braced pavilion, windlass crank + coiled rope + swaying bucket,
+  // resting rim bucket with gourd dipper (Bagaji), rafters, Chimi & lantern!
+  // =========================================================================
   const wy = getGroundHeight(-4, 22);
   const wellGrp = new THREE.Group();
-  const well = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.28, 1.35, 16), stoneMat);
-  well.position.y = 0.48;
-  well.castShadow = true;
-  well.receiveShadow = true;
-  const wellRim = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.16, 8, 18), stoneMat);
+
+  // Stepped mossy granite base apron + glistening spilled-water puddle sheen
+  const wellApron = new THREE.Mesh(new THREE.CylinderGeometry(1.56, 1.66, 0.16, 18), stoneMat);
+  wellApron.position.y = 0.08;
+  wellApron.receiveShadow = true;
+  const splashPuddle = new THREE.Mesh(
+    new THREE.CircleGeometry(0.62, 14),
+    new THREE.MeshStandardMaterial({ color: 0x265466, roughness: 0.06, metalness: 0.55, transparent: true, opacity: 0.58 })
+  );
+  splashPuddle.rotation.x = -Math.PI / 2;
+  splashPuddle.position.set(0.86, 0.168, 1.04);
+
+  // Coursed mossy stone masonry shaft + chamfered coping lip
+  const wellShaft = new THREE.Mesh(new THREE.CylinderGeometry(1.14, 1.30, 1.22, 18), mossStoneMat);
+  wellShaft.position.y = 0.68;
+  wellShaft.castShadow = true;
+  wellShaft.receiveShadow = true;
+  const wellRim = new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.165, 10, 22), stoneMat);
   wellRim.rotation.x = Math.PI / 2;
-  wellRim.position.y = 1.15;
+  wellRim.position.y = 1.26;
+  wellRim.castShadow = true;
+
+  // Deep reflective celadon well water + animated concentric ripple ring
   const wellWater = new THREE.Mesh(
-    new THREE.CircleGeometry(1.0, 14),
-    new THREE.MeshStandardMaterial({ color: 0x163847, roughness: 0.1, metalness: 0.4 })
+    new THREE.CircleGeometry(1.0, 16),
+    new THREE.MeshStandardMaterial({ color: 0x164454, emissive: 0x0c2c38, emissiveIntensity: 0.35, roughness: 0.06, metalness: 0.45 })
   );
   wellWater.rotation.x = -Math.PI / 2;
-  wellWater.position.y = 0.72;
-  wellGrp.add(well, wellRim, wellWater);
-  for (const sx of [-1.06, 1.06]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 2.65, 10), woodMat);
-    post.position.set(sx, 1.48, 0);
-    post.castShadow = true;
-    wellGrp.add(post);
+  wellWater.position.y = 0.88;
+  wellWaterRipple = new THREE.Mesh(
+    new THREE.RingGeometry(0.18, 0.25, 18),
+    new THREE.MeshBasicMaterial({ color: 0x9cf0e0, transparent: true, opacity: 0.48, side: THREE.DoubleSide })
+  );
+  wellWaterRipple.rotation.x = -Math.PI / 2;
+  wellWaterRipple.position.y = 0.895;
+
+  // Blooming emerald moss tufts & tiny golden wildflowers hugging the mossy well foot
+  const mossTuftMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x458042, roughness: 0.88 }), { rimStrength: 0.3 });
+  for (let m = 0; m < 6; m++) {
+    const a = (m / 6) * Math.PI * 2 + 0.35;
+    const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.18 + (m % 2) * 0.05, 8, 6), mossTuftMat);
+    tuft.scale.set(1.2, 0.55, 1.0);
+    tuft.position.set(Math.cos(a) * 1.32, 0.18, Math.sin(a) * 1.32);
+    wellGrp.add(tuft);
   }
-  // Wooden windlass roller, hanging hemp rope & oak bucket
-  const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.15, 10), woodMat);
+
+  // Carved wooden pavilion frame: mortised posts, stone column feet, diagonal knee braces & Dancheong eaves beam
+  for (const sx of [-1.10, 1.10]) {
+    const colFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.16, 8), stoneMat);
+    colFoot.position.set(sx, 1.32, 0);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.105, 2.75, 10), woodMat);
+    post.position.set(sx, 1.54, 0);
+    post.castShadow = true;
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.62, 0.09), woodMat);
+    brace.position.set(sx * 0.78, 2.52, 0);
+    brace.rotation.z = sx < 0 ? -0.78 : 0.78;
+    wellGrp.add(colFoot, post, brace);
+  }
+  const eavesBeam = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.24, 0.32), dancheongMat);
+  eavesBeam.position.set(0, 2.74, 0);
+  // Exposed timber rafters under curved well roof
+  for (let r = -3; r <= 3; r++) {
+    const raf = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.7, 6), woodMat);
+    raf.rotation.x = Math.PI / 2;
+    raf.position.set(r * 0.38, 2.86, 0);
+    wellGrp.add(raf);
+  }
+
+  // Wooden Windlass Roller with Coiled Hemp Rope + S-Curved Forged Iron Crank Handle!
+  const ropeMat = new THREE.MeshStandardMaterial({ color: 0xc2a472, roughness: 0.94 });
+  const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 2.24, 10), woodMat);
   roller.rotation.z = Math.PI / 2;
-  roller.position.set(0, 2.12, 0);
-  const rope = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.025, 0.025, 0.78, 6),
-    new THREE.MeshStandardMaterial({ color: 0xb99d70, roughness: 0.95 })
+  roller.position.set(0, 2.16, 0);
+  for (let c = -2; c <= 2; c++) {
+    const coil = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 12), ropeMat);
+    coil.rotation.y = Math.PI / 2;
+    coil.position.set(c * 0.045, 2.16, 0);
+    wellGrp.add(coil);
+  }
+  const crankArm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 0.05), ironMat);
+  crankArm.position.set(1.22, 2.02, 0);
+  const crankGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.24, 8), woodMat);
+  crankGrip.rotation.z = Math.PI / 2;
+  crankGrip.position.set(1.34, 1.88, 0);
+
+  // Gently Swaying Hanging Hemp Rope & Iron-Hooped Oak Well Bucket
+  wellBucketPivot = new THREE.Group();
+  wellBucketPivot.position.set(0, 2.14, 0);
+  const hangRope = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.72, 6), ropeMat);
+  hangRope.position.y = -0.36;
+  const hangBucket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.34, 12), woodMat);
+  hangBucket.position.y = -0.84;
+  const bHoop1 = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.016, 6, 14), ironMat);
+  bHoop1.rotation.x = Math.PI / 2;
+  bHoop1.position.y = -0.74;
+  const bHoop2 = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.016, 6, 14), ironMat);
+  bHoop2.rotation.x = Math.PI / 2;
+  bHoop2.position.y = -0.94;
+  const bBail = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.014, 6, 12, Math.PI), ironMat);
+  bBail.position.y = -0.68;
+  wellBucketPivot.add(hangRope, hangBucket, bHoop1, bHoop2, bBail);
+
+  // Resting Water-Filled Wooden Bucket + Floating Korean Gourd Dipper (Bagaji) sitting on the Stone Rim!
+  const rimBucket = new THREE.Group();
+  rimBucket.position.set(0.68, 1.38, 0.90);
+  const rbBody = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.16, 0.30, 12), woodMat);
+  rbBody.position.y = 0.15;
+  const rbHoop = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.015, 6, 12), ironMat);
+  rbHoop.rotation.x = Math.PI / 2;
+  rbHoop.position.y = 0.24;
+  const rbWater = new THREE.Mesh(
+    new THREE.CircleGeometry(0.19, 12),
+    new THREE.MeshStandardMaterial({ color: 0x266c7c, roughness: 0.08, metalness: 0.35 })
   );
-  rope.position.set(0, 1.72, 0);
-  const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.34, 10), woodMat);
-  bucket.position.set(0, 1.28, 0);
-  wellGrp.add(roller, rope, bucket);
-  const wellRoof = createCurvedRoofMesh(
-    3.1,
-    2.9,
-    0.98,
-    new THREE.MeshStandardMaterial({
-      map: TEX.giwa,
-      normalMap: TEX.giwaNormal,
-      normalScale: new THREE.Vector2(1.0, 1.0),
-      roughnessMap: TEX.giwaRough,
-      roughness: 0.56,
-      side: THREE.DoubleSide
-    })
+  rbWater.rotation.x = -Math.PI / 2;
+  rbWater.position.y = 0.285;
+  const bagaji = new THREE.Mesh(
+    new THREE.SphereGeometry(0.10, 10, 8, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55),
+    applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xebd19c, roughness: 0.55, side: THREE.DoubleSide }), { rimStrength: 0.3 })
   );
-  wellRoof.position.y = 2.72;
-  wellGrp.add(wellRoof);
+  bagaji.position.set(0.03, 0.31, 0.02);
+  bagaji.rotation.z = 0.25;
+  rimBucket.add(rbBody, rbHoop, rbWater, bagaji);
+
+  // Sweeping Curved Giwa Well Roof + Ridge Beam + Upturned Chimi Finials + Hanging Silk Lantern
+  const wellRoof = createCurvedRoofMesh(3.25, 3.05, 1.02, giwaMat);
+  wellRoof.position.y = 2.86;
+  const wellRidge = new THREE.Mesh(
+    new THREE.BoxGeometry(1.92, 0.22, 0.24),
+    new THREE.MeshStandardMaterial({ color: 0x283038, roughness: 0.38, metalness: 0.24 })
+  );
+  wellRidge.position.y = 3.92;
+  for (const side of [-1, 1]) {
+    const chimi = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 6), goldTrimMat);
+    chimi.position.set(side * 0.96, 4.08, 0);
+    chimi.rotation.z = -side * 0.28;
+    wellGrp.add(chimi);
+  }
+  const wellLantern = createHangingJoseonLantern(0xffde8c, 0xffc05e, 0xc83b32);
+  wellLantern.scale.setScalar(0.68);
+  wellLantern.position.set(0, 2.52, 1.18);
+
+  wellGrp.add(
+    wellApron,
+    splashPuddle,
+    wellShaft,
+    wellRim,
+    wellWater,
+    wellWaterRipple,
+    eavesBeam,
+    roller,
+    crankArm,
+    crankGrip,
+    wellBucketPivot,
+    rimBucket,
+    wellRoof,
+    wellRidge,
+    wellLantern
+  );
   wellGrp.position.set(-4, wy, 22);
   overworldGroup.add(wellGrp);
-  addCircleCol(-4, 22, 1.38);
+  addCircleCol(-4, 22, 1.42);
 
-  // Sculpted Market Stalls with Pitched Cloth Canopies, Valances & Celadon/Silk Wares
-  const celadonMat = new THREE.MeshStandardMaterial({ color: 0x5bb29a, roughness: 0.18, metalness: 0.12 });
-  const clayPotMat = new THREE.MeshStandardMaterial({ color: 0x7a4829, roughness: 0.34 });
+  // =========================================================================
+  // LIVELY, INTRICATE JOSEON MARKET STALLS (Ceramics/Produce & Silk Weaver)
+  // Sagging striped linen canopies, scalloped valances, fluttering shop flags,
+  // hanging dried chilies, fruit baskets, celadon shelves, rice sacks & silk!
+  // =========================================================================
   const vasePts = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.11, 0.02),
@@ -868,146 +1224,352 @@ export function buildOpenWorldLandmarks() {
     new THREE.Vector2(0.09, 0.42)
   ];
   const vaseGeo = new THREE.LatheGeometry(vasePts, 14);
-  const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xe6be63, metalness: 0.65, roughness: 0.28 });
+  const persimmonMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xf46824, roughness: 0.34 }), {
+    rimStrength: 0.42
+  });
+  const pearMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xe8c454, roughness: 0.38 }), {
+    rimStrength: 0.36
+  });
+  const chiliMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xd92b24, roughness: 0.32 }), {
+    rimStrength: 0.35
+  });
+  const garlicMat = new THREE.MeshStandardMaterial({ color: 0xf5ebd8, roughness: 0.62 });
+  const sackMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xb69564, map: TEX.cloth, roughness: 0.92 }), {
+    rimStrength: 0.22
+  });
+  const bannerMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ map: TEX.shopBanner, normalMap: TEX.shopBannerNormal, side: THREE.DoubleSide, roughness: 0.74 }),
+    { rimStrength: 0.25 }
+  );
 
   for (const [mx, mz] of [
     [7, 28],
     [-7, 28]
   ]) {
+    const isEast = mx > 0;
     const my = getGroundHeight(mx, mz);
     const stall = new THREE.Group();
-    const tbl = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.88, 1.48), woodMat);
+
+    // Timber counter frame + stepped display ledge + richly draped brocade cloth
+    const tbl = new THREE.Mesh(new THREE.BoxGeometry(3.32, 0.88, 1.52), woodMat);
     tbl.position.y = 0.44;
     tbl.castShadow = true;
     tbl.receiveShadow = true;
-    const counterTop = new THREE.Mesh(new THREE.BoxGeometry(3.42, 0.1, 1.62), woodMat);
+    const counterTop = new THREE.Mesh(new THREE.BoxGeometry(3.54, 0.1, 1.68), woodMat);
     counterTop.position.y = 0.91;
     const clothDrape = new THREE.Mesh(
-      new THREE.BoxGeometry(3.3, 0.58, 1.54),
-      new THREE.MeshStandardMaterial({ color: mx > 0 ? 0x264860 : 0x7c2d23, map: TEX.cloth, normalMap: TEX.clothNormal, roughness: 0.8 })
+      new THREE.BoxGeometry(3.38, 0.64, 1.58),
+      applyAnimeStylize(
+        new THREE.MeshStandardMaterial({
+          color: isEast ? 0x264b66 : 0x8c2a24,
+          map: TEX.cloth,
+          normalMap: TEX.clothNormal,
+          roughness: 0.76
+        }),
+        { rimStrength: 0.26, celBlend: 0.42 }
+      )
     );
-    clothDrape.position.y = 0.58;
-    stall.add(tbl, counterTop, clothDrape);
-    for (const sx of [-1.48, 1.48]) {
-      for (const sz of [-0.66, 0.66]) {
-        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.072, sz < 0 ? 2.65 : 2.38, 8), woodMat);
-        p.position.set(sx, sz < 0 ? 1.32 : 1.19, sz);
+    clothDrape.position.y = 0.54;
+    const goldHem = new THREE.Mesh(new THREE.BoxGeometry(3.42, 0.055, 1.61), goldTrimMat);
+    goldHem.position.y = 0.24;
+    stall.add(tbl, counterTop, clothDrape, goldHem);
+
+    // 4 Corner Posts + Diagonal Timber Braces + Overhead Bamboo Display Bar
+    for (const sx of [-1.52, 1.52]) {
+      for (const sz of [-0.68, 0.68]) {
+        const pH = sz < 0 ? 2.74 : 2.46;
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, pH, 8), woodMat);
+        p.position.set(sx, pH * 0.5, sz);
         p.castShadow = true;
         stall.add(p);
       }
+      const sideBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.9, 6), woodMat);
+      sideBeam.rotation.x = Math.PI / 2 + 0.14;
+      sideBeam.position.set(sx, 2.55, 0);
+      stall.add(sideBeam);
     }
-    // Pitched fabric awning with front scalloped valance
-    const canopyMat = new THREE.MeshStandardMaterial({
-      color: mx > 0 ? 0xa82c24 : 0x274f68,
-      map: TEX.cloth,
-      normalMap: TEX.clothNormal,
-      normalScale: new THREE.Vector2(0.8, 0.8),
-      roughness: 0.78,
-      side: THREE.DoubleSide
-    });
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.1, 2.2), canopyMat);
-    canopy.position.set(0, 2.54, 0);
-    canopy.rotation.x = 0.16;
-    canopy.castShadow = true;
-    const valance = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.24, 0.06), canopyMat);
-    valance.position.set(0, 2.28, 1.06);
-    stall.add(canopy, valance);
+    const frontBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 3.3, 8), woodMat);
+    frontBeam.rotation.z = Math.PI / 2;
+    frontBeam.position.set(0, 2.38, 0.68);
+    stall.add(frontBeam);
 
-    // Sculpted Celadon Vases & Rolled Silk Bolts on counter
-    for (let k = -1; k <= 1; k++) {
-      if (mx > 0 || k !== 0) {
-        const vase = new THREE.Mesh(vaseGeo, k === 0 ? celadonMat : clayPotMat);
-        vase.position.set(k * 0.85, 0.96, 0.08);
-        vase.castShadow = true;
-        stall.add(vase);
-      } else {
-        // Rolled royal silk bolts
-        for (let b = 0; b < 3; b++) {
-          const bolt = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.11, 0.11, 0.65, 10),
-            new THREE.MeshStandardMaterial({ color: [0xb4342e, 0xd4a448, 0x3b7a68][b], map: TEX.cloth, roughness: 0.62 })
+    // Sagging Striped Joseon Linen Canopy + Swaying Scalloped Valance
+    const canopyMat = applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        color: isEast ? 0xb8342a : 0x2c5a78,
+        map: TEX.awningStripe,
+        normalMap: TEX.awningStripeNormal,
+        roughness: 0.74,
+        side: THREE.DoubleSide
+      }),
+      { rimStrength: 0.34, celBlend: 0.45 }
+    );
+    const canopy = createCurvedAwningMesh(4.0, 2.42, canopyMat);
+    canopy.position.set(0, 2.66, 0.04);
+    stall.add(canopy);
+
+    for (let v = -3; v <= 3; v++) {
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.24, 0.04), canopyMat);
+      flap.position.set(v * 0.55, 2.34, 1.22);
+      swayingBanners.push({ cloth: flap, phase: v * 0.7 + mx });
+      stall.add(flap);
+    }
+
+    // Fluttering Calligraphic Merchant Shop Flag (Hyeonpan Banner) on Bamboo Side Pole!
+    const flagSide = isEast ? 1.88 : -1.88;
+    const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.045, 3.4, 6), woodMat);
+    flagPole.position.set(flagSide, 1.7, 0.62);
+    const flagArm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 6), woodMat);
+    flagArm.rotation.z = Math.PI / 2;
+    flagArm.position.set(flagSide + (isEast ? 0.32 : -0.32), 3.3, 0.62);
+    const flagCloth = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 1.38, 2, 4), bannerMat);
+    flagCloth.position.set(flagSide + (isEast ? 0.34 : -0.34), 2.58, 0.62);
+    swayingBanners.push({ cloth: flagCloth, phase: mx * 0.5 });
+    stall.add(flagPole, flagArm, flagCloth);
+
+    // Warm Swaying Market Lantern hanging from corner eave
+    const stallLantern = createHangingJoseonLantern(0xffe094, 0xffbd5c, isEast ? 0xc83b32 : 0x26547c);
+    stallLantern.scale.setScalar(0.66);
+    stallLantern.position.set(isEast ? -1.48 : 1.48, 2.15, 0.96);
+    stall.add(stallLantern);
+
+    if (isEast) {
+      // EAST STALL: Celadon Pottery, Autumn Produce (Persimmons & Golden Pears), Hanging Red Chilies, Brass Scales & Rice Sacks!
+      // Tiered rear porcelain shelf
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.07, 0.42), woodMat);
+      shelf.position.set(0, 1.48, -0.48);
+      stall.add(shelf);
+      for (let s = -1; s <= 1; s++) {
+        const shelfVase = new THREE.Mesh(vaseGeo, s === 0 ? celadonMat : clayPotMat);
+        shelfVase.scale.setScalar(0.84);
+        shelfVase.position.set(s * 0.76, 1.52, -0.48);
+        stall.add(shelfVase);
+      }
+      // 3 Woven Bamboo Baskets overflowing with glossy Persimmons, Korean Pears & Herbs
+      const basketConfigs = [
+        { x: -1.02, mat: persimmonMat },
+        { x: -0.22, mat: pearMat },
+        { x: 0.62, mat: persimmonMat }
+      ];
+      for (const bc of basketConfigs) {
+        const bsk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.22, 12), wickerMat);
+        bsk.position.set(bc.x, 1.07, 0.24);
+        stall.add(bsk);
+        for (let f = 0; f < 6; f++) {
+          const fa = (f / 5) * Math.PI * 2;
+          const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.088, 8, 6), bc.mat);
+          fruit.scale.set(1, 0.85, 1);
+          fruit.position.set(
+            bc.x + (f === 5 ? 0 : Math.cos(fa) * 0.14),
+            1.19 + (f === 5 ? 0.09 : 0),
+            0.24 + (f === 5 ? 0 : Math.sin(fa) * 0.14)
           );
-          bolt.rotation.z = Math.PI / 2;
-          bolt.position.set(0, 1.07 + (b === 2 ? 0.18 : 0), b === 2 ? 0.05 : -0.06 + b * 0.24);
-          stall.add(bolt);
+          stall.add(fruit);
         }
       }
+      // Showcase Celadon Maebyeong Vase + Brass Merchant Balance Scale
+      const heroVase = new THREE.Mesh(vaseGeo, celadonMat);
+      heroVase.scale.setScalar(1.12);
+      heroVase.position.set(1.24, 0.96, 0.08);
+      heroVase.castShadow = true;
+      const scalePost = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.42, 6), goldTrimMat);
+      scalePost.position.set(0.24, 1.16, -0.24);
+      const scaleBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.44, 6), goldTrimMat);
+      scaleBeam.rotation.z = Math.PI / 2 + 0.08;
+      scaleBeam.position.set(0.24, 1.35, -0.24);
+      for (const px of [-0.2, 0.2]) {
+        const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.055, 0.03, 8), goldTrimMat);
+        pan.position.set(0.24 + px, 1.18, -0.24);
+        stall.add(pan);
+      }
+      stall.add(heroVase, scalePost, scaleBeam);
+
+      // Hanging Strings of Dried Crimson Joseon Chilies (Gochu) & Braided Garlic under front eave!
+      for (let c = 0; c < 4; c++) {
+        const cx = -1.0 + c * 0.66;
+        const stringGrp = new THREE.Group();
+        stringGrp.position.set(cx, 2.36, 0.72);
+        const isChili = c % 2 === 0;
+        for (let k = 0; k < 4; k++) {
+          const item = new THREE.Mesh(
+            isChili ? new THREE.ConeGeometry(0.038, 0.16, 6) : new THREE.SphereGeometry(0.055, 7, 6),
+            isChili ? chiliMat : garlicMat
+          );
+          item.position.set((k % 2 ? 1 : -1) * 0.035, -0.14 - k * 0.13, 0);
+          if (isChili) item.rotation.z = k % 2 ? 0.45 : -0.45;
+          stringGrp.add(item);
+        }
+        swayingLanterns.push({ grp: stringGrp, phase: c * 1.3 });
+        stall.add(stringGrp);
+      }
+
+      // Two Plump Burlap Rice Sacks leaning beside the stall
+      for (const [sx, sz, sc] of [
+        [-2.05, 0.25, 1.0],
+        [-1.92, -0.35, 0.86]
+      ]) {
+        const sack = new THREE.Mesh(new THREE.SphereGeometry(0.36 * sc, 10, 8), sackMat);
+        sack.scale.set(0.88, 1.25, 0.85);
+        sack.position.set(sx, 0.38 * sc, sz);
+        sack.castShadow = true;
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * sc, 0.12 * sc, 0.14 * sc, 8), sackMat);
+        neck.position.set(sx, 0.84 * sc, sz);
+        stall.add(sack, neck);
+      }
+    } else {
+      // WEST STALL: Royal Joseon Hanbok Silk Bolts, Swaying Dyed Silk Hangings, Lacquer Boxes & Painted Folding Fans (Buchae)!
+      const silkColors = [0xc23832, 0xe8b84c, 0x3f8f78, 0xd8749c, 0x2c5686, 0xf2e4ca];
+      // Pyramid stack of rolled silk bolts on left counter
+      const boltPos = [
+        [-1.08, 1.07, 0.2],
+        [-1.08, 1.07, -0.06],
+        [-1.08, 1.07, -0.32],
+        [-1.08, 1.26, 0.07],
+        [-1.08, 1.26, -0.19],
+        [-1.08, 1.45, -0.06]
+      ];
+      boltPos.forEach(([bx, by, bz], idx) => {
+        const bolt = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.105, 0.105, 0.72, 10),
+          applyAnimeStylize(
+            new THREE.MeshStandardMaterial({ color: silkColors[idx], map: TEX.cloth, roughness: 0.56 }),
+            { rimStrength: 0.36, hairSheen: 0.18 }
+          )
+        );
+        bolt.rotation.z = Math.PI / 2;
+        bolt.position.set(bx, by, bz);
+        bolt.castShadow = true;
+        stall.add(bolt);
+      });
+
+      // Flowing Dyed Silk Lengths draped & gently swaying along the rear display bar!
+      for (let d = 0; d < 4; d++) {
+        const drape = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.46, 1.25, 2, 4),
+          applyAnimeStylize(
+            new THREE.MeshStandardMaterial({
+              color: silkColors[d],
+              map: TEX.cloth,
+              side: THREE.DoubleSide,
+              roughness: 0.55
+            }),
+            { rimStrength: 0.4, hairSheen: 0.22 }
+          )
+        );
+        drape.position.set(-0.75 + d * 0.56, 1.72, -0.58);
+        swayingBanners.push({ cloth: drape, phase: d * 1.15 });
+        stall.add(drape);
+      }
+
+      // Open Painted Korean Folding Fans (Buchae) on stands + Mother-of-Pearl Lacquer Box
+      for (let f = 0; f < 2; f++) {
+        const fan = new THREE.Mesh(
+          new THREE.CircleGeometry(0.28, 10, Math.PI * 0.12, Math.PI * 0.76),
+          applyAnimeStylize(
+            new THREE.MeshStandardMaterial({ color: f === 0 ? 0xf6e6c8 : 0xf4b6c8, side: THREE.DoubleSide, roughness: 0.6 }),
+            { rimStrength: 0.3 }
+          )
+        );
+        fan.position.set(0.18 + f * 0.52, 1.05, 0.22);
+        fan.rotation.x = -0.25;
+        stall.add(fan);
+      }
+      const lacBox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.56, 0.24, 0.38),
+        new THREE.MeshStandardMaterial({ color: 0x261214, roughness: 0.24, metalness: 0.18 })
+      );
+      lacBox.position.set(1.12, 1.08, 0.1);
+      const lacTrim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.04, 0.40), goldTrimMat);
+      lacTrim.position.set(1.12, 1.14, 0.1);
+      stall.add(lacBox, lacTrim);
     }
+
     stall.position.set(mx, my, mz);
     overworldGroup.add(stall);
-    addBoxCol(mx, mz, 1.8, 1.0);
+    addBoxCol(mx, mz, 1.85, 1.05);
   }
 
-  // Miryang Night Market Glowing Lantern Stall (visible & SOLID ONLY 19:00–05:00!)
+  // Miryang Night Market Glowing Curio Stall (visible & SOLID ONLY 19:00–05:00!)
   // Relocated between & behind the two south market stalls at (0, 31.0), inside the Miryang cobblestone circle
   nightMarketGroup = new THREE.Group();
   const nmy = getGroundHeight(0, 31.0);
-  const nmTbl = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.9, 1.5), woodMat);
+  const nmTbl = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.9, 1.52), woodMat);
   nmTbl.position.y = 0.45;
   nmTbl.castShadow = true;
   nmTbl.receiveShadow = true;
-  const nmCounter = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.1, 1.66), woodMat);
+  const nmCounter = new THREE.Mesh(new THREE.BoxGeometry(3.56, 0.1, 1.68), woodMat);
   nmCounter.position.y = 0.92;
   const nmDrape = new THREE.Mesh(
-    new THREE.BoxGeometry(3.36, 0.64, 1.56),
-    new THREE.MeshStandardMaterial({ color: 0x2d1447, map: TEX.cloth, normalMap: TEX.clothNormal, roughness: 0.72 })
+    new THREE.BoxGeometry(3.4, 0.64, 1.58),
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({ color: 0x331652, map: TEX.cloth, normalMap: TEX.clothNormal, roughness: 0.68 }),
+      { rimStrength: 0.34, rimColor: 0xd8b4fe }
+    )
   );
   nmDrape.position.y = 0.56;
-  nightMarketGroup.add(nmTbl, nmCounter, nmDrape);
-  for (const sx of [-1.5, 1.5]) {
-    for (const sz of [-0.66, 0.66]) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.078, sz > 0 ? 2.7 : 2.42, 8), woodMat);
-      p.position.set(sx, sz > 0 ? 1.35 : 1.21, sz);
+  const nmGoldHem = new THREE.Mesh(new THREE.BoxGeometry(3.44, 0.06, 1.62), goldTrimMat);
+  nmGoldHem.position.y = 0.25;
+  nightMarketGroup.add(nmTbl, nmCounter, nmDrape, nmGoldHem);
+  for (const sx of [-1.52, 1.52]) {
+    for (const sz of [-0.68, 0.68]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.078, sz > 0 ? 2.74 : 2.46, 8), woodMat);
+      p.position.set(sx, sz > 0 ? 1.37 : 1.23, sz);
       p.castShadow = true;
       nightMarketGroup.add(p);
     }
   }
-  // Pitched royal plum brocade awning facing North toward the village square
-  const nmCanopyMat = new THREE.MeshStandardMaterial({
-    color: 0x3b1a5a,
-    map: TEX.cloth,
-    normalMap: TEX.clothNormal,
-    roughness: 0.68,
-    side: THREE.DoubleSide
-  });
-  const nmCanopy = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.12, 2.25), nmCanopyMat);
-  nmCanopy.position.set(0, 2.58, 0);
-  nmCanopy.rotation.x = -0.15;
-  nmCanopy.castShadow = true;
-  const nmTrim = new THREE.Mesh(new THREE.BoxGeometry(3.94, 0.1, 0.08), goldTrimMat);
-  nmTrim.position.set(0, 2.38, -1.08);
+  // Curved Royal Plum Striped Brocade Awning facing North toward the village square
+  const nmCanopyMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      color: 0x4b2074,
+      map: TEX.awningStripe,
+      normalMap: TEX.awningStripeNormal,
+      roughness: 0.64,
+      side: THREE.DoubleSide
+    }),
+    { rimStrength: 0.42, rimColor: 0xe9d5ff }
+  );
+  const nmCanopy = createCurvedAwningMesh(4.02, 2.38, nmCanopyMat);
+  nmCanopy.rotation.y = Math.PI;
+  nmCanopy.position.set(0, 2.66, -0.02);
+  const nmTrim = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.1, 0.08), goldTrimMat);
+  nmTrim.position.set(0, 2.40, -1.16);
   nightMarketGroup.add(nmCanopy, nmTrim);
 
-  // Hanging violet-gold silk lanterns flanking the front awning
-  for (const lx of [-1.42, 1.42]) {
-    const lanternBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.14, 0.36, 10),
-      new THREE.MeshBasicMaterial({ color: 0xf4c5ff })
-    );
-    lanternBody.position.set(lx, 2.08, -0.92);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.05, 10), goldTrimMat);
-    cap.position.set(lx, 2.27, -0.92);
-    const lHalo = makeGlowHalo(0xd8b4fe, 1.35, 0.56);
-    lHalo.position.set(lx, 2.08, -0.92);
-    nightMarketGroup.add(lanternBody, cap, lHalo);
+  // Ornate Swaying Hexagonal Violet-Gold Silk Lanterns flanking the front awning
+  for (const lx of [-1.46, 1.46]) {
+    const nmLan = createHangingJoseonLantern(0xf4c5ff, 0xd8b4fe, 0xd9ae59);
+    nmLan.scale.setScalar(0.76);
+    nmLan.position.set(lx, 2.12, -1.0);
+    nightMarketGroup.add(nmLan);
   }
-  // Curio wares on the Night Market counter (glowing jade censer, celadon vase, sealed scroll box)
+  // Curio wares: celadon vase, glowing ornate incense censer with rising spirit smoke, jade charm rack & sealed scrolls
   const nmVase = new THREE.Mesh(vaseGeo, celadonMat);
-  nmVase.position.set(-0.95, 0.97, -0.05);
+  nmVase.position.set(-1.02, 0.97, -0.05);
   const nmCenser = new THREE.Mesh(
-    new THREE.SphereGeometry(0.2, 12, 10),
-    new THREE.MeshStandardMaterial({ color: 0xd9ae59, metalness: 0.78, roughness: 0.25, emissive: 0x3b1a5a, emissiveIntensity: 0.4 })
+    new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(0.01, 0),
+        new THREE.Vector2(0.18, 0.04),
+        new THREE.Vector2(0.24, 0.16),
+        new THREE.Vector2(0.16, 0.28),
+        new THREE.Vector2(0.20, 0.34)
+      ],
+      12
+    ),
+    new THREE.MeshStandardMaterial({ color: 0xe6be63, metalness: 0.78, roughness: 0.24, emissive: 0x5c2490, emissiveIntensity: 0.55 })
   );
-  nmCenser.position.set(0, 1.14, -0.08);
+  nmCenser.position.set(0, 0.98, -0.08);
+  addRisingSmoke(nightMarketGroup, 0, 1.38, -0.08, 0xd8b4fe, 3, 1.45, 0.2);
   const nmBox = new THREE.Mesh(
-    new THREE.BoxGeometry(0.55, 0.22, 0.36),
-    new THREE.MeshStandardMaterial({ color: 0x6b1e23, roughness: 0.45 })
+    new THREE.BoxGeometry(0.58, 0.24, 0.38),
+    new THREE.MeshStandardMaterial({ color: 0x5a1720, roughness: 0.35 })
   );
-  nmBox.position.set(0.95, 1.08, 0.0);
-  const nmHalo = makeGlowHalo(0xc084fc, 3.0, 0.55);
-  nmHalo.position.set(0, 2.05, -0.35);
-  const nmPt = new THREE.PointLight(0xd99ef7, 1.45, 12, 0);
-  nmPt.position.set(0, 2.25, -0.55);
+  nmBox.position.set(0.98, 1.09, 0.0);
+  const nmHalo = makeGlowHalo(0xc084fc, 3.2, 0.58);
+  nmHalo.position.set(0, 2.08, -0.35);
+  const nmPt = new THREE.PointLight(0xd99ef7, 1.5, 12, 0);
+  nmPt.position.set(0, 2.28, -0.55);
   nightMarketGroup.add(nmVase, nmCenser, nmBox, nmHalo, nmPt);
   nightMarketGroup.position.set(0, nmy, 31.0);
   nightMarketGroup.visible = false;
@@ -1123,7 +1685,7 @@ export function buildOpenWorldLandmarks() {
   const pagoda = new THREE.Group();
   for (let t = 0; t < 5; t++) {
     const s = 2.4 - t * 0.34;
-    const tier = new THREE.Mesh(new THREE.BoxGeometry(s, 0.9, s), stoneMat);
+    const tier = new THREE.Mesh(new THREE.BoxGeometry(s, 0.9, s), mossStoneMat);
     tier.position.y = 0.45 + t * 1.15;
     tier.castShadow = true;
     pagoda.add(tier);
@@ -1131,7 +1693,10 @@ export function buildOpenWorldLandmarks() {
       s * 1.52,
       s * 1.52,
       0.46,
-      new THREE.MeshStandardMaterial({ color: 0x364d3b, normalMap: TEX.giwaNormal, roughness: 0.68, side: THREE.DoubleSide })
+      applyAnimeStylize(
+        new THREE.MeshStandardMaterial({ color: 0x36523d, normalMap: TEX.giwaNormal, roughness: 0.64, side: THREE.DoubleSide }),
+        { rimStrength: 0.32 }
+      )
     );
     roof.position.y = 0.92 + t * 1.15;
     pagoda.add(roof);
@@ -1196,6 +1761,35 @@ export function buildOpenWorldLandmarks() {
   addStoneWall(20, -56, 18, 3.8, 1.4);
   addStoneWall(-20, -104, 18, 4.0, 1.4);
   addStoneWall(20, -104, 18, 4.0, 1.4);
+
+  // Sculpted Stone Haetae Mythic Fire-Warding Guardian Statues flanking Gyeongbok Geunjeongjeon steps
+  for (const hx of [-6.4, 6.4]) {
+    const hy2 = getGroundHeight(hx, -81.5);
+    const haetae = new THREE.Group();
+    const ped = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.15, 1.65), stoneMat);
+    ped.position.y = 0.57;
+    ped.castShadow = true;
+    const hBody = new THREE.Mesh(new THREE.SphereGeometry(0.52, 12, 10), stoneMat);
+    hBody.scale.set(0.95, 1.12, 1.38);
+    hBody.position.set(0, 1.62, -0.05);
+    const hChest = new THREE.Mesh(new THREE.SphereGeometry(0.46, 10, 8), stoneMat);
+    hChest.position.set(0, 1.88, 0.28);
+    const hHead = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), stoneMat);
+    hHead.position.set(0, 2.34, 0.36);
+    const hMane = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.12, 8, 14), stoneMat);
+    hMane.position.set(0, 2.24, 0.24);
+    const hSnout = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.28), stoneMat);
+    hSnout.position.set(0, 2.26, 0.62);
+    for (const sx of [-0.28, 0.28]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.72, 8), stoneMat);
+      leg.position.set(sx, 1.48, 0.42);
+      haetae.add(leg);
+    }
+    haetae.add(ped, hBody, hChest, hHead, hMane, hSnout);
+    haetae.position.set(hx, hy2, -81.5);
+    overworldGroup.add(haetae);
+    addCircleCol(hx, -81.5, 0.85);
+  }
 
   // Palace Ceremonial Banners & Rank-Stone Markers (Pumgyeseok)
   for (const rz of [-64, -70, -76, -82]) {
@@ -1627,11 +2221,11 @@ export function updateInteractables(dt) {
   if (festivalLanternGroup) festivalLanternGroup.visible = state.storyStep >= 12 || state.prologueStep === 5;
   if (royalBannersGroup) royalBannersGroup.visible = state.standing.court >= 12 || state.storyStep >= 6;
 
-  // Smooth multi-frequency wind gusts on Joseon royal banners & hanging silk lanterns
+  // Smooth multi-frequency wind gusts on Joseon royal banners, shop flags, hanging silk lanterns & wares
   for (const b of swayingBanners) {
     b.phase += dt * 2.1 * windGust;
     b.cloth.rotation.y = Math.sin(b.phase) * 0.16 + Math.sin(b.phase * 2.3) * 0.05;
-    b.cloth.rotation.x = Math.cos(b.phase * 1.4) * 0.04;
+    b.cloth.rotation.x = Math.cos(b.phase * 1.4) * 0.045;
   }
   for (const l of swayingLanterns) {
     l.phase += dt * 1.8 * windGust;
@@ -1642,6 +2236,25 @@ export function updateInteractables(dt) {
     f.phase += dt * 6.4;
     const flick = 0.92 + Math.sin(f.phase) * 0.1 + Math.cos(f.phase * 1.7) * 0.05;
     f.grp.scale.set(f.baseScale * (1.02 - (flick - 0.95) * 0.2), f.baseScale * flick, f.baseScale * (1.02 - (flick - 0.95) * 0.2));
+  }
+  // Gentle rising hearth smoke, forge smoke, herbal decoction steam & Night Market incense wisps
+  for (const s of risingSmokePuffs) {
+    s.t = (s.t + dt * s.speed) % 1;
+    const drift = Math.sin(envAnimT * 1.3 + s.t * 4.0) * 0.22 * s.t;
+    s.sprite.position.set(s.baseX + drift + s.t * 0.26 * windGust, s.baseY + s.t * s.heightSpan, s.baseZ + Math.cos(envAnimT + s.t * 3.0) * 0.14 * s.t);
+    const sc = s.baseScale * (0.65 + s.t * 1.85);
+    s.sprite.scale.set(sc, sc, 1);
+    s.mat.opacity = Math.sin(s.t * Math.PI) * 0.32;
+  }
+  // Miryang Village Well bucket gentle pendulum sway & concentric shimmering water ripple
+  if (wellBucketPivot) {
+    wellBucketPivot.rotation.z = Math.sin(envAnimT * 1.35) * 0.045 * windGust;
+    wellBucketPivot.rotation.x = Math.cos(envAnimT * 0.95) * 0.03 * windGust;
+  }
+  if (wellWaterRipple) {
+    const rT = (envAnimT * 0.42) % 1;
+    wellWaterRipple.scale.setScalar(0.55 + rT * 2.6);
+    wellWaterRipple.material.opacity = (1 - rT) * 0.44;
   }
   // Gentle water bobbing & roll on moored Joseon Sampan skiff beside Miryang River Dock
   if (mooredBoat) {
