@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyAnimeStylize } from '../core/animeShader.js';
+import { applyAnimeStylize, attachInkOutline } from '../core/animeShader.js';
 import { WATER_Y } from '../core/constants.js';
 import { overworldGroup, scene, skyUniforms } from '../core/scene.js';
 import { state } from '../core/state.js';
@@ -482,17 +482,17 @@ export function buildFoliageAndNature() {
   bamCrownMesh.count = bi;
   overworldGroup.add(bamMesh, bamCrownMesh);
 
-  // 4. Sculpted Organic Curved Hero Cherry Blossoms & Korean Red Pines (anime cel-lit canopies + gnarled trunks!)
+  // 4. Sculpted Organic Curved Hero Cherry Blossoms & Korean Red Pines (anime cel-lit canopies + fissured gnarled bark!)
   const barkMat = applyAnimeStylize(
     new THREE.MeshStandardMaterial({
-      map: TEX.wood,
-      normalMap: TEX.woodNormal,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughnessMap: TEX.woodRough,
-      color: 0x6e4730,
-      roughness: 0.9
+      map: TEX.bark,
+      normalMap: TEX.barkNormal,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: TEX.barkRough,
+      color: 0xffffff,
+      roughness: 0.90
     }),
-    { rimStrength: 0.22, celBlend: 0.35 }
+    { rimStrength: 0.28, celBlend: 0.40 }
   );
   const pineDark = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x225233, roughness: 0.85 }), {
     rimStrength: 0.32,
@@ -548,6 +548,7 @@ export function buildFoliageAndNature() {
     ]);
     const trunkMesh = new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 12, 0.29, 8, false), barkMat);
     trunkMesh.castShadow = true;
+    attachInkOutline(trunkMesh, 0.018, 0x1b110c);
     grp.add(trunkMesh);
 
     // Flared root buttresses grounding the trunk into the earth
@@ -1048,8 +1049,15 @@ export function buildFoliageAndNature() {
 
   // 8. Graceful Sculpted Joseon Weeping Willows (Beodeunamu) arching over Miryang River with swaying vine curtains!
   const willowBark = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({ map: TEX.wood, normalMap: TEX.woodNormal, color: 0x5c4632, roughness: 0.9 }),
-    { rimStrength: 0.22 }
+    new THREE.MeshStandardMaterial({
+      map: TEX.bark,
+      normalMap: TEX.barkNormal,
+      normalScale: new THREE.Vector2(1.1, 1.1),
+      roughnessMap: TEX.barkRough,
+      color: 0xd8c3b0,
+      roughness: 0.90
+    }),
+    { rimStrength: 0.24, celBlend: 0.38 }
   );
   const willowVineMat = applyAnimeStylize(
     new THREE.MeshStandardMaterial({ color: 0x5ca854, roughness: 0.72, side: THREE.DoubleSide }),
@@ -1083,6 +1091,75 @@ export function buildFoliageAndNature() {
     ]);
     const wTrunk = new THREE.Mesh(new THREE.TubeGeometry(wCurve, 10, 0.28, 8, false), willowBark);
     wTrunk.castShadow = true;
+    attachInkOutline(wTrunk, 0.018, 0x1b120d);
+
+  // 8b. Instanced Wind-Swaying Riverbank Cattail Reeds & Mossy Riverside Stepping Rocks!
+  if (w === 0) {
+    const reedStemGeo = new THREE.CylinderGeometry(0.022, 0.036, 1.48, 5, 3);
+    reedStemGeo.translate(0, 0.74, 0);
+    const reedHeadGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.34, 6);
+    reedHeadGeo.translate(0, 1.24, 0);
+    const reedStemMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x4b8744, roughness: 0.78 }), {
+      rimStrength: 0.32,
+      celBlend: 0.42
+    });
+    const reedHeadMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x5c3621, roughness: 0.92 }), {
+      rimStrength: 0.24,
+      celBlend: 0.40
+    });
+    applyWindSway(reedStemMat, 0.24);
+    applyWindSway(reedHeadMat, 0.24);
+    const reedStems = new THREE.InstancedMesh(reedStemGeo, reedStemMat, 64);
+    const reedHeads = new THREE.InstancedMesh(reedHeadGeo, reedHeadMat, 64);
+    const bankRockGeo = new THREE.DodecahedronGeometry(0.72, 1);
+    bankRockGeo.scale(1.25, 0.54, 1.08);
+    const bankRockMat = applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        map: TEX.mossStone,
+        normalMap: TEX.mossStoneNormal,
+        roughnessMap: TEX.mossStoneRough,
+        roughness: 0.84
+      }),
+      { rimStrength: 0.28, celBlend: 0.38 }
+    );
+    const bankRocks = new THREE.InstancedMesh(bankRockGeo, bankRockMat, 26);
+
+    let ri = 0;
+    let rki = 0;
+    for (let rz = -38; rz <= 42; rz += 2.6) {
+      if (Math.abs(rz - 6) < 4.5 || Math.abs(rz - 22) < 4.2) continue; // Keep Hongyegyo Bridge & River Dock clear!
+      const side = (Math.round(rz * 3) & 1) ? 1 : -1;
+      const rx = riverCenterX(rz) + side * (5.3 + Math.abs(Math.sin(rz * 1.7)) * 1.6);
+      const ry = getGroundHeight(rx, rz);
+      if (ry < WATER_Y - 0.15) continue;
+
+      if (rki < 26 && Math.abs(Math.sin(rz * 2.3)) > 0.35) {
+        dummy.position.set(rx + side * 0.4, WATER_Y + 0.14, rz);
+        dummy.rotation.set(0, rz * 1.3, 0);
+        const rks = 0.72 + Math.abs(Math.cos(rz)) * 0.65;
+        dummy.scale.set(rks, rks * 0.85, rks);
+        dummy.updateMatrix();
+        bankRocks.setMatrixAt(rki++, dummy.matrix);
+      }
+
+      for (let k = 0; k < 3 && ri < 64; k++) {
+        const ox = Math.cos(k * 2.1 + rz) * 0.32;
+        const oz = Math.sin(k * 2.1 + rz) * 0.32;
+        dummy.position.set(rx + ox, WATER_Y + 0.04, rz + oz);
+        dummy.rotation.set((k - 1) * 0.07, k * 1.8 + rz, (k - 1) * 0.06);
+        const rs = 0.82 + (k % 3) * 0.18;
+        dummy.scale.set(rs, rs, rs);
+        dummy.updateMatrix();
+        reedStems.setMatrixAt(ri, dummy.matrix);
+        reedHeads.setMatrixAt(ri, dummy.matrix);
+        ri++;
+      }
+    }
+    reedStems.count = ri;
+    reedHeads.count = ri;
+    bankRocks.count = rki;
+    overworldGroup.add(reedStems, reedHeads, bankRocks);
+  }
     wGrp.add(wTrunk);
 
     // Sculpted drooping willow crown + 18 instanced cascading wind-swaying frond curtains

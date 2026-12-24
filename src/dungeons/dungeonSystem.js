@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyAnimeStylize, attachInkOutline } from '../core/animeShader.js';
 import { MATS, RARITY, rollItemAffix } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
 import { dungeonGroup, overworldGroup, setDungeonLighting } from '../core/scene.js';
@@ -20,6 +21,8 @@ let chestRef = null;
 let chestUnlocked = false;
 let chestOpened = false;
 let daisSigilRef = null;
+let daisInnerRef = null;
+let vaultMotes = null;
 let channelMeshes = [];
 let flameMeshes = [];
 
@@ -79,6 +82,8 @@ function buildDungeonGeometry(def) {
   chestUnlocked = false;
   chestOpened = false;
   daisSigilRef = null;
+  daisInnerRef = null;
+  vaultMotes = null;
   channelMeshes = [];
   flameMeshes = [];
 
@@ -88,32 +93,38 @@ function buildDungeonGeometry(def) {
   const spanZ = def.bounds.maxZ - def.bounds.minZ + 4;
   const centerZ = (def.bounds.minZ + def.bounds.maxZ) * 0.5;
 
-  // Stone Flagstone Floor with paired Sobel Normal + Roughness PBR Relief
+  // Anime-Stylized Stone Flagstone Floor with paired Sobel Normal + Roughness PBR Relief
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(halfW * 2, spanZ),
-    new THREE.MeshStandardMaterial({
-      map: TEX.dungeonFloor,
-      normalMap: TEX.dungeonFloorNormal,
-      normalScale: new THREE.Vector2(1.05, 1.05),
-      roughnessMap: TEX.dungeonFloorRough,
-      roughness: 0.78,
-      metalness: 0.14
-    })
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        map: TEX.dungeonFloor,
+        normalMap: TEX.dungeonFloorNormal,
+        normalScale: new THREE.Vector2(1.1, 1.1),
+        roughnessMap: TEX.dungeonFloorRough,
+        roughness: 0.74,
+        metalness: 0.16
+      }),
+      { rimStrength: 0.22, celBlend: 0.36, rimColor: t.torchHex }
+    )
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, 0, centerZ);
   floor.receiveShadow = true;
   dungeonGroup.add(floor);
 
-  // Carved Central Nave Runner Slabs
-  const runnerMat = new THREE.MeshStandardMaterial({
-    map: TEX.stone,
-    normalMap: TEX.stoneNormal,
-    normalScale: new THREE.Vector2(0.9, 0.9),
-    roughnessMap: TEX.stoneRough,
-    color: def.isGauntlet ? 0x5c3926 : 0x4b4744,
-    roughness: 0.72
-  });
+  // Carved Central Nave Runner Slabs with Brass Edge Inlays
+  const runnerMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      map: TEX.stone,
+      normalMap: TEX.stoneNormal,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughnessMap: TEX.stoneRough,
+      color: def.isGauntlet ? 0x613b27 : 0x4f4b48,
+      roughness: 0.68
+    }),
+    { rimStrength: 0.26, celBlend: 0.38, rimColor: t.torchHex }
+  );
   const runner = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.06, spanZ - 10), runnerMat);
   runner.position.set(0, 0.02, centerZ + 1);
   runner.receiveShadow = true;
@@ -123,7 +134,7 @@ function buildDungeonGeometry(def) {
   const runeGrateMat = new THREE.MeshBasicMaterial({
     color: t.accentHex,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.38,
     side: THREE.DoubleSide
   });
   for (const rz of [1, -9.5, -20]) {
@@ -143,17 +154,20 @@ function buildDungeonGeometry(def) {
     bumpScale: 0.12,
     color: t.channelHex,
     emissive: t.channelHex,
-    emissiveIntensity: 0.78,
-    roughness: 0.16,
-    metalness: 0.25
+    emissiveIntensity: 0.85,
+    roughness: 0.14,
+    metalness: 0.28
   });
-  const curbMat = new THREE.MeshStandardMaterial({
-    map: TEX.stone,
-    normalMap: TEX.stoneNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    color: t.wallHex,
-    roughness: 0.88
-  });
+  const curbMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      map: TEX.stone,
+      normalMap: TEX.stoneNormal,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      color: t.wallHex,
+      roughness: 0.84
+    }),
+    { rimStrength: 0.30, celBlend: 0.40, rimColor: t.torchHex }
+  );
 
   const chanOffset = halfW - 2.3;
   for (const cx of [-chanOffset, chanOffset]) {
@@ -170,15 +184,18 @@ function buildDungeonGeometry(def) {
   }
 
   // Subterranean Perimeter Walls with Wainscoting & Upper Dancheong Entablature
-  const wallMat = new THREE.MeshStandardMaterial({
-    map: TEX.stone,
-    normalMap: TEX.stoneNormal,
-    normalScale: new THREE.Vector2(1.0, 1.0),
-    roughnessMap: TEX.stoneRough,
-    color: t.wallHex,
-    roughness: 0.9
-  });
-  const wallH = 8.0;
+  const wallMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      map: TEX.stone,
+      normalMap: TEX.stoneNormal,
+      normalScale: new THREE.Vector2(1.05, 1.05),
+      roughnessMap: TEX.stoneRough,
+      color: t.wallHex,
+      roughness: 0.88
+    }),
+    { rimStrength: 0.24, celBlend: 0.38, rimColor: t.torchHex }
+  );
+  const wallH = 8.4;
   const sideWallL = new THREE.Mesh(new THREE.BoxGeometry(1.6, wallH, spanZ), wallMat);
   sideWallL.position.set(-(halfW + 0.3), wallH * 0.5, centerZ);
   const sideWallR = sideWallL.clone();
@@ -189,125 +206,175 @@ function buildDungeonGeometry(def) {
   southWall.position.z = def.bounds.maxZ + 0.8;
   dungeonGroup.add(sideWallL, sideWallR, northWall, southWall);
 
-  // Overhead Subterranean Vault Ceiling Slab (gives true enclosed cavern drama!)
-  const ceilMat = new THREE.MeshStandardMaterial({
-    map: TEX.stone,
-    bumpMap: TEX.stoneBump,
-    bumpScale: 0.2,
-    color: 0x161414,
-    roughness: 0.95
-  });
+  // Overhead Subterranean Vault Ceiling Slab
+  const ceilMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      map: TEX.stone,
+      bumpMap: TEX.stoneBump,
+      bumpScale: 0.2,
+      color: 0x181518,
+      roughness: 0.94
+    }),
+    { rimStrength: 0.15, celBlend: 0.32 }
+  );
   const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(halfW * 2 + 2, spanZ), ceilMat);
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.set(0, wallH - 0.15, centerZ);
   dungeonGroup.add(ceiling);
 
   // Upper Dancheong Frieze Molding running along Left & Right Walls
-  const friezeMat = new THREE.MeshStandardMaterial({
-    map: TEX.dancheong,
-    bumpMap: TEX.dancheongBump,
-    bumpScale: 0.1,
-    roughness: 0.72
-  });
+  const friezeMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      map: TEX.dancheong,
+      normalMap: TEX.dancheongNormal,
+      bumpMap: TEX.dancheongBump,
+      bumpScale: 0.1,
+      roughness: 0.68
+    }),
+    { rimStrength: 0.32, celBlend: 0.42 }
+  );
   for (const side of [-1, 1]) {
-    const frieze = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.75, spanZ - 2), friezeMat);
-    frieze.position.set(side * (halfW - 0.55), wallH - 1.15, centerZ);
+    const frieze = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.78, spanZ - 2), friezeMat);
+    frieze.position.set(side * (halfW - 0.55), wallH - 1.2, centerZ);
     dungeonGroup.add(frieze);
   }
 
-  // Ornate Interior Joseon Vault Pillars, Ribbed Stone Ceiling Buttresses, Hanging Silk Banners, Censers & Braziers
-  const pillarMat = new THREE.MeshStandardMaterial({
-    map: TEX.stone,
-    normalMap: TEX.stoneNormal,
-    normalScale: new THREE.Vector2(0.8, 0.8),
-    color: def.id === 'd_archive' ? 0x6b2024 : def.isGauntlet ? 0x5c231c : 0x4a4542,
-    roughness: 0.74
-  });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xb88b3d, metalness: 0.76, roughness: 0.25 });
-  const bannerSilkMat = new THREE.MeshStandardMaterial({
-    color: def.isGauntlet ? 0x8f1d18 : def.id === 'd_archive' ? 0x4b2163 : 0x1c4a40,
-    map: TEX.cloth,
+  // Ornate Interior Joseon Vault Pillars, True Semicircular Ribbed Stone Vault Arches, Hanging Silk Banners, Censers & Braziers
+  const pillarMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      map: TEX.stone,
+      normalMap: TEX.stoneNormal,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      color: def.id === 'd_archive' ? 0x732328 : def.isGauntlet ? 0x64271f : 0x524c48,
+      roughness: 0.70
+    }),
+    { rimStrength: 0.38, celBlend: 0.44, rimColor: t.torchHex }
+  );
+  const brassMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ color: 0xc99c46, metalness: 0.82, roughness: 0.22 }),
+    { rimStrength: 0.54, celBlend: 0.34, rimColor: t.torchHex }
+  );
+  const goldCrestMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      map: TEX.goldScroll,
+      normalMap: TEX.goldScrollNormal,
+      normalScale: new THREE.Vector2(1.1, 1.1),
+      metalness: 0.72,
+      roughness: 0.24
+    }),
+    { rimStrength: 0.56, celBlend: 0.32 }
+  );
+  const bannerSilkMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      color: def.isGauntlet ? 0x99201a : def.id === 'd_archive' ? 0x542570 : 0x1f5448,
+      map: TEX.cloth,
+      normalMap: TEX.clothNormal,
+      roughness: 0.68,
+      side: THREE.DoubleSide
+    }),
+    { rimStrength: 0.40, celBlend: 0.44 }
+  );
+  const talismanMat = new THREE.MeshStandardMaterial({
+    color: 0xd9aa4f,
+    emissive: t.accentHex,
+    emissiveIntensity: 0.36,
     roughness: 0.72,
     side: THREE.DoubleSide
   });
-  const talismanMat = new THREE.MeshStandardMaterial({
-    color: 0xd4a44a,
-    emissive: t.accentHex,
-    emissiveIntensity: 0.32,
-    roughness: 0.75,
-    side: THREE.DoubleSide
-  });
-  const jarMat = new THREE.MeshStandardMaterial({
-    color: def.id === 'd_catacombs' ? 0x4fa890 : 0x7c4a2d,
-    roughness: 0.26,
-    metalness: 0.15
-  });
+  const jarMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      color: def.id === 'd_catacombs' ? 0x52b59b : 0x8a5333,
+      roughness: 0.24,
+      metalness: 0.16
+    }),
+    { rimStrength: 0.46, celBlend: 0.45 }
+  );
   const flameMat = new THREE.MeshBasicMaterial({ color: t.torchHex });
+
+  // Shared semicircular ribbed stone arch spanning between the left & right vault pillars!
+  const archSpanR = 6.9;
+  const vaultArchGeo = new THREE.TorusGeometry(archSpanR, 0.42, 8, 24, Math.PI);
+  const vaultRibGeo = new THREE.TorusGeometry(archSpanR - 0.34, 0.085, 6, 24, Math.PI);
 
   const pillarRows = [2, -9, -20, -31];
   for (const pz of pillarRows) {
-    // Spanning Ribbed Stone Arch Buttress across the Vault Ceiling!
+    // True Sculpted Semicircular Ribbed Stone Vault Arch + Embossed Keystone Medallion!
     const archGrp = new THREE.Group();
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 - 1, 0.75, 0.95), curbMat);
-    beam.position.set(0, wallH - 0.55, pz);
-    archGrp.add(beam);
-    const beamTrim = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 - 2, 0.28, 1.08), friezeMat);
-    beamTrim.position.set(0, wallH - 1.0, pz);
-    archGrp.add(beamTrim);
-    // Suspended Bronze Incense Censer + Glowing Ember Core hanging from arch center
-    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.65, 5), brassMat);
-    chain.position.set(0, wallH - 1.9, pz);
-    const censerBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.22, 0.36, 8), brassMat);
-    censerBowl.position.set(0, wallH - 2.75, pz);
-    const censerEmber = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), flameMat);
+    const stoneArch = new THREE.Mesh(vaultArchGeo, curbMat);
+    stoneArch.scale.set(1.0, 0.56, 1.0);
+    stoneArch.position.set(0, 4.35, pz);
+    const goldRib = new THREE.Mesh(vaultRibGeo, brassMat);
+    goldRib.scale.set(1.0, 0.56, 1.0);
+    goldRib.position.set(0, 4.35, pz);
+    const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.96, 0.98), goldCrestMat);
+    keystone.position.set(0, 4.35 + archSpanR * 0.56, pz);
+    archGrp.add(stoneArch, goldRib, keystone);
+
+    // Upper tie beam connecting the arch cleanly into the perimeter walls
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 - 1, 0.52, 0.78), curbMat);
+    beam.position.set(0, wallH - 0.48, pz);
+    const beamTrim = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 - 2, 0.24, 0.92), friezeMat);
+    beamTrim.position.set(0, wallH - 0.86, pz);
+    archGrp.add(beam, beamTrim);
+
+    // Suspended Bronze Incense Censer + Glowing Ember Core hanging from arch keystone
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.55, 5), brassMat);
+    chain.position.set(0, wallH - 1.95, pz);
+    const censerBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.22, 0.38, 10), brassMat);
+    censerBowl.position.set(0, wallH - 2.78, pz);
+    const censerRing = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.04, 6, 14), brassMat);
+    censerRing.rotation.x = Math.PI / 2;
+    censerRing.position.set(0, wallH - 2.62, pz);
+    const censerEmber = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), flameMat);
     censerEmber.position.set(0, wallH - 2.58, pz);
-    const censerHalo = makeGlowHalo(t.torchHex, 1.85, 0.52);
+    const censerHalo = makeGlowHalo(t.torchHex, 2.05, 0.58);
     censerHalo.position.set(0, wallH - 2.55, pz);
-    archGrp.add(chain, censerBowl, censerEmber, censerHalo);
+    archGrp.add(chain, censerBowl, censerRing, censerEmber, censerHalo);
 
-    // Diagonal timber/stone corbel braces + Hanging Joseon Silk Banners
+    // Hanging Joseon Brocade Silk Banners flanking each arch
     for (const side of [-1, 1]) {
-      const corbel = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.55, 0.72), pillarMat);
-      corbel.position.set(side * (halfW - 4.2), wallH - 1.55, pz);
-      corbel.rotation.z = side * 0.45;
-      archGrp.add(corbel);
-
-      const banner = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 2.35), bannerSilkMat);
-      banner.position.set(side * 3.6, wallH - 2.4, pz);
-      const bBar = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.09, 0.09), brassMat);
-      bBar.position.set(side * 3.6, wallH - 1.25, pz);
-      archGrp.add(banner, bBar);
+      const banner = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 2.55), bannerSilkMat);
+      banner.position.set(side * 3.7, wallH - 2.5, pz);
+      const bBar = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.09, 0.09), brassMat);
+      bBar.position.set(side * 3.7, wallH - 1.24, pz);
+      const bWeight = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.08, 0.08), brassMat);
+      bWeight.position.set(side * 3.7, wallH - 3.78, pz);
+      archGrp.add(banner, bBar, bWeight);
     }
     dungeonGroup.add(archGrp);
 
     for (const px of [-6.9, 6.9]) {
       const pGrp = new THREE.Group();
       // Granite octagonal pedestal base
-      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.98, 0.55, 8), curbMat);
-      plinth.position.y = 0.275;
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 1.0, 0.58, 8), curbMat);
+      plinth.position.y = 0.29;
       pGrp.add(plinth);
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 6.8, 10), pillarMat);
-      col.position.y = 3.7;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 6.9, 10), pillarMat);
+      col.position.y = 3.75;
       col.castShadow = true;
+      attachInkOutline(col, 0.022, 0x120e12);
       pGrp.add(col);
-      // Carved Brass Collar Rings
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.06, 6, 14), brassMat);
-      collar.rotation.x = Math.PI / 2;
-      collar.position.y = 1.6;
-      pGrp.add(collar);
+      // Carved Brass Collar Rings (lower & upper)
+      for (const cy of [1.55, 5.45]) {
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.06, 6, 14), brassMat);
+        collar.rotation.x = Math.PI / 2;
+        collar.position.y = cy;
+        pGrp.add(collar);
+      }
       // Multi-tier Gongpo Dancheong Bracket Capital
       const cap1 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.36, 1.55), friezeMat);
-      cap1.position.y = 6.9;
-      const cap2 = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.32, 1.95), curbMat);
-      cap2.position.y = 7.22;
+      cap1.position.y = 7.0;
+      const cap2 = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.34, 1.98), curbMat);
+      cap2.position.y = 7.34;
       pGrp.add(cap1, cap2);
 
-      // Ornate Bronze Brazier Sconce on Inner Face + Sculpted Multi-Tongue Flame & Halo Glow
-      const sx = px < 0 ? 0.96 : -0.96;
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.1, 0.14), brassMat);
+      // Ornate Bronze Lotus Brazier Sconce on Inner Face + Sculpted Multi-Tongue Flame & Halo Glow
+      const sx = px < 0 ? 0.98 : -0.98;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.11, 0.15), brassMat);
       arm.position.set(sx * 0.65, 2.05, 0);
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.18, 0.44, 10), brassMat);
-      bowl.position.set(sx, 2.25, 0);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.18, 0.46, 10), brassMat);
+      bowl.position.set(sx, 2.26, 0);
+      attachInkOutline(bowl, 0.014, 0x161012);
       const flame = new THREE.Group();
       const fMain = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.52, 8), flameMat);
       fMain.position.y = 0.24;
@@ -323,11 +390,11 @@ function buildDungeonGeometry(def) {
       fR.position.set(0.1, 0.17, -0.04);
       fR.rotation.z = -0.26;
       flame.add(fMain, fCore, fL, fR);
-      flame.position.set(sx, 2.46, 0);
-      const halo = makeGlowHalo(t.torchHex, 2.35, 0.58);
-      halo.position.set(sx, 2.7, 0);
+      flame.position.set(sx, 2.48, 0);
+      const halo = makeGlowHalo(t.torchHex, 2.45, 0.62);
+      halo.position.set(sx, 2.72, 0);
       pGrp.add(arm, bowl, flame, halo);
-      flameMeshes.push({ mesh: flame, baseY: 2.46, phase: pz * 0.4 + px });
+      flameMeshes.push({ mesh: flame, baseY: 2.48, phase: pz * 0.4 + px });
 
       // Hanging Ritual Talisman Banner beside column
       const tal = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 1.55), talismanMat);
@@ -346,11 +413,12 @@ function buildDungeonGeometry(def) {
         ];
         const jar = new THREE.Mesh(new THREE.LatheGeometry(jarPts, 14), jarMat);
         jar.position.set(px < 0 ? -0.95 : 0.95, 0.02, 0.65);
+        attachInkOutline(jar, 0.015, 0x161214);
         pGrp.add(jar);
       }
 
       if (pz === 2 || pz === -20 || pz === -31) {
-        const pt = new THREE.PointLight(t.torchHex, 1.35, 15, 0);
+        const pt = new THREE.PointLight(t.torchHex, 1.42, 16, 0);
         pt.position.set(sx, 2.95, 0);
         pGrp.add(pt);
       }
@@ -361,51 +429,89 @@ function buildDungeonGeometry(def) {
     }
   }
 
-  // Stepped Boss Dais Platform + Glowing Carved Ohaeng Sigil Ring at North End
+  // 2-Tier Stepped Boss Dais Platform + Twin Counter-Spinning Ohaeng Sigil Rings + Carved Seokdeung Stone Lanterns
   const daisZ = def.isGauntlet ? -27.5 : -30;
-  const daisBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(7.3, 7.9, 0.22, 24),
+  const daisMat = applyAnimeStylize(
     new THREE.MeshStandardMaterial({
       map: TEX.stone,
-      bumpMap: TEX.stoneBump,
-      bumpScale: 0.16,
-      roughness: 0.8
-    })
+      normalMap: TEX.stoneNormal,
+      roughness: 0.76
+    }),
+    { rimStrength: 0.30, celBlend: 0.40, rimColor: t.torchHex }
   );
-  daisBase.position.set(0, 0.11, daisZ);
+  const daisBase = new THREE.Mesh(new THREE.CylinderGeometry(7.3, 8.0, 0.20, 16), daisMat);
+  daisBase.position.set(0, 0.10, daisZ);
   daisBase.receiveShadow = true;
-  dungeonGroup.add(daisBase);
+  const daisUpper = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.1, 0.14, 16), daisMat);
+  daisUpper.position.set(0, 0.24, daisZ);
+  daisUpper.receiveShadow = true;
+  dungeonGroup.add(daisBase, daisUpper);
 
   const daisRing = new THREE.Mesh(
-    new THREE.RingGeometry(4.6, 5.15, 32),
+    new THREE.RingGeometry(4.65, 5.15, 32),
     new THREE.MeshBasicMaterial({
       color: t.accentHex,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.54,
       side: THREE.DoubleSide
     })
   );
   daisRing.rotation.x = -Math.PI / 2;
-  daisRing.position.set(0, 0.24, daisZ);
-  dungeonGroup.add(daisRing);
+  daisRing.position.set(0, 0.32, daisZ);
+  const daisInner = new THREE.Mesh(
+    new THREE.RingGeometry(2.6, 2.95, 8),
+    new THREE.MeshBasicMaterial({
+      color: t.torchHex,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide
+    })
+  );
+  daisInner.rotation.x = -Math.PI / 2;
+  daisInner.position.set(0, 0.325, daisZ);
+  dungeonGroup.add(daisRing, daisInner);
   daisSigilRef = daisRing;
+  daisInnerRef = daisInner;
+
+  // Twin Carved Stone Seokdeung Temple Lantern Pedestals flanking the Boss Dais entrance
+  for (const sx of [-5.8, 5.8]) {
+    const sl = new THREE.Group();
+    const slBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 0.36, 8), curbMat);
+    slBase.position.y = 0.18;
+    const slShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 1.35, 8), curbMat);
+    slShaft.position.y = 1.02;
+    attachInkOutline(slShaft, 0.015, 0x161214);
+    const slBox = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.44, 6), flameMat);
+    slBox.position.y = 1.88;
+    const slRoof = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.42, 6), curbMat);
+    slRoof.position.y = 2.28;
+    attachInkOutline(slRoof, 0.015, 0x161214);
+    const slHalo = makeGlowHalo(t.torchHex, 1.9, 0.52);
+    slHalo.position.y = 1.88;
+    sl.add(slBase, slShaft, slBox, slRoof, slHalo);
+    sl.position.set(sx, 0.16, daisZ + 4.4);
+    dungeonGroup.add(sl);
+  }
 
   // Exit Portal with Carved Joseon Stone Archway at South End
   const exitGrp = new THREE.Group();
   for (const sx of [-1.45, 1.45]) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 3.2, 8), curbMat);
     post.position.set(sx, 1.6, 0);
+    attachInkOutline(post, 0.016, 0x120e12);
     exitGrp.add(post);
   }
   const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.36, 0.42), friezeMat);
   lintel.position.y = 3.25;
-  exitGrp.add(lintel);
+  const lintelCap = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.22, 0.64), curbMat);
+  lintelCap.position.y = 3.52;
+  exitGrp.add(lintel, lintelCap);
   const exitRing = new THREE.Mesh(
     new THREE.TorusGeometry(1.02, 0.12, 10, 24),
     new THREE.MeshBasicMaterial({ color: 0x7ee0c3, transparent: true, opacity: 0.92 })
   );
   exitRing.position.y = 1.65;
-  const exitHalo = makeGlowHalo(0x7ee0c3, 2.8, 0.45);
+  const exitHalo = makeGlowHalo(0x7ee0c3, 2.8, 0.48);
   exitHalo.position.y = 1.65;
   const exitLight = new THREE.PointLight(0x7ee0c3, 1.25, 11, 0);
   exitLight.position.y = 1.9;
@@ -421,35 +527,55 @@ function buildDungeonGeometry(def) {
     mesh: exitRing
   });
 
-  // Ornate Lacquered & Gilded Reliquary Boss Chest (sealed until dungeon boss / Wave 5 falls)
+  // Imperial Lacquered & Embossed Gilded Reliquary Boss Chest (sealed until dungeon boss / Wave 5 falls)
   const chestGrp = new THREE.Group();
-  const cPed = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.22, 1.45), curbMat);
+  const cPed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.22, 1.5), curbMat);
   cPed.position.y = 0.11;
-  const cBody = new THREE.Mesh(
-    new THREE.BoxGeometry(1.55, 0.85, 1.02),
-    new THREE.MeshStandardMaterial({ color: 0x611e19, roughness: 0.42, metalness: 0.25 })
+  const cLacquerMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ color: 0x6b1e19, roughness: 0.34, metalness: 0.28 }),
+    { rimStrength: 0.48, celBlend: 0.40 }
   );
+  const cBody = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.85, 1.02), cLacquerMat);
   cBody.position.y = 0.64;
+  attachInkOutline(cBody, 0.018, 0x160c0c);
   const cLid = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.51, 0.51, 1.56, 12, 1, false, 0, Math.PI),
-    new THREE.MeshStandardMaterial({ color: 0x78251e, roughness: 0.38, metalness: 0.25 })
+    new THREE.CylinderGeometry(0.51, 0.51, 1.58, 14, 1, false, 0, Math.PI),
+    cLacquerMat
   );
   cLid.rotation.z = Math.PI / 2;
   cLid.position.y = 1.06;
-  const cTrim = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.18, 1.08), brassMat);
+  attachInkOutline(cLid, 0.016, 0x160c0c);
+  const cTrim = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.18, 1.08), brassMat);
   cTrim.position.y = 1.02;
+  // Curved brass reinforcement bands arching across the Reliquary lid + Embossed Royal Crest Lockplate!
+  for (const bx of [-0.54, 0.54]) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.525, 0.036, 6, 14, Math.PI), brassMat);
+    band.rotation.y = Math.PI / 2;
+    band.position.set(bx, 1.06, 0);
+    chestGrp.add(band);
+  }
+  const cLock = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.06), goldCrestMat);
+  cLock.position.set(0, 0.84, 0.52);
+
   // Sculpted Gilded Royal Lotus Medallion Seal floating above unlocked Reliquary
   const cSeal = new THREE.Group();
-  const cSealRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.045, 8, 20), brassMat);
+  const cSealRing = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.045, 8, 20), brassMat);
   const cSealCore = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfde68a }));
   cSealCore.scale.set(1, 1.2, 0.65);
+  for (let sp = 0; sp < 4; sp++) {
+    const sa = (sp / 4) * Math.PI * 2;
+    const ray = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.22, 4), brassMat);
+    ray.position.set(Math.cos(sa) * 0.44, Math.sin(sa) * 0.44, 0);
+    ray.rotation.z = sa - Math.PI / 2;
+    cSeal.add(ray);
+  }
   cSeal.add(cSealRing, cSealCore);
-  cSeal.position.y = 1.95;
+  cSeal.position.y = 2.02;
   cSeal.visible = false;
-  const cHalo = makeGlowHalo(0xfbbf24, 2.6, 0.72);
-  cHalo.position.y = 1.95;
+  const cHalo = makeGlowHalo(0xfbbf24, 2.8, 0.76);
+  cHalo.position.y = 2.02;
   cHalo.visible = false;
-  chestGrp.add(cPed, cBody, cLid, cTrim, cSeal, cHalo);
+  chestGrp.add(cPed, cBody, cLid, cTrim, cLock, cSeal, cHalo);
   chestGrp.position.set(def.chestPos.x, 0, def.chestPos.z);
   dungeonGroup.add(chestGrp);
 
@@ -461,6 +587,33 @@ function buildDungeonGeometry(def) {
     z: def.chestPos.z,
     mesh: cSeal
   });
+
+  // Rising Subterranean Glowing Ember / Arcane Dust Motes (GPU Points using TEX.glow -> 0 Canvas2D surfaces!)
+  const moteCount = 72;
+  const motePos = new Float32Array(moteCount * 3);
+  const motePhase = new Float32Array(moteCount);
+  for (let i = 0; i < moteCount; i++) {
+    motePos[i * 3] = (Math.random() - 0.5) * (halfW * 1.75);
+    motePos[i * 3 + 1] = 0.4 + Math.random() * 6.8;
+    motePos[i * 3 + 2] = def.bounds.minZ + Math.random() * (def.bounds.maxZ - def.bounds.minZ);
+    motePhase[i] = Math.random() * Math.PI * 2;
+  }
+  const moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+  const motePoints = new THREE.Points(
+    moteGeo,
+    new THREE.PointsMaterial({
+      map: TEX.glow,
+      color: t.torchHex,
+      size: 0.42,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  dungeonGroup.add(motePoints);
+  vaultMotes = { points: motePoints, pos: motePos, phase: motePhase, count: moteCount };
 
   setDungeonCollision(def.bounds, colliders);
 }
@@ -588,6 +741,8 @@ export function exitDungeon() {
   gauntletState.active = false;
   gauntletState.finished = false;
   daisSigilRef = null;
+  daisInnerRef = null;
+  vaultMotes = null;
   channelMeshes = [];
   flameMeshes = [];
 
@@ -717,6 +872,19 @@ export function updateDungeonObjects(dt) {
 
   if (daisSigilRef) {
     daisSigilRef.rotation.z += dt * 0.45;
+  }
+  if (daisInnerRef) {
+    daisInnerRef.rotation.z -= dt * 0.65;
+  }
+  if (vaultMotes) {
+    const { points, pos, phase, count } = vaultMotes;
+    for (let i = 0; i < count; i++) {
+      phase[i] += dt * 1.4;
+      pos[i * 3] += Math.sin(phase[i]) * dt * 0.24;
+      pos[i * 3 + 1] += dt * (0.42 + (i % 4) * 0.12);
+      if (pos[i * 3 + 1] > 7.4) pos[i * 3 + 1] = 0.4;
+    }
+    points.geometry.attributes.position.needsUpdate = true;
   }
   for (const ch of channelMeshes) {
     if (ch.material.map) ch.material.map.offset.y -= dt * 0.16;

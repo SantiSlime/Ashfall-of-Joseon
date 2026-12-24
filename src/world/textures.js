@@ -600,41 +600,78 @@ const terrainDetailPair = makeCanvasPair(
   { strength: 2.1, minR: 0.78, maxR: 0.98 }
 );
 
-// 9. Woven Joseon Silk & Ramie Hanbok Cloth with Subtle Brocade Medallions
+// 9. Woven Joseon Silk & Ramie Hanbok Cloth with Gureum-mun Cloud & Lotus Brocade Damask
 const clothPair = makeCanvasPair(
   256,
   (g, b, s) => {
-    g.fillStyle = '#eae6de';
+    g.fillStyle = '#ece8e0';
     g.fillRect(0, 0, s, s);
     b.fillStyle = '#808080';
     b.fillRect(0, 0, s, s);
+    // Fine warp/weft silk threads + subtle diagonal damask twill
     for (let i = 0; i < s; i += 3) {
-      g.fillStyle = i % 6 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)';
-      g.fillRect(i, 0, 1.5, s);
-      g.fillRect(0, i, s, 1.5);
-      b.fillStyle = i % 6 === 0 ? '#a6a6a6' : '#646464';
-      b.fillRect(i, 0, 1.5, s);
-      b.fillRect(0, i, s, 1.5);
+      g.fillStyle = i % 6 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.07)';
+      g.fillRect(i, 0, 1.4, s);
+      g.fillRect(0, i, s, 1.4);
+      b.fillStyle = i % 6 === 0 ? '#a8a8a8' : '#666666';
+      b.fillRect(i, 0, 1.4, s);
+      b.fillRect(0, i, s, 1.4);
     }
-    // Subtle woven cloud brocade sheen
-    g.strokeStyle = 'rgba(255,255,255,0.11)';
-    g.lineWidth = 2;
-    b.strokeStyle = '#c4c4c4';
-    b.lineWidth = 2;
-    for (let y = 32; y < s; y += 64) {
-      for (let x = 32; x < s; x += 64) {
-        g.beginPath();
-        g.arc(x, y, 16, 0, Math.PI * 2);
-        g.stroke();
-        b.beginPath();
-        b.arc(x, y, 16, 0, Math.PI * 2);
-        b.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.06)';
+    g.lineWidth = 1;
+    for (let d = -s; d < s * 2; d += 12) {
+      g.beginPath();
+      g.moveTo(d, 0);
+      g.lineTo(d - s, s);
+      g.stroke();
+    }
+    // Delicate Joseon Gureum-mun (auspicious cloud & 6-petal lotus medallion) woven damask
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 4; col++) {
+        const cx = col * 64 + (row % 2 === 1 ? 32 : 0) + 16;
+        const cy = row * 64 + 32;
+        for (const ox of [cx, cx - s, cx + s]) {
+          // Outer delicate ring
+          g.strokeStyle = 'rgba(255,255,255,0.16)';
+          g.lineWidth = 1.6;
+          b.strokeStyle = '#c8c8c8';
+          b.lineWidth = 1.8;
+          g.beginPath();
+          g.arc(ox, cy, 17, 0, Math.PI * 2);
+          g.stroke();
+          b.beginPath();
+          b.arc(ox, cy, 17, 0, Math.PI * 2);
+          b.stroke();
+          // 6 lotus petals inside medallion
+          for (let p = 0; p < 6; p++) {
+            const ang = (p / 6) * Math.PI * 2;
+            const px = ox + Math.cos(ang) * 7.5;
+            const py = cy + Math.sin(ang) * 7.5;
+            g.fillStyle = 'rgba(255,252,244,0.12)';
+            g.beginPath();
+            g.arc(px, py, 4.4, 0, Math.PI * 2);
+            g.fill();
+            b.fillStyle = '#bababa';
+            b.beginPath();
+            b.arc(px, py, 4.2, 0, Math.PI * 2);
+            b.fill();
+          }
+          // Subtle cloud-scroll curls flanking each medallion
+          g.strokeStyle = 'rgba(255,255,255,0.12)';
+          g.lineWidth = 1.3;
+          g.beginPath();
+          g.arc(ox + 22, cy - 8, 5, Math.PI * 0.2, Math.PI * 1.65);
+          g.stroke();
+          g.beginPath();
+          g.arc(ox - 22, cy + 8, 5, Math.PI * 1.2, Math.PI * 2.65);
+          g.stroke();
+        }
       }
     }
   },
   3,
   3,
-  { strength: 1.6, minR: 0.56, maxR: 0.88 }
+  { strength: 1.75, minR: 0.50, maxR: 0.86 }
 );
 
 // 10. Joseon Mountain Tiger Striped Fur Texture (organic tawny fur + dark stripes)
@@ -998,6 +1035,218 @@ const shopBannerPair = makeCanvasPair(
   { strength: 1.2, minR: 0.72, maxR: 0.94 }
 );
 
+// 19. Korean Dujeonggap (두정갑) Riveted Gilded Scale & Stud Brigandine Armor
+const armorScalePair = makeCanvasPair(
+  256,
+  (g, b, s) => {
+    const rng = makeRng(1919);
+    // Deep iron-indigo lacquered cloth/plate backing
+    g.fillStyle = '#252a36';
+    g.fillRect(0, 0, s, s);
+    b.fillStyle = '#404040';
+    b.fillRect(0, 0, s, s);
+
+    const rows = 8;
+    const cols = 8;
+    const rw = s / cols;
+    const rh = s / rows;
+    for (let r = -1; r <= rows; r++) {
+      const ox = (r & 1) ? rw * 0.5 : 0;
+      for (let c = -1; c <= cols; c++) {
+        const cx = c * rw + ox + rw * 0.5;
+        const cy = r * rh + rh * 0.5;
+        // Overlapping curved iron-blue lamellar scale
+        const sg = g.createLinearGradient(cx, cy - rh * 0.55, cx, cy + rh * 0.65);
+        sg.addColorStop(0, '#5a6375');
+        sg.addColorStop(0.55, '#343b49');
+        sg.addColorStop(1, '#1a1e28');
+        g.fillStyle = sg;
+        g.beginPath();
+        g.arc(cx, cy, rw * 0.58, 0, Math.PI, false);
+        g.lineTo(cx - rw * 0.58, cy - rh * 0.45);
+        g.lineTo(cx + rw * 0.58, cy - rh * 0.45);
+        g.closePath();
+        g.fill();
+
+        // Gold rim bevel along lower lip of scale
+        g.strokeStyle = 'rgba(218, 178, 92, 0.52)';
+        g.lineWidth = 1.6;
+        g.beginPath();
+        g.arc(cx, cy, rw * 0.54, 0.12, Math.PI - 0.12, false);
+        g.stroke();
+
+        b.fillStyle = '#9e9e9e';
+        b.beginPath();
+        b.arc(cx, cy, rw * 0.55, 0, Math.PI, false);
+        b.lineTo(cx - rw * 0.55, cy - rh * 0.4);
+        b.lineTo(cx + rw * 0.55, cy - rh * 0.4);
+        b.closePath();
+        b.fill();
+
+        // Raised hemispherical gilded brass rivet stud (signature Joseon Dujeonggap silhouette!)
+        const rg = g.createRadialGradient(cx - 1.5, cy - 1.5, 0.5, cx, cy, 4.6);
+        rg.addColorStop(0, '#fff2ba');
+        rg.addColorStop(0.5, '#d6a442');
+        rg.addColorStop(1, '#684512');
+        g.fillStyle = rg;
+        g.beginPath();
+        g.arc(cx, cy, 4.4, 0, Math.PI * 2);
+        g.fill();
+
+        b.fillStyle = '#f2f2f2';
+        b.beginPath();
+        b.arc(cx, cy, 4.2, 0, Math.PI * 2);
+        b.fill();
+      }
+    }
+    // Fine metallic brushed grain
+    for (let i = 0; i < 240; i++) {
+      g.fillStyle = i % 2 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+      g.fillRect(rng() * s, rng() * s, 8 + rng() * 14, 1);
+    }
+  },
+  2,
+  2,
+  { strength: 3.1, minR: 0.24, maxR: 0.68 }
+);
+
+// 20. Deeply Fissured Korean Red Pine (Sonamu / 소나무) Plated Bark
+const barkPair = makeCanvasPair(
+  256,
+  (g, b, s) => {
+    const rng = makeRng(2020);
+    // Warm reddish-brown cinnamon inner bark base
+    g.fillStyle = '#4e2f20';
+    g.fillRect(0, 0, s, s);
+    b.fillStyle = '#2a2a2a';
+    b.fillRect(0, 0, s, s);
+
+    // Interlocking vertical bark plates with dark shadow fissures
+    const cols = 10;
+    const colW = s / cols;
+    for (let c = 0; c < cols; c++) {
+      let y = -16 + rng() * 16;
+      while (y < s + 20) {
+        const h = 34 + rng() * 52;
+        const w = colW * (0.76 + rng() * 0.2);
+        const px = c * colW + (colW - w) * 0.5 + (rng() - 0.5) * 3;
+        const warmR = 96 + Math.round(rng() * 44);
+        const warmG = 58 + Math.round(rng() * 28);
+        const warmB = 38 + Math.round(rng() * 18);
+        const gr = g.createLinearGradient(px, y, px + w, y + h);
+        gr.addColorStop(0, `rgb(${warmR + 18},${warmG + 12},${warmB + 6})`);
+        gr.addColorStop(0.55, `rgb(${warmR},${warmG},${warmB})`);
+        gr.addColorStop(1, `rgb(${warmR - 26},${warmG - 18},${warmB - 14})`);
+        g.fillStyle = gr;
+        fillRoundRect(g, px, y, w, h - 4, 4);
+
+        const bv = 165 + Math.round(rng() * 68);
+        b.fillStyle = `rgb(${bv},${bv},${bv})`;
+        fillRoundRect(b, px + 1, y + 1, w - 2, h - 6, 4);
+
+        // Horizontal peeling scale flecks on each pine plate
+        for (let f = 0; f < 5; f++) {
+          g.fillStyle = f % 2 ? 'rgba(22,12,8,0.28)' : 'rgba(182,128,84,0.22)';
+          g.fillRect(px + 2, y + 5 + rng() * Math.max(4, h - 12), Math.max(4, w - 4), 2);
+        }
+        y += h;
+      }
+    }
+    // Delicate jade-green lichen & mountain moss patches tucked in fissures
+    for (let m = 0; m < 18; m++) {
+      g.fillStyle = `rgba(82, 112, 64, ${0.18 + rng() * 0.22})`;
+      g.beginPath();
+      g.arc(rng() * s, rng() * s, 5 + rng() * 10, 0, Math.PI * 2);
+      g.fill();
+    }
+  },
+  2,
+  4,
+  { strength: 3.4, minR: 0.72, maxR: 0.96 }
+);
+
+// 21. Embossed Gilded Royal Joseon Dragon/Cloud Crest (Hyungbae, Reliquary Chest, Palace Seals)
+const goldScrollPair = makeCanvasPair(
+  256,
+  (g, b, s) => {
+    const gr = g.createRadialGradient(s * 0.5, s * 0.5, 10, s * 0.5, s * 0.5, s * 0.65);
+    gr.addColorStop(0, '#8e221b');
+    gr.addColorStop(0.75, '#591410');
+    gr.addColorStop(1, '#310a08');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, s, s);
+    b.fillStyle = '#525252';
+    b.fillRect(0, 0, s, s);
+
+    // Ornate double-border gilded meander frame (Beongae-mun lightning fretwork)
+    g.strokeStyle = '#ebc463';
+    g.lineWidth = 10;
+    g.strokeRect(10, 10, s - 20, s - 20);
+    g.strokeStyle = '#fff0b0';
+    g.lineWidth = 3;
+    g.strokeRect(22, 22, s - 44, s - 44);
+    b.strokeStyle = '#e8e8e8';
+    b.lineWidth = 10;
+    b.strokeRect(10, 10, s - 20, s - 20);
+    b.lineWidth = 4;
+    b.strokeRect(22, 22, s - 44, s - 44);
+
+    // Corner auspicious cloud scrolls
+    const corners = [
+      [42, 42],
+      [s - 42, 42],
+      [42, s - 42],
+      [s - 42, s - 42]
+    ];
+    for (const [cx, cy] of corners) {
+      g.strokeStyle = '#e4b74f';
+      g.lineWidth = 5;
+      b.strokeStyle = '#dcdcdc';
+      b.lineWidth = 5;
+      g.beginPath();
+      g.arc(cx, cy, 14, 0, Math.PI * 1.6);
+      g.stroke();
+      b.beginPath();
+      b.arc(cx, cy, 14, 0, Math.PI * 1.6);
+      b.stroke();
+    }
+
+    // Central Imperial Sun & 8-Petal Chrysanthemum/Lotus Medallion
+    const cg = g.createRadialGradient(128, 128, 6, 128, 128, 74);
+    cg.addColorStop(0, '#fff5c4');
+    cg.addColorStop(0.45, '#e8b94c');
+    cg.addColorStop(1, '#9c6e1c');
+    g.fillStyle = cg;
+    b.fillStyle = '#ececec';
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const px = 128 + Math.cos(a) * 44;
+      const py = 128 + Math.sin(a) * 44;
+      g.beginPath();
+      g.ellipse(px, py, 24, 13, a, 0, Math.PI * 2);
+      g.fill();
+      b.beginPath();
+      b.ellipse(px, py, 24, 13, a, 0, Math.PI * 2);
+      b.fill();
+    }
+    // Inner Taegeuk / Imperial pearl boss
+    g.fillStyle = '#fff3be';
+    g.beginPath();
+    g.arc(128, 128, 22, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = '#7e4e10';
+    g.lineWidth = 3.5;
+    g.stroke();
+    b.fillStyle = '#ffffff';
+    b.beginPath();
+    b.arc(128, 128, 22, 0, Math.PI * 2);
+    b.fill();
+  },
+  1,
+  1,
+  { strength: 3.2, minR: 0.22, maxR: 0.58 }
+);
+
 const glowSpriteTex = makeGlowSpriteTex();
 
 // Release temporary Canvas2D backing stores immediately so iOS Safari stays far below its Canvas memory cap!
@@ -1036,6 +1285,9 @@ export const TEX = {
   woodBump: woodPair.bumpMap,
   woodNormal: woodPair.normalMap,
   woodRough: woodPair.roughnessMap,
+  bark: barkPair.map,
+  barkNormal: barkPair.normalMap,
+  barkRough: barkPair.roughnessMap,
   terrainDetail: terrainDetailPair.map,
   terrainBump: terrainDetailPair.bumpMap,
   terrainNormal: terrainDetailPair.normalMap,
@@ -1044,6 +1296,11 @@ export const TEX = {
   clothBump: clothPair.bumpMap,
   clothNormal: clothPair.normalMap,
   clothRough: clothPair.roughnessMap,
+  armorScale: armorScalePair.map,
+  armorScaleNormal: armorScalePair.normalMap,
+  armorScaleRough: armorScalePair.roughnessMap,
+  goldScroll: goldScrollPair.map,
+  goldScrollNormal: goldScrollPair.normalMap,
   awningStripe: awningStripePair.map,
   awningStripeNormal: awningStripePair.normalMap,
   shopBanner: shopBannerPair.map,

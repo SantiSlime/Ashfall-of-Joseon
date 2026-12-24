@@ -336,22 +336,23 @@ export function getPortraitSvg(charId, seal = '인', size = 56) {
         ? `<path d="M18 22 Q15 36 19 46 L45 46 Q49 36 46 22 Q32 10 18 22 Z" fill="${p.hair}"/>`
         : `<path d="M20 22 Q19 32 22 40 L42 40 Q45 32 44 22 Q32 12 20 22 Z" fill="${p.hair}"/>`;
 
-  // Layered swept anime forehead bangs & cheek-framing side locks + hair sheen arc
+  // Layered swept anime forehead bangs & cheek-framing side locks + dual-band anime hair gloss arcs
   const frontHair =
     p.hat === 'monk'
       ? ''
       : `
-      <path d="M21 21 Q23 11 32 11 Q41 11 43 21 Q40 16 36 22 Q34 16 31 23 Q28 16 25 22 Q22 18 21 21 Z" fill="${p.hair}"/>
-      <path d="M20 21 Q19.5 31 23 36 Q22.5 29 23.2 23 Z" fill="${p.hair}"/>
-      <path d="M44 21 Q44.5 31 41 36 Q41.5 29 40.8 23 Z" fill="${p.hair}"/>
-      <path d="M25.5 16.5 Q32 13.8 38.5 16.5" fill="none" stroke="${p.hairHi}" stroke-width="1.35" stroke-linecap="round" opacity="0.72"/>
+      <path d="M20.5 21.5 Q22.5 10.5 32 10.5 Q41.5 10.5 43.5 21.5 Q40.2 15.8 36.2 22.5 Q34 15.5 31.2 23.2 Q28 15.8 25 22.5 Q22 17.5 20.5 21.5 Z" fill="${p.hair}"/>
+      <path d="M19.8 21 Q19.2 31.5 22.8 37 Q22.4 29 23.2 23 Z" fill="${p.hair}"/>
+      <path d="M44.2 21 Q44.8 31.5 41.2 37 Q41.6 29 40.8 23 Z" fill="${p.hair}"/>
+      <path d="M24.2 16.4 Q28.2 13.6 31.5 15.2 M33.5 15.1 Q36.8 13.6 39.8 16.4" fill="none" stroke="${p.hairHi}" stroke-width="1.5" stroke-linecap="round" opacity="0.82"/>
+      <path d="M26.5 18.2 Q32 16.2 37.5 18.2" fill="none" stroke="#ffffff" stroke-width="0.65" stroke-linecap="round" opacity="0.34"/>
     `;
 
   let headwear = '';
   if (p.hat === 'gat') {
     headwear = `
       <ellipse cx="32" cy="16.5" rx="23.5" ry="4.6" fill="#131115" stroke="${p.trim}" stroke-width="0.85"/>
-      <ellipse cx="32" cy="16.5" rx="18" ry="2.8" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="0.6"/>
+      <ellipse cx="32" cy="16.5" rx="18" ry="2.8" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="0.6"/>
       <path d="M23.5 16.5 L25.2 6.2 Q32 4.8 38.8 6.2 L40.5 16.5 Z" fill="#19161d" stroke="${p.trim}" stroke-width="0.75"/>
       <path d="M24 22 Q32 37.5 40 22" fill="none" stroke="${p.trim}" stroke-width="1.15" stroke-dasharray="1.8 1.2"/>
     `;
@@ -361,7 +362,7 @@ export function getPortraitSvg(charId, seal = '인', size = 56) {
       <path d="M24.5 12 Q32 10 39.5 12" fill="none" stroke="#fbbf24" stroke-width="0.9"/>
       <ellipse cx="17.5" cy="12" rx="6.2" ry="2.3" fill="#171318" stroke="#fbbf24" stroke-width="0.9"/>
       <ellipse cx="46.5" cy="12" rx="6.2" ry="2.3" fill="#171318" stroke="#fbbf24" stroke-width="0.9"/>
-      <circle cx="32" cy="12" r="1.5" fill="#fde68a"/>
+      <circle cx="32" cy="12" r="1.6" fill="#fde68a"/>
     `;
   } else if (p.hat === 'binyeo') {
     headwear = `
@@ -400,78 +401,92 @@ export function getPortraitSvg(charId, seal = '인', size = 56) {
     : '';
 
   const brows = p.stern
-    ? `<path d="M24.8 22.8 L29.6 24.0 M39.2 22.8 L34.4 24.0" stroke="${p.hair}" stroke-width="1.35" stroke-linecap="round"/>`
-    : `<path d="M24.8 23.2 Q27.2 22.0 29.5 23.2 M34.5 23.2 Q36.8 22.0 39.2 23.2" fill="none" stroke="${p.hair}" stroke-width="1.15" stroke-linecap="round"/>`;
+    ? `<path d="M24.6 22.6 L29.6 23.9 M39.4 22.6 L34.4 23.9" stroke="${p.hair}" stroke-width="1.35" stroke-linecap="round"/>`
+    : `<path d="M24.6 23.1 Q27.2 21.8 29.5 23.1 M34.5 23.1 Q36.8 21.8 39.4 23.1" fill="none" stroke="${p.hair}" stroke-width="1.15" stroke-linecap="round"/>`;
 
   const mouth = p.smirk
     ? `<path d="M29.4 33.4 Q32.5 34.4 35.6 32.2" fill="none" stroke="#8a4b38" stroke-width="1.15" stroke-linecap="round"/>`
     : p.stern
       ? `<path d="M29.5 33.4 Q32 32.9 34.5 33.4" fill="none" stroke="#824937" stroke-width="1.15" stroke-linecap="round"/>`
-      : `<path d="M29.3 33.0 Q32 35.0 34.7 33.0" fill="none" stroke="#995342" stroke-width="1.15" stroke-linecap="round"/>`;
+      : `<path d="M29.3 33.0 Q32 35.1 34.7 33.0" fill="none" stroke="#995342" stroke-width="1.15" stroke-linecap="round"/>`;
 
-  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" style="border-radius:11px; border:1.5px solid rgba(246,213,142,0.72); flex-shrink:0; box-shadow:0 5px 16px rgba(0,0,0,0.68), inset 0 0 10px rgba(246,213,142,0.18);">
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" style="border-radius:11px; border:1.5px solid rgba(246,213,142,0.78); flex-shrink:0; box-shadow:0 5px 18px rgba(0,0,0,0.72), inset 0 0 12px rgba(246,213,142,0.2);">
     <defs>
-      <radialGradient id="pg_${uid}" cx="50%" cy="32%" r="68%">
+      <radialGradient id="pg_${uid}" cx="50%" cy="30%" r="70%">
         <stop offset="0%" stop-color="${p.bg1}"/>
         <stop offset="100%" stop-color="${p.bg2}"/>
       </radialGradient>
       <linearGradient id="eye_${uid}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#141018"/>
-        <stop offset="55%" stop-color="${p.eye}"/>
+        <stop offset="0%" stop-color="#110d16"/>
+        <stop offset="52%" stop-color="${p.eye}"/>
         <stop offset="100%" stop-color="${p.accent}"/>
       </linearGradient>
       <linearGradient id="skin_${uid}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#f7dac0"/>
-        <stop offset="100%" stop-color="#e3b690"/>
+        <stop offset="0%" stop-color="#f9dec6"/>
+        <stop offset="68%" stop-color="#efc5a1"/>
+        <stop offset="100%" stop-color="#dfae88"/>
+      </linearGradient>
+      <linearGradient id="robe_${uid}" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${p.robe}"/>
+        <stop offset="100%" stop-color="${p.bg2}"/>
       </linearGradient>
     </defs>
     <rect width="64" height="64" fill="url(#pg_${uid})"/>
-    <!-- Sumukhwa Moon & Halo Backdrop -->
-    <circle cx="32" cy="27" r="22" fill="${p.accent}" opacity="0.11"/>
-    <circle cx="32" cy="27" r="18.5" fill="none" stroke="${p.trim}" stroke-width="0.6" stroke-dasharray="3 2.5" opacity="0.32"/>
+    <!-- Sumukhwa Moon, Sansuhwa Ridge Silhouette & Drifting Blossom Petals -->
+    <circle cx="32" cy="25" r="22.5" fill="${p.accent}" opacity="0.14"/>
+    <circle cx="32" cy="25" r="18.2" fill="none" stroke="${p.trim}" stroke-width="0.6" stroke-dasharray="3 2.5" opacity="0.36"/>
+    <path d="M0 52 L11 39 L22 46 L35 37 L49 45 L64 38 L64 64 L0 64 Z" fill="rgba(0,0,0,0.22)"/>
+    <ellipse cx="10.5" cy="14" rx="2.1" ry="1.0" transform="rotate(-28 10.5 14)" fill="${p.accent}" opacity="0.45"/>
+    <ellipse cx="53.5" cy="22" rx="1.9" ry="0.9" transform="rotate(24 53.5 22)" fill="${p.trim}" opacity="0.42"/>
     ${backHair}
     <!-- Neck & Cel Shadow -->
-    <rect x="28.2" y="34.5" width="7.6" height="8.5" rx="3" fill="#d9a984"/>
-    <path d="M28.2 36 Q32 39.2 35.8 36 L35.8 39 Q32 41.2 28.2 39 Z" fill="#b88463" opacity="0.55"/>
-    <!-- Joseon Layered Hanbok & Crisp White Dongjeong V-Collar -->
-    <path d="M8 64 Q13 43 32 41 Q51 43 56 64 Z" fill="${p.robe}" stroke="${p.trim}" stroke-width="1.25"/>
-    <path d="M16 64 Q18 48 32 44 Q46 48 48 64 Z" fill="rgba(0,0,0,0.16)"/>
-    <path d="M23.5 41.5 L32 53 L40.5 41.5" fill="none" stroke="#fbf5e6" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="28.2" y="34.5" width="7.6" height="8.5" rx="3" fill="#dba984"/>
+    <path d="M28.2 35.8 Q32 39.4 35.8 35.8 L35.8 39.2 Q32 41.4 28.2 39.2 Z" fill="#b37b59" opacity="0.62"/>
+    <!-- Joseon Layered Hanbok with Shaded Folds & Crisp White Dongjeong V-Collar -->
+    <path d="M8 64 Q13 42.8 32 41 Q51 42.8 56 64 Z" fill="url(#robe_${uid})" stroke="${p.trim}" stroke-width="1.25"/>
+    <path d="M16 64 Q18 48 32 44 Q46 48 48 64 Z" fill="rgba(0,0,0,0.20)"/>
+    <path d="M22.8 41.5 L32 53.2 L41.2 41.5" fill="none" stroke="#fcf6e8" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M32 52.5 L39 63" stroke="${p.trim}" stroke-width="2.1" stroke-linecap="round"/>
-    <circle cx="35.5" cy="54.2" r="2.1" fill="${p.trim}"/>
-    <!-- Tapered Anime Jawline & Ears -->
-    <circle cx="21.5" cy="28" r="2.1" fill="#e5b994"/>
-    <circle cx="42.5" cy="28" r="2.1" fill="#e5b994"/>
-    <path d="M22.2 21.5 Q22 14.5 32 14.5 Q42 14.5 41.8 21.5 Q41.5 31.2 37.2 35.4 Q32 38.6 26.8 35.4 Q22.5 31.2 22.2 21.5 Z" fill="url(#skin_${uid})" stroke="rgba(90,48,30,0.38)" stroke-width="0.65"/>
+    <path d="M34.8 54.4 L31.2 63" stroke="${p.trim}" stroke-width="1.5" stroke-linecap="round" opacity="0.82"/>
+    <circle cx="35.5" cy="54.2" r="2.2" fill="${p.trim}" stroke="#fff6d6" stroke-width="0.45"/>
+    <!-- Tapered Anime Jawline, Subtle Rim Highlight & Ears -->
+    <circle cx="21.4" cy="28" r="2.1" fill="#e5b994"/>
+    <circle cx="42.6" cy="28" r="2.1" fill="#e5b994"/>
+    <path d="M22.2 21.5 Q22 14.5 32 14.5 Q42 14.5 41.8 21.5 Q41.5 31.2 37.2 35.4 Q32 38.6 26.8 35.4 Q22.5 31.2 22.2 21.5 Z" fill="url(#skin_${uid})" stroke="rgba(90,48,30,0.42)" stroke-width="0.65"/>
     <!-- Subtle Warm Coral Cheek Blush -->
-    <ellipse cx="25.2" cy="30.6" rx="2.5" ry="1.3" fill="#e87a7a" opacity="0.28"/>
-    <ellipse cx="38.8" cy="30.6" rx="2.5" ry="1.3" fill="#e87a7a" opacity="0.28"/>
-    <!-- Expressive Anime Almond Eyes with Colored Iris Gradient & Dual Sparkle Glints -->
+    <ellipse cx="25.0" cy="30.6" rx="2.6" ry="1.35" fill="#ec7c7c" opacity="0.30"/>
+    <ellipse cx="39.0" cy="30.6" rx="2.6" ry="1.35" fill="#ec7c7c" opacity="0.30"/>
+    <!-- Expressive Anime Almond Eyes with Jewel Iris Gradient, Lower Crescent Glow & Dual Sparkle Glints -->
     <g>
-      <ellipse cx="27.2" cy="27.2" rx="2.75" ry="2.25" fill="#fffdf8"/>
-      <ellipse cx="36.8" cy="27.2" rx="2.75" ry="2.25" fill="#fffdf8"/>
-      <ellipse cx="27.4" cy="27.3" rx="1.95" ry="2.05" fill="url(#eye_${uid})"/>
-      <ellipse cx="36.6" cy="27.3" rx="1.95" ry="2.05" fill="url(#eye_${uid})"/>
-      <circle cx="27.4" cy="27.3" r="0.95" fill="#100c14"/>
-      <circle cx="36.6" cy="27.3" r="0.95" fill="#100c14"/>
+      <ellipse cx="27.2" cy="27.2" rx="2.8" ry="2.28" fill="#fffdf8"/>
+      <ellipse cx="36.8" cy="27.2" rx="2.8" ry="2.28" fill="#fffdf8"/>
+      <ellipse cx="27.4" cy="27.3" rx="2.0" ry="2.1" fill="url(#eye_${uid})"/>
+      <ellipse cx="36.6" cy="27.3" rx="2.0" ry="2.1" fill="url(#eye_${uid})"/>
+      <!-- Luminous anime lower iris crescent -->
+      <path d="M26.0 28.4 Q27.4 29.4 28.8 28.4" fill="none" stroke="#ffffff" stroke-width="0.65" stroke-linecap="round" opacity="0.62"/>
+      <path d="M35.2 28.4 Q36.6 29.4 38.0 28.4" fill="none" stroke="#ffffff" stroke-width="0.65" stroke-linecap="round" opacity="0.62"/>
+      <circle cx="27.4" cy="27.2" r="0.96" fill="#100c14"/>
+      <circle cx="36.6" cy="27.2" r="0.96" fill="#100c14"/>
       <!-- Dual glossy white anime catchlights -->
-      <circle cx="26.5" cy="26.3" r="0.72" fill="#ffffff"/>
-      <circle cx="28.1" cy="28.3" r="0.36" fill="#ffffff"/>
-      <circle cx="35.7" cy="26.3" r="0.72" fill="#ffffff"/>
-      <circle cx="37.3" cy="28.3" r="0.36" fill="#ffffff"/>
-      <!-- Curved dark winged anime eyelashes -->
-      <path d="M24.0 26.3 Q27.2 24.0 30.0 26.2" fill="none" stroke="#141016" stroke-width="1.35" stroke-linecap="round"/>
-      <path d="M40.0 26.3 Q36.8 24.0 34.0 26.2" fill="none" stroke="#141016" stroke-width="1.35" stroke-linecap="round"/>
+      <circle cx="26.5" cy="26.2" r="0.76" fill="#ffffff"/>
+      <circle cx="28.2" cy="28.3" r="0.38" fill="#ffffff"/>
+      <circle cx="35.7" cy="26.2" r="0.76" fill="#ffffff"/>
+      <circle cx="37.4" cy="28.3" r="0.38" fill="#ffffff"/>
+      <!-- Curved dark winged anime upper & delicate lower eyelashes -->
+      <path d="M23.8 26.2 Q27.2 23.8 30.1 26.2" fill="none" stroke="#141016" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M40.2 26.2 Q36.8 23.8 33.9 26.2" fill="none" stroke="#141016" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M25.4 29.3 Q27.2 29.9 29.0 29.3 M35.0 29.3 Q36.8 29.9 38.6 29.3" fill="none" stroke="#422a24" stroke-width="0.48" opacity="0.6"/>
     </g>
     ${brows}
-    <!-- Delicate Anime Nose Shadow & Mouth -->
-    <path d="M31.6 29.8 L32.3 30.8" stroke="#be8b6a" stroke-width="0.9" stroke-linecap="round"/>
+    <!-- Delicate Anime Nose Shadow, Highlight & Mouth -->
+    <path d="M31.6 29.7 L32.3 30.8" stroke="#ba8463" stroke-width="0.9" stroke-linecap="round"/>
+    <circle cx="31.5" cy="29.9" r="0.42" fill="#fff4e6" opacity="0.7"/>
     ${mouth}
     ${beard}
     ${frontHair}
     ${headwear}
-    <!-- Fine Corner Gold Accent & Vermilion Dojang Stamp -->
-    <path d="M3 10 L3 3 L10 3" fill="none" stroke="${p.trim}" stroke-width="1" opacity="0.65"/>
+    <!-- Fine Dancheong Corner Gold Filigree & Vermilion Dojang Stamp -->
+    <path d="M3 10.5 L3 3 L10.5 3 M53.5 3 L61 3 L61 10.5 M3 53.5 L3 61 L10.5 61" fill="none" stroke="${p.trim}" stroke-width="1.05" opacity="0.7"/>
     <rect x="46.5" y="46.5" width="14" height="14" rx="3" fill="#b82920" stroke="#f5c0b5" stroke-width="0.85"/>
     <text x="53.5" y="57" font-size="9.5" text-anchor="middle" fill="#fff0d6" font-family="Noto Serif KR, serif" font-weight="800">${seal || '인'}</text>
   </svg>`;

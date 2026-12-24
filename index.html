@@ -219,9 +219,12 @@
         </div>
 
         <div id="boss-hud" class="lacquer-panel">
-          <div style="display:flex; justify-content:space-between; width:100%; align-items:baseline; margin-bottom:4px;">
-            <span id="boss-name" class="font-cinzel" style="font-size:12px; font-weight:700; color:#f7928b;">Boss</span>
-            <span id="boss-kr" class="font-kr" style="font-size:10px; color:var(--gold);"></span>
+          <div style="display:flex; justify-content:space-between; width:100%; align-items:center; margin-bottom:4px; gap:6px;">
+            <span style="display:inline-flex; align-items:center; gap:5px; min-width:0;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ff7043" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M12 2L15 7L21 8L16.5 12.5L18 19L12 16L6 19L7.5 12.5L3 8L9 7L12 2Z" fill="#c83b32" fill-opacity="0.4"/></svg>
+              <span id="boss-name" class="font-cinzel" style="font-size:12px; font-weight:700; color:#f7928b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Boss</span>
+            </span>
+            <span id="boss-kr" class="font-kr" style="font-size:10px; color:var(--gold); flex-shrink:0;"></span>
           </div>
           <div class="taper-bar" style="height:10px; border-color:rgba(200,59,50,0.7); margin-bottom:4px;">
             <div id="boss-hp-bar" class="taper-fill bar-hp-fill" style="width:100%"></div>
@@ -425,7 +428,7 @@
   <!-- DIALOGUE MODAL -->
   <div id="dialogue-modal">
     <div class="hanji-scroll" style="max-width:640px; width:100%; border-radius:12px; padding:16px 18px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid rgba(226,184,102,0.28); gap:10px;">
         <div style="display:flex; align-items:center; gap:11px;">
           <div id="dlg-portrait"></div>
           <div>

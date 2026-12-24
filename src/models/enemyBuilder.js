@@ -139,35 +139,45 @@ export function createEnemyMesh(cfg) {
   g.add(sh);
 
   const rimHex = cfg.isBoss ? 0xff7b42 : arch === 'dokkaebi' ? 0x56d8ff : null;
+  const isArmored = arch === 'guard' || arch === 'halberdier' || arch === 'kiln' || arch === 'assassin';
   const bodyMat = applyAnimeStylize(
     new THREE.MeshStandardMaterial({
       color: cfg.color,
-      map: arch === 'tiger' ? TEX.tigerFur : TEX.cloth,
-      normalMap: arch === 'tiger' ? TEX.tigerFurNormal : arch === 'kiln' ? TEX.stoneNormal : TEX.clothNormal,
-      normalScale: new THREE.Vector2(arch === 'kiln' ? 1.15 : 0.85, arch === 'kiln' ? 1.15 : 0.85),
-      roughness: arch === 'kiln' ? 0.68 : 0.58,
+      map: arch === 'tiger' ? TEX.tigerFur : isArmored ? TEX.armorScale : TEX.cloth,
+      normalMap:
+        arch === 'tiger'
+          ? TEX.tigerFurNormal
+          : arch === 'kiln'
+          ? TEX.stoneNormal
+          : isArmored
+          ? TEX.armorScaleNormal
+          : TEX.clothNormal,
+      roughnessMap: isArmored ? TEX.armorScaleRough : undefined,
+      normalScale: new THREE.Vector2(arch === 'kiln' ? 1.2 : isArmored ? 1.15 : 0.85, arch === 'kiln' ? 1.2 : isArmored ? 1.15 : 0.85),
+      roughness: arch === 'kiln' ? 0.64 : isArmored ? 0.44 : 0.58,
+      metalness: isArmored ? 0.54 : 0.06,
       emissive: cfg.emissive || 0x000000,
       emissiveIntensity: arch === 'tiger' ? 0.16 : 0.34
     }),
-    { rimStrength: cfg.isBoss ? 0.58 : 0.44, celBlend: 0.48, rimColor: rimHex }
+    { rimStrength: cfg.isBoss ? 0.62 : 0.46, celBlend: 0.48, rimColor: rimHex }
   );
   const armorMat = applyAnimeStylize(
     new THREE.MeshStandardMaterial({
       color: cfg.trim || 0xd9ae59,
-      metalness: 0.76,
-      roughness: 0.24
+      metalness: 0.78,
+      roughness: 0.22
     }),
-    { rimStrength: 0.5, celBlend: 0.36 }
+    { rimStrength: 0.54, celBlend: 0.34 }
   );
   const ironDarkMat = applyAnimeStylize(
     new THREE.MeshStandardMaterial({
       color: 0x262930,
-      metalness: 0.8,
-      roughness: 0.32
+      metalness: 0.82,
+      roughness: 0.30
     }),
-    { rimStrength: 0.38, celBlend: 0.4 }
+    { rimStrength: 0.40, celBlend: 0.38 }
   );
-  const crimsonMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xc22e28, roughness: 0.52 }), {
+  const crimsonMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xc22e28, roughness: 0.50 }), {
     rimStrength: 0.42,
     celBlend: 0.45
   });
@@ -192,6 +202,7 @@ export function createEnemyMesh(cfg) {
       }),
       { rimStrength: 0.35, celBlend: 0.42 }
     );
+    const ropeMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x9b794a, roughness: 0.9 }), { rimStrength: 0.22 });
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf4ebd9, roughness: 0.72 });
 
     const base1 = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.14, 0.24), woodMat);
@@ -209,25 +220,31 @@ export function createEnemyMesh(cfg) {
     bale.position.y = 0.42;
     bale.castShadow = true;
     attachInkOutline(bale, 0.015, 0x221711);
-    for (const ry of [0.22, 0.64]) {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.032, 6, 16), crimsonMat);
+    for (const ry of [0.12, 0.24, 0.62, 0.74]) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.026, 6, 16), ry === 0.24 || ry === 0.62 ? crimsonMat : ropeMat);
       band.rotation.x = Math.PI / 2;
       band.position.y = ry;
       torso.add(band);
     }
-    const targetOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.04, 16), whiteMat);
+    const targetOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 16), whiteMat);
     targetOuter.rotation.x = Math.PI / 2;
     targetOuter.position.set(0, 0.44, 0.34);
-    const targetBull = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.05, 14), crimsonMat);
+    const targetMid = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.045, 16), ironDarkMat);
+    targetMid.rotation.x = Math.PI / 2;
+    targetMid.position.set(0, 0.44, 0.345);
+    const targetBull = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.052, 14), crimsonMat);
     targetBull.rotation.x = Math.PI / 2;
-    targetBull.position.set(0, 0.44, 0.35);
+    targetBull.position.set(0, 0.44, 0.352);
 
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), strawMat);
     head.position.y = 1.12;
     attachInkOutline(head, 0.012, 0x221711);
-    const satgat = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.27, 16), strawMat);
+    const satgat = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.28, 16), strawMat);
     satgat.position.y = 1.36;
-    torso.add(bale, targetOuter, targetBull, head, satgat);
+    const satgatRim = new THREE.Mesh(new THREE.TorusGeometry(0.53, 0.018, 6, 20), ropeMat);
+    satgatRim.rotation.x = Math.PI / 2;
+    satgatRim.position.y = 1.22;
+    torso.add(bale, targetOuter, targetMid, targetBull, head, satgat, satgatRim);
 
     const leftArm = new THREE.Group();
     leftArm.position.set(-0.36, 0.72, 0);
@@ -264,14 +281,15 @@ export function createEnemyMesh(cfg) {
     return { root: g, torso, leftArm, rightArm, leftLeg, rightLeg, teleRing, auraRing, bodyMat: strawMat, orbiters: null };
   }
 
-  // Sculpted Muscular Quadruped: Ash-Blighted Joseon Mountain Tiger (호랑이) with Anime Ink Outline & Dynamic Tail/Head Pivots!
+  // Sculpted Muscular Quadruped: Ash-Blighted Joseon Mountain Tiger (호랑이) with Anime Ink Outline, Cheek Ruff, Slit Pupils & Ivory Claws!
   if (arch === 'tiger') {
     bodyMat.color.setHex(0xffffff);
     const darkStripeMat = new THREE.MeshStandardMaterial({ color: 0x1a110c, roughness: 0.82 });
     const cheekMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xefe0c8, roughness: 0.76 }), {
-      rimStrength: 0.32
+      rimStrength: 0.34
     });
     const fangMat = new THREE.MeshStandardMaterial({ color: 0xf9f5e8, roughness: 0.22 });
+    const slitMat = new THREE.MeshBasicMaterial({ color: 0x120906 });
 
     const torso = new THREE.Group();
     torso.position.y = 0.76 * s;
@@ -284,11 +302,11 @@ export function createEnemyMesh(cfg) {
 
     // Muscular neck & furry shoulder ruff
     const neckRuff = new THREE.Mesh(new THREE.SphereGeometry(0.32 * s, 12, 10), bodyMat);
-    neckRuff.scale.set(1.0, 1.05, 0.95);
+    neckRuff.scale.set(1.04, 1.08, 0.95);
     neckRuff.position.set(0, 0.12 * s, 0.68 * s);
     torso.add(neckRuff);
 
-    // Sculpted Feline Head, Whisker Muzzle, Articulated Snarling Jaw, Ivory Fangs, Rounded Ears & Ember Eyes (+Z)
+    // Sculpted Feline Head, Whisker Muzzle, Fluffy Cheek Ruffs, Articulated Snarling Jaw, Slit-Pupil Ember Eyes & Ivory Fangs (+Z)
     const headGrp = new THREE.Group();
     headGrp.position.set(0, 0.24 * s, 0.92 * s);
     const skull = new THREE.Mesh(new THREE.SphereGeometry(0.26 * s, 14, 12), bodyMat);
@@ -312,12 +330,19 @@ export function createEnemyMesh(cfg) {
       const ear = new THREE.Mesh(new THREE.SphereGeometry(0.082 * s, 8, 6), darkStripeMat);
       ear.scale.set(0.7, 1.0, 0.5);
       ear.position.set(side * 0.19 * s, 0.22 * s, -0.04 * s);
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.044 * s, 8, 6), glowMat);
+      // Fluffy Joseon Minhwa-style swept tiger cheek ruff
+      const cheekRuff = new THREE.Mesh(new THREE.ConeGeometry(0.11 * s, 0.22 * s, 7), cheekMat);
+      cheekRuff.rotation.z = side * 1.15;
+      cheekRuff.rotation.y = side * 0.3;
+      cheekRuff.position.set(side * 0.24 * s, -0.05 * s, 0.04 * s);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045 * s, 8, 6), glowMat);
       eye.position.set(side * 0.115 * s, 0.06 * s, 0.21 * s);
+      const slit = new THREE.Mesh(new THREE.BoxGeometry(0.014 * s, 0.068 * s, 0.02 * s), slitMat);
+      slit.position.set(side * 0.115 * s, 0.06 * s, 0.252 * s);
       const fang = new THREE.Mesh(new THREE.ConeGeometry(0.022 * s, 0.10 * s, 5), fangMat);
       fang.rotation.x = Math.PI;
       fang.position.set(side * 0.065 * s, -0.11 * s, 0.27 * s);
-      headGrp.add(ear, eye, fang);
+      headGrp.add(ear, cheekRuff, eye, slit, fang);
     }
     torso.add(headGrp);
 
@@ -329,7 +354,7 @@ export function createEnemyMesh(cfg) {
     tailPivot.add(tail);
     torso.add(tailPivot);
 
-    // 4 Articulated Muscular Feline Legs with Paws
+    // 4 Articulated Muscular Feline Legs with Paws & Curved Ivory Claws
     const leftLeg = new THREE.Group();
     leftLeg.position.set(-0.26 * s, 0.66 * s, 0.46 * s);
     const rightLeg = new THREE.Group();
@@ -338,6 +363,7 @@ export function createEnemyMesh(cfg) {
     leftArm.position.set(-0.25 * s, 0.66 * s, -0.46 * s);
     const rightArm = new THREE.Group();
     rightArm.position.set(0.25 * s, 0.66 * s, -0.46 * s);
+    const clawGeo = new THREE.ConeGeometry(0.015 * s, 0.075 * s, 5);
     for (const limb of [leftLeg, rightLeg, leftArm, rightArm]) {
       const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.125 * s, 0.092 * s, 0.38 * s, 10), bodyMat);
       upper.position.y = -0.18 * s;
@@ -348,6 +374,12 @@ export function createEnemyMesh(cfg) {
       paw.scale.set(1.0, 0.56, 1.32);
       paw.position.set(0, -0.64 * s, 0.06 * s);
       limb.add(upper, lower, paw);
+      for (const cx of [-0.042, 0, 0.042]) {
+        const claw = new THREE.Mesh(clawGeo, fangMat);
+        claw.rotation.x = Math.PI * 0.62;
+        claw.position.set(cx * s, -0.65 * s, 0.18 * s);
+        limb.add(claw);
+      }
       g.add(limb);
     }
 
@@ -394,9 +426,12 @@ export function createEnemyMesh(cfg) {
     thigh.castShadow = true;
     const greave = new THREE.Mesh(new THREE.CylinderGeometry(0.095 * s, 0.075 * s, 0.42 * s, 10), ironDarkMat);
     greave.position.y = -0.62 * s;
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.092 * s, 8, 6), armorMat);
+    kneeCap.scale.set(0.95, 0.8, 0.6);
+    kneeCap.position.set(0, -0.42 * s, 0.06 * s);
     const boot = new THREE.Mesh(new THREE.BoxGeometry(0.16 * s, 0.12 * s, 0.28 * s), ironDarkMat);
     boot.position.set(0, -0.80 * s, 0.05 * s);
-    leg.add(thigh, greave, boot);
+    leg.add(thigh, greave, kneeCap, boot);
     g.add(leg);
   }
 
@@ -410,10 +445,47 @@ export function createEnemyMesh(cfg) {
   attachInkOutline(chest, cfg.isBoss ? 0.02 : 0.015, 0x161012);
   torso.add(chest);
 
-  // Sculpted Curved Joseon Lamellar Shoulder Pauldrons + Waist Sash
+  // Sculpted Curved Joseon Lamellar Shoulder Pauldrons, Waist Sash & 4 Gapsa Hip Tassets
   const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.37 * s, 0.39 * s, 0.13 * s, 14), armorMat);
   belt.position.y = 0.34 * s;
   torso.add(belt);
+  if (isArmored || cfg.isBoss) {
+    // 4 curved lamellar hip tassets flaring cleanly below the waist belt
+    const tassetGeo = new THREE.CylinderGeometry(0.41 * s, 0.48 * s, 0.34 * s, 8, 1, true, -0.34, 0.68);
+    for (let t = 0; t < 4; t++) {
+      const tasset = new THREE.Mesh(tassetGeo, isArmored ? bodyMat : armorMat);
+      tasset.rotation.y = (t / 4) * Math.PI * 2 + Math.PI / 4;
+      tasset.position.y = 0.14 * s;
+      torso.add(tasset);
+    }
+  }
+  if (cfg.isBoss) {
+    // Dramatic sweeping crimson-and-gold Boss Battle Cape / Mantle cascading behind shoulders!
+    const capeMat = applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        color: arch === 'censer' ? 0x6f151b : 0x8f1d1d,
+        map: TEX.cloth,
+        normalMap: TEX.clothNormal,
+        roughness: 0.62,
+        side: THREE.DoubleSide
+      }),
+      { rimStrength: 0.56, celBlend: 0.48, rimColor: 0xff934f }
+    );
+    const cape = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.40 * s, 0.72 * s, 1.48 * s, 14, 1, true, Math.PI * 0.66, Math.PI * 0.68),
+      capeMat
+    );
+    cape.position.set(0, 0.18 * s, -0.08 * s);
+    cape.rotation.x = 0.14;
+    const capeHem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.70 * s, 0.73 * s, 0.09 * s, 14, 1, true, Math.PI * 0.66, Math.PI * 0.68),
+      armorMat
+    );
+    capeHem.position.set(0, -0.52 * s, -0.18 * s);
+    capeHem.rotation.x = 0.14;
+    torso.add(cape, capeHem);
+  }
+
   const pauldronScale = arch === 'kiln' || arch === 'halberdier' ? 1.24 : 1.0;
   for (const side of [-1, 1]) {
     const pad = new THREE.Mesh(
@@ -423,6 +495,7 @@ export function createEnemyMesh(cfg) {
     pad.position.set(side * 0.44 * s, 0.84 * s, 0);
     pad.rotation.z = -side * 0.42;
     pad.castShadow = true;
+    attachInkOutline(pad, 0.012, 0x161012);
     torso.add(pad);
   }
 
@@ -447,15 +520,26 @@ export function createEnemyMesh(cfg) {
       const horn = new THREE.Mesh(ENEMY_GEO.dokkaebiHorn, armorMat);
       horn.scale.set(side * s, s, s);
       horn.position.set(side * 0.10 * s, 1.35 * s, 0.04 * s);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.11 * s, 0.032 * s, 0.05 * s), ironDarkMat);
+      brow.position.set(side * 0.085 * s, 1.26 * s, 0.22 * s);
+      brow.rotation.z = -side * 0.34;
       const tusk = new THREE.Mesh(new THREE.ConeGeometry(0.03 * s, 0.14 * s, 6), tuskMat);
       tusk.position.set(side * 0.10 * s, 1.09 * s, 0.23 * s);
       tusk.rotation.z = -side * 0.25;
-      torso.add(horn, tusk);
+      torso.add(horn, brow, tusk);
+    }
+    // Prayer bead necklace around Dokkaebi's neck
+    for (let b = 0; b < 8; b++) {
+      const ang = (b / 8) * Math.PI * 2;
+      const bead = new THREE.Mesh(new THREE.SphereGeometry(0.046 * s, 7, 7), b % 2 ? crimsonMat : armorMat);
+      bead.position.set(Math.sin(ang) * 0.26 * s, 0.96 * s, Math.cos(ang) * 0.26 * s);
+      torso.add(bead);
     }
   } else if (arch === 'guard' || arch === 'kiln' || arch === 'halberdier') {
     const helm = new THREE.Mesh(ENEMY_GEO.tuguHelm, armorMat);
     helm.scale.setScalar(s);
     helm.position.y = 1.24 * s;
+    attachInkOutline(helm, 0.012, 0x161012);
     const plume = new THREE.Mesh(new THREE.ConeGeometry(0.075 * s, 0.34 * s, 8), crimsonMat);
     plume.rotation.x = -0.35;
     plume.position.set(0, 1.80 * s, -0.04 * s);
@@ -466,7 +550,7 @@ export function createEnemyMesh(cfg) {
     neckGuard.position.y = 1.15 * s;
     torso.add(helm, plume, neckGuard);
     if (arch === 'kiln') {
-      // Sculpted molten furnace grate core on chest (replaces bare octahedron!)
+      // Sculpted molten furnace grate core on chest
       const coreRing = new THREE.Mesh(new THREE.TorusGeometry(0.18 * s, 0.032 * s, 8, 16), armorMat);
       coreRing.position.set(0, 0.62 * s, 0.38 * s);
       const coreGlow = new THREE.Mesh(new THREE.SphereGeometry(0.15 * s, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff6a22 }));
@@ -491,6 +575,7 @@ export function createEnemyMesh(cfg) {
     cr.position.y = 1.52 * s;
     torso.add(scarf, brim, cr);
   } else if (arch === 'censer') {
+    // Lord of the Eternal Censer: Imperial Joseon Ikseongwan + Embossed Gold Crest + Floating Sacred Dae-wang Halo Wheel!
     const cr = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * s, 0.26 * s, 0.38 * s, 16), new THREE.MeshStandardMaterial({ color: 0x141016 }));
     cr.position.y = 1.48 * s;
     const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.36 * s, 0.16 * s, 0.05 * s), armorMat);
@@ -499,7 +584,35 @@ export function createEnemyMesh(cfg) {
     const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.36 * s, 0.16 * s, 0.05 * s), armorMat);
     wingR.position.set(0.28 * s, 1.50 * s, -0.22 * s);
     wingR.rotation.z = -0.25;
-    torso.add(cr, wingL, wingR);
+    const imperialBadge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.34 * s, 0.34 * s, 0.05 * s),
+      applyAnimeStylize(
+        new THREE.MeshStandardMaterial({
+          map: TEX.goldScroll,
+          normalMap: TEX.goldScrollNormal,
+          metalness: 0.72,
+          roughness: 0.24
+        }),
+        { rimStrength: 0.58, celBlend: 0.32 }
+      )
+    );
+    imperialBadge.position.set(0, 0.64 * s, 0.34 * s);
+    // Floating Gilded Sacred Dae-wang Halo Ring behind his shoulders
+    const haloRing = new THREE.Mesh(new THREE.TorusGeometry(0.86 * s, 0.036 * s, 8, 28), armorMat);
+    haloRing.position.set(0, 1.18 * s, -0.42 * s);
+    const haloInner = new THREE.Mesh(
+      new THREE.TorusGeometry(0.68 * s, 0.018 * s, 6, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffb347 })
+    );
+    haloInner.position.set(0, 1.18 * s, -0.42 * s);
+    for (let sp = 0; sp < 8; sp++) {
+      const sa = (sp / 8) * Math.PI * 2;
+      const spoke = new THREE.Mesh(new THREE.ConeGeometry(0.055 * s, 0.22 * s, 4), armorMat);
+      spoke.position.set(Math.cos(sa) * 0.96 * s, 1.18 * s + Math.sin(sa) * 0.96 * s, -0.42 * s);
+      spoke.rotation.z = sa - Math.PI / 2;
+      torso.add(spoke);
+    }
+    torso.add(cr, wingL, wingR, imperialBadge, haloRing, haloInner);
   }
 
   // Sculpted Articulated Arms
@@ -519,7 +632,7 @@ export function createEnemyMesh(cfg) {
   let orbiters = null;
 
   if (arch === 'dokkaebi') {
-    // Spiked Iron Dokkaebi Bangmangi Club + Sculpted Floating Cyan Dokkaebibul Spirit Flame!
+    // Spiked Iron Dokkaebi Bangmangi Club + Sculpted Floating Cyan Dokkaebibul Spirit Flame & Orbiting Bujeok Talismans!
     const club = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * s, 0.06 * s, 1.38 * s, 10), ironDarkMat);
     club.rotation.x = Math.PI / 2;
     club.position.set(0, -0.60 * s, 0.65 * s);
@@ -553,6 +666,15 @@ export function createEnemyMesh(cfg) {
     halo.position.copy(wisp.position);
     halo.scale.set(1.8 * s, 1.8 * s, 1);
     orbiters.add(wisp, halo);
+    // 2 orbiting Joseon Bujeok yellow-vermilion spirit talisman slips
+    const talMat = new THREE.MeshBasicMaterial({ color: 0xf6c959, side: THREE.DoubleSide });
+    for (let ti = 0; ti < 2; ti++) {
+      const ta = ti * Math.PI + 1.2;
+      const slip = new THREE.Mesh(new THREE.PlaneGeometry(0.14 * s, 0.36 * s), talMat);
+      slip.position.set(Math.cos(ta) * 0.95 * s, -0.1 * s, Math.sin(ta) * 0.95 * s);
+      slip.rotation.y = -ta;
+      orbiters.add(slip);
+    }
     g.add(orbiters);
   } else if (arch === 'halberdier') {
     const pole = new THREE.Mesh(
@@ -633,13 +755,27 @@ export function createEnemyMesh(cfg) {
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2;
       const miniCenser = new THREE.Group();
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * s, 0.14 * s, 0.24 * s, 10), armorMat);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.14 * s, 0.34 * s, 8), new THREE.MeshBasicMaterial({ color: 0xff6a22 }));
-      flame.position.y = 0.22 * s;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28 * s, 0.025 * s, 6, 14), armorMat);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * s, 0.14 * s, 0.25 * s, 10), armorMat);
+      const flameOuter = new THREE.Mesh(new THREE.ConeGeometry(0.16 * s, 0.42 * s, 8), new THREE.MeshBasicMaterial({ color: 0xff5a1f, transparent: true, opacity: 0.88 }));
+      flameOuter.position.y = 0.24 * s;
+      const flameInner = new THREE.Mesh(new THREE.ConeGeometry(0.085 * s, 0.26 * s, 6), new THREE.MeshBasicMaterial({ color: 0xfff0b2 }));
+      flameInner.position.y = 0.20 * s;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.29 * s, 0.025 * s, 6, 14), armorMat);
       ring.rotation.x = Math.PI / 2;
-      miniCenser.add(bowl, flame, ring);
-      miniCenser.position.set(Math.cos(a) * 1.50 * s, 0, Math.sin(a) * 1.50 * s);
+      const cHalo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: TEX.glow,
+          color: 0xff7722,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      cHalo.position.y = 0.24 * s;
+      cHalo.scale.set(1.35 * s, 1.35 * s, 1);
+      miniCenser.add(bowl, flameOuter, flameInner, ring, cHalo);
+      miniCenser.position.set(Math.cos(a) * 1.56 * s, 0, Math.sin(a) * 1.56 * s);
       orbiters.add(miniCenser);
     }
     g.add(orbiters);

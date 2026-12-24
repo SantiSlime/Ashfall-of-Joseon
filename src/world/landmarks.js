@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyAnimeStylize } from '../core/animeShader.js';
+import { applyAnimeStylize, attachInkOutline } from '../core/animeShader.js';
 import { SHRINE_DEFS, WATER_Y, WAYSTONES } from '../core/constants.js';
 import { nightLights, overworldGroup, windowMats } from '../core/scene.js';
 import { state } from '../core/state.js';
@@ -574,52 +574,113 @@ export function addSeokdeung(x, z, withLight = false) {
 function addJangseung(x, z, rot = 0) {
   const y = getGroundHeight(x, z);
   const g = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({
-    map: TEX.wood,
-    bumpMap: TEX.woodBump,
-    bumpScale: 0.16,
-    roughness: 0.9
+  const woodMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      map: TEX.bark,
+      normalMap: TEX.barkNormal,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: TEX.barkRough,
+      roughness: 0.88
+    }),
+    { rimStrength: 0.30, celBlend: 0.42 }
+  );
+  const hatMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x26211f, roughness: 0.68 }), {
+    rimStrength: 0.32
   });
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 3.1, 10), woodMat);
-  post.position.y = 1.55;
+  const plaqueMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ map: TEX.shopBanner, normalMap: TEX.shopBannerNormal, roughness: 0.78 }),
+    { rimStrength: 0.24 }
+  );
+  const ropeMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xc83b32, roughness: 0.62 }), {
+    rimStrength: 0.35
+  });
+
+  // Carved mossy stone plinth grounding the wooden guardian totem
+  const plinth = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.54, 0.36, 8),
+    applyAnimeStylize(new THREE.MeshStandardMaterial({ map: TEX.mossStone, normalMap: TEX.mossStoneNormal, roughness: 0.88 }), {
+      rimStrength: 0.24
+    })
+  );
+  plinth.position.y = 0.18;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 3.15, 12), woodMat);
+  post.position.y = 1.65;
   post.castShadow = true;
-  g.add(post);
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.44, 10), new THREE.MeshStandardMaterial({ color: 0x262220 }));
-  hat.position.y = 3.22;
-  g.add(hat);
-  const eyes = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.12), new THREE.MeshBasicMaterial({ color: 0xf6d58e }));
-  eyes.position.set(0, 2.5, 0.28);
-  const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.1, 0.06), new THREE.MeshStandardMaterial({ color: 0xc83b32 }));
-  ribbon.position.set(0, 1.9, 0.3);
-  g.add(eyes, ribbon);
+  attachInkOutline(post, 0.018, 0x1c120d);
+  g.add(plinth, post);
+
+  // Carved bulbous Korean guardian nose, wide sculpted eyes, fierce mustache & grin
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), woodMat);
+  nose.scale.set(0.95, 1.18, 1.12);
+  nose.position.set(0, 2.38, 0.31);
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.075, 0.11), hatMat);
+  brow.position.set(0, 2.66, 0.27);
+  for (const sx of [-0.12, 0.12]) {
+    const eyeRing = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.05, 10), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+    eyeRing.rotation.x = Math.PI / 2;
+    eyeRing.position.set(sx, 2.54, 0.285);
+    const pupil = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.06, 8), new THREE.MeshBasicMaterial({ color: 0x141010 }));
+    pupil.rotation.x = Math.PI / 2;
+    pupil.position.set(sx, 2.54, 0.295);
+    g.add(eyeRing, pupil);
+  }
+  const grin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 0.08), new THREE.MeshBasicMaterial({ color: 0xf4ebd6 }));
+  grin.position.set(0, 2.18, 0.29);
+  // Traditional Korean Scholar Samo / Conical Straw Guardian Cap + Braided Rim
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.46, 12), hatMat);
+  hat.position.y = 3.36;
+  attachInkOutline(hat, 0.014, 0x120f10);
+  const hatRim = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.03, 6, 18), ropeMat);
+  hatRim.rotation.x = Math.PI / 2;
+  hatRim.position.y = 3.15;
+  // Sacred Crimson Geumjul Straw-Rope Collar & Calligraphic Chest Inscription Plaque
+  const collarRope = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.055, 6, 16), ropeMat);
+  collarRope.rotation.x = Math.PI / 2;
+  collarRope.position.y = 1.96;
+  const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.08, 0.06), plaqueMat);
+  plaque.position.set(0, 1.24, 0.33);
+  g.add(nose, brow, grin, hat, hatRim, collarRope, plaque);
+
   g.position.set(x, y, z);
   g.rotation.y = rot;
   overworldGroup.add(g);
-  addCircleCol(x, z, 0.44);
+  addCircleCol(x, z, 0.48);
 }
 
 function addHiddenShrine(def) {
   const y = getGroundHeight(def.x, def.z);
   const g = new THREE.Group();
   const stoneMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({ map: TEX.stone, bumpMap: TEX.stoneBump, bumpScale: 0.16 }),
-    { rimStrength: 0.24, celBlend: 0.32 }
+    new THREE.MeshStandardMaterial({ map: TEX.mossStone, normalMap: TEX.mossStoneNormal, roughness: 0.84 }),
+    { rimStrength: 0.28, celBlend: 0.36 }
   );
   const altar = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.38, 0.56, 8), stoneMat);
   altar.position.y = 0.28;
+  attachInkOutline(altar, 0.018, 0x161414);
   const altarLip = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 1.12, 0.18, 8), stoneMat);
   altarLip.position.y = 0.62;
   g.add(altar, altarLip);
 
   const totem = new THREE.Mesh(
     new THREE.CylinderGeometry(0.26, 0.35, 2.45, 10),
-    new THREE.MeshStandardMaterial({ map: TEX.wood, bumpMap: TEX.woodBump, bumpScale: 0.14 })
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({ map: TEX.bark, normalMap: TEX.barkNormal, roughness: 0.86 }),
+      { rimStrength: 0.28, celBlend: 0.4 }
+    )
   );
   totem.position.y = 1.65;
   totem.castShadow = true;
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.36, 10), new THREE.MeshStandardMaterial({ color: 0x262220, roughness: 0.65 }));
+  attachInkOutline(totem, 0.016, 0x1b120e);
+  const hat = new THREE.Mesh(
+    new THREE.ConeGeometry(0.54, 0.38, 10),
+    applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x262220, roughness: 0.65 }), { rimStrength: 0.34 })
+  );
   hat.position.y = 2.95;
-  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 6, 14), new THREE.MeshStandardMaterial({ color: 0xc83b32, roughness: 0.7 }));
+  attachInkOutline(hat, 0.014, 0x120f10);
+  const scarf = new THREE.Mesh(
+    new THREE.TorusGeometry(0.29, 0.055, 6, 14),
+    applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xc83b32, roughness: 0.65 }), { rimStrength: 0.36 })
+  );
   scarf.rotation.x = Math.PI / 2;
   scarf.position.y = 2.08;
   g.add(totem, hat, scarf);
@@ -635,7 +696,7 @@ function addHiddenShrine(def) {
   );
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(0.42, 0.036, 8, 22),
-    new THREE.MeshStandardMaterial({ color: 0xf6d58e, metalness: 0.8, roughness: 0.2 })
+    applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xf6d58e, metalness: 0.82, roughness: 0.2 }), { rimStrength: 0.52 })
   );
   ring.rotation.x = 0.55;
   orbGrp.add(pearl, ring);
@@ -658,22 +719,20 @@ function addHiddenShrine(def) {
 function addDungeonPortal(def) {
   const y = getGroundHeight(def.x, def.z);
   const g = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({ map: TEX.stone, bumpMap: TEX.stoneBump, bumpScale: 0.16 });
+  const { stoneMat, dancheongMat, giwaMat } = getHanokMats();
 
   for (const sx of [-1.5, 1.5]) {
     const col = new THREE.Mesh(new THREE.BoxGeometry(0.58, 3.7, 0.7), stoneMat);
     col.position.set(sx, 1.85, 0);
     col.castShadow = true;
+    attachInkOutline(col, 0.02, 0x161214);
     g.add(col);
   }
-  const lintel = new THREE.Mesh(
-    new THREE.BoxGeometry(4.0, 0.58, 0.9),
-    new THREE.MeshStandardMaterial({ map: TEX.dancheong, bumpMap: TEX.dancheongBump, bumpScale: 0.1 })
-  );
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.58, 0.9), dancheongMat);
   lintel.position.y = 3.72;
   g.add(lintel);
 
-  const roof = createCurvedRoofMesh(4.6, 1.8, 0.72, new THREE.MeshStandardMaterial({ map: TEX.giwa, bumpMap: TEX.giwaBump, bumpScale: 0.2 }));
+  const roof = createCurvedRoofMesh(4.6, 1.8, 0.72, giwaMat);
   roof.position.y = 4.02;
   g.add(roof);
 
@@ -1608,8 +1667,106 @@ export function buildOpenWorldLandmarks() {
     fLantern.position.set(vx + (vx < 0 ? 0.46 : -0.46), vy + 2.76, vz);
     festivalLanternGroup.add(fPost, fArm, fLantern);
   }
+
+  // Overhead Catenary Joseon Festival Lantern String Garlands draping high across Miryang Square (Lantern Eve & Epilogue!)
+  const cordMat = new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.9 });
+  for (const gz of [17, 27]) {
+    const gyL = getGroundHeight(-5.5, gz) + 3.05;
+    const gyR = getGroundHeight(5.5, gz) + 3.05;
+    const midY = Math.min(gyL, gyR) + 0.35;
+    const cordCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-5.5, gyL + 0.55, gz),
+      new THREE.Vector3(-2.7, midY + 0.15, gz),
+      new THREE.Vector3(0, midY - 0.15, gz),
+      new THREE.Vector3(2.7, midY + 0.15, gz),
+      new THREE.Vector3(5.5, gyR + 0.55, gz)
+    ]);
+    festivalLanternGroup.add(new THREE.Mesh(new THREE.TubeGeometry(cordCurve, 16, 0.018, 5, false), cordMat));
+    for (let li = 1; li <= 5; li++) {
+      const pt = cordCurve.getPoint(li / 6);
+      const isWarm = li % 2 === 1;
+      const miniLan = createHangingJoseonLantern(
+        isWarm ? 0xff9466 : 0x7ee0c3,
+        isWarm ? 0xffd584 : 0x93c5fd,
+        isWarm ? 0xc83b32 : 0x26547c
+      );
+      miniLan.scale.setScalar(0.56);
+      miniLan.position.set(pt.x, pt.y - 0.06, pt.z);
+      festivalLanternGroup.add(miniLan);
+    }
+  }
+
   vigilLanternGroup.visible = false;
   festivalLanternGroup.visible = false;
+
+  // Roofed Miryang Village Notice & Bounty Board Pavilion (West rim of Miryang Square, clear of all NPCs & paths!)
+  const nbX = -9.2;
+  const nbZ = 22.8;
+  const nbY = getGroundHeight(nbX, nbZ);
+  const noticeBoard = new THREE.Group();
+  for (const px of [-1.05, 1.05]) {
+    const baseSt = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.32), mossStoneMat);
+    baseSt.position.set(px, 0.12, 0);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 2.38, 8), woodMat);
+    post.position.set(px, 1.30, 0);
+    post.castShadow = true;
+    attachInkOutline(post, 0.012, 0x1b120e);
+    noticeBoard.add(baseSt, post);
+  }
+  const boardPanel = new THREE.Mesh(new THREE.BoxGeometry(2.05, 1.12, 0.12), woodMat);
+  boardPanel.position.set(0, 1.56, 0);
+  boardPanel.castShadow = true;
+  attachInkOutline(boardPanel, 0.014, 0x1b120e);
+  noticeBoard.add(boardPanel);
+  // Pinned Hanji Paper Notices & Royal Bounty Decrees with Vermilion Dojang Seals
+  const paperMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xf4e8ce, map: TEX.shopBanner, roughness: 0.78 }), {
+    rimStrength: 0.22
+  });
+  const sealPinMat = new THREE.MeshBasicMaterial({ color: 0xc8352c });
+  const paperSpecs = [
+    [-0.58, 1.62, 0.44, 0.56, 0.04],
+    [0.02, 1.58, 0.52, 0.64, -0.03],
+    [0.62, 1.64, 0.42, 0.50, 0.05]
+  ];
+  for (const [px, py, pw, ph, rz] of paperSpecs) {
+    const sheet = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, 0.02), paperMat);
+    sheet.position.set(px, py, 0.072);
+    sheet.rotation.z = rz;
+    const pin = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), sealPinMat);
+    pin.position.set(px, py + ph * 0.4, 0.088);
+    noticeBoard.add(sheet, pin);
+  }
+  const nbRoof = createCurvedRoofMesh(2.85, 1.18, 0.48, giwaMat);
+  nbRoof.position.set(0, 2.42, 0);
+  const nbLantern = createHangingJoseonLantern(0xffe094, 0xffbd5c, 0xc83b32);
+  nbLantern.scale.setScalar(0.54);
+  nbLantern.position.set(1.18, 2.18, 0.34);
+  noticeBoard.add(nbRoof, nbLantern);
+  noticeBoard.position.set(nbX, nbY, nbZ);
+  noticeBoard.rotation.y = 1.25;
+  overworldGroup.add(noticeBoard);
+  addBoxCol(nbX, nbZ, 1.15, 0.52, 1.25);
+
+  // Stacked Chopped Pine Firewood Bundle beside Master Jang's Smithy
+  const fwY = getGroundHeight(-11.4, 17.6);
+  const fwGrp = new THREE.Group();
+  const logMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ map: TEX.bark, normalMap: TEX.barkNormal, roughness: 0.9 }), {
+    rimStrength: 0.24
+  });
+  const logGeo = new THREE.CylinderGeometry(0.085, 0.09, 0.88, 7);
+  logGeo.rotateZ(Math.PI / 2);
+  for (let row = 0; row < 3; row++) {
+    const cnt = 4 - row;
+    for (let c = 0; c < cnt; c++) {
+      const log = new THREE.Mesh(logGeo, logMat);
+      log.position.set(0, 0.09 + row * 0.145, (c - (cnt - 1) * 0.5) * 0.18);
+      log.castShadow = row === 2;
+      fwGrp.add(log);
+    }
+  }
+  fwGrp.position.set(-11.4, fwY, 17.6);
+  fwGrp.rotation.y = 0.25;
+  overworldGroup.add(fwGrp);
 
   addRoyalBanner(royalBannersGroup, -5.2, 5.5, 0xa8241d);
   addRoyalBanner(royalBannersGroup, 5.2, 5.5, 0xa8241d);

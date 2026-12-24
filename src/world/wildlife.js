@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyAnimeStylize } from '../core/animeShader.js';
+import { applyAnimeStylize, attachInkOutline } from '../core/animeShader.js';
 import { overworldGroup } from '../core/scene.js';
 import { state } from '../core/state.js';
 import { TEX } from './textures.js';
@@ -60,6 +60,8 @@ function createCraneMesh() {
   );
   const redMat = new THREE.MeshStandardMaterial({ color: 0xdf362b, emissive: 0x5c110c, emissiveIntensity: 0.35, roughness: 0.4 });
   const beakMat = new THREE.MeshStandardMaterial({ color: 0xdcb04c, roughness: 0.42 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x121010 });
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
   // Sculpted teardrop aerodynamic feathered body (LatheGeometry facing +Z)
   const bodyPts = [
@@ -76,6 +78,7 @@ function createCraneMesh() {
   bodyGeo.scale(0.92, 0.85, 1.0);
   const body = new THREE.Mesh(bodyGeo, whiteMat);
   body.castShadow = true;
+  attachInkOutline(body, 0.012, 0x1d1b22);
 
   // Layered jet-black bustle tail plumes fanning softly behind body
   const tailGeo = new THREE.ConeGeometry(0.16, 0.46, 7);
@@ -100,16 +103,24 @@ function createCraneMesh() {
   ]);
   const nape = new THREE.Mesh(new THREE.TubeGeometry(napeCurve, 8, 0.036, 6, false), whiteMat);
 
-  // Sculpted avian head + vibrant crimson crown + glossy eyes + slender tapered beak
+  // Sculpted avian head + vibrant crimson crown + glossy catchlight eyes + slender tapered beak
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 10), whiteMat);
   head.scale.set(0.86, 0.88, 1.18);
   head.position.set(0, 0.31, 1.01);
+  attachInkOutline(head, 0.009, 0x1d1b22);
   const crown = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), redMat);
   crown.scale.set(0.85, 0.55, 1.05);
   crown.position.set(0, 0.375, 1.01);
   const beak = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.26, 7), beakMat);
   beak.rotation.x = Math.PI / 2 + 0.04;
   beak.position.set(0, 0.295, 1.21);
+  for (const sx of [-1, 1]) {
+    const cEye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 7, 6), eyeMat);
+    cEye.position.set(sx * 0.068, 0.325, 1.045);
+    const cGlint = new THREE.Mesh(new THREE.SphereGeometry(0.007, 5, 5), glintMat);
+    cGlint.position.set(sx * 0.078, 0.332, 1.058);
+    grp.add(cEye, cGlint);
+  }
 
   // Tucked trailing legs extending cleanly behind in flight
   for (const sx of [-0.055, 0.055]) {
@@ -119,7 +130,7 @@ function createCraneMesh() {
     grp.add(leg);
   }
 
-  // 2-Joint Articulated Cambered Wings (inner snowy coverts + hinged outer black-tipped primaries!)
+  // 2-Joint Articulated Cambered Wings (inner snowy coverts + hinged outer black-tipped primaries + Sumukhwa outlines!)
   const leftInnerGeo = createInnerWingGeo(1);
   const leftOuterGeo = createOuterWingGeo(1);
   const rightInnerGeo = createInnerWingGeo(-1);
@@ -128,6 +139,7 @@ function createCraneMesh() {
   const leftWing = new THREE.Group();
   leftWing.position.set(0.14, 0.05, 0.06);
   const lInMesh = new THREE.Mesh(leftInnerGeo, whiteMat);
+  attachInkOutline(lInMesh, 0.010, 0x1d1b22);
   const leftOuter = new THREE.Group();
   leftOuter.position.set(0.66, 0, 0);
   const lOutMesh = new THREE.Mesh(leftOuterGeo, blackMat);
@@ -140,6 +152,7 @@ function createCraneMesh() {
   const rightWing = new THREE.Group();
   rightWing.position.set(-0.14, 0.05, 0.06);
   const rInMesh = new THREE.Mesh(rightInnerGeo, whiteMat);
+  attachInkOutline(rInMesh, 0.010, 0x1d1b22);
   const rightOuter = new THREE.Group();
   rightOuter.position.set(-0.66, 0, 0);
   const rOutMesh = new THREE.Mesh(rightOuterGeo, blackMat);
@@ -170,7 +183,10 @@ function createDeerMesh(hasAntlers = false) {
     { rimStrength: 0.32, celBlend: 0.4 }
   );
   const hoofMat = new THREE.MeshStandardMaterial({ color: 0x221b18, roughness: 0.45 });
-  const antlerMat = new THREE.MeshStandardMaterial({ color: 0xd8c3a5, roughness: 0.65 });
+  const antlerMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ color: 0xdcc7a8, roughness: 0.56 }),
+    { rimStrength: 0.38 }
+  );
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x161210 });
   const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
@@ -194,6 +210,7 @@ function createDeerMesh(hasAntlers = false) {
   torsoGeo.scale(0.84, 1.0, 1.0);
   const torso = new THREE.Mesh(torsoGeo, furMat);
   torso.castShadow = true;
+  attachInkOutline(torso, 0.013, 0x241710);
   bodyRoot.add(torso);
 
   // Soft cream underbelly & fluffy white roe-deer rump patch + tail
@@ -221,6 +238,7 @@ function createDeerMesh(hasAntlers = false) {
   const neckMesh = new THREE.Mesh(neckGeo, furMat);
   neckMesh.rotation.x = 0.28;
   neckMesh.castShadow = true;
+  attachInkOutline(neckMesh, 0.010, 0x241710);
   neckPivot.add(neckMesh);
 
   const throatCream = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.085, 0.44, 8), creamMat);
@@ -234,6 +252,7 @@ function createDeerMesh(hasAntlers = false) {
 
   const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), furMat);
   cranium.scale.set(0.86, 0.92, 1.12);
+  attachInkOutline(cranium, 0.009, 0x241710);
   const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.095, 0.22, 10), furMat);
   snout.rotation.x = Math.PI / 2 + 0.18;
   snout.position.set(0, -0.04, 0.16);
@@ -269,20 +288,25 @@ function createDeerMesh(hasAntlers = false) {
     ears.push(earPivot);
   }
 
-  // Graceful branched velvet antlers on mountain stags
+  // Graceful 3-point branched velvet antlers on mountain stags
   if (hasAntlers) {
     for (const sx of [-1, 1]) {
       const mainBeam = new THREE.CatmullRomCurve3([
         new THREE.Vector3(sx * 0.04, 0.10, 0.0),
         new THREE.Vector3(sx * 0.09, 0.26, -0.03),
-        new THREE.Vector3(sx * 0.15, 0.40, 0.03)
+        new THREE.Vector3(sx * 0.16, 0.42, 0.03)
       ]);
-      headPivot.add(new THREE.Mesh(new THREE.TubeGeometry(mainBeam, 6, 0.014, 6, false), antlerMat));
-      const tine = new THREE.CatmullRomCurve3([
+      headPivot.add(new THREE.Mesh(new THREE.TubeGeometry(mainBeam, 7, 0.014, 6, false), antlerMat));
+      const tine1 = new THREE.CatmullRomCurve3([
         new THREE.Vector3(sx * 0.09, 0.25, -0.02),
-        new THREE.Vector3(sx * 0.07, 0.34, 0.09)
+        new THREE.Vector3(sx * 0.07, 0.35, 0.09)
       ]);
-      headPivot.add(new THREE.Mesh(new THREE.TubeGeometry(tine, 4, 0.01, 5, false), antlerMat));
+      headPivot.add(new THREE.Mesh(new THREE.TubeGeometry(tine1, 4, 0.01, 5, false), antlerMat));
+      const tine2 = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(sx * 0.13, 0.34, 0.0),
+        new THREE.Vector3(sx * 0.19, 0.41, -0.07)
+      ]);
+      headPivot.add(new THREE.Mesh(new THREE.TubeGeometry(tine2, 4, 0.009, 5, false), antlerMat));
     }
   }
 

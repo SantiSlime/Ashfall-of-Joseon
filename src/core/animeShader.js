@@ -23,7 +23,7 @@ export function applyAnimeStylize(mat, opts = {}) {
   const rimColorHex = opts.rimColor ?? null;
 
   mat.userData = { ...(mat.userData || {}), _animeStylized: true };
-  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_anime2v1';
+  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_anime2v2';
   mat.customProgramCacheKey = () => mat.userData._shaderKeyTag;
 
   const prevCompile = mat.onBeforeCompile;
@@ -54,7 +54,8 @@ export function applyAnimeStylize(mat, opts = {}) {
       ` + shader.fragmentShader;
 
     // Inject crisp painterly 3-band anime cel shading, luminous periwinkle shadow lift,
-    // anime angel-ring hair/silk highlight, and sun-aligned Fresnel rim light
+    // warm/cool environmental bounce, twin-band anime metallic sheen, angel-ring hair gloss,
+    // and sun-aligned Fresnel rim light (all derivative-smoothed via fwidth() against camera shimmer)
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
       `
@@ -76,9 +77,23 @@ export function applyAnimeStylize(mat, opts = {}) {
         float terminator = smoothstep(0.03 - lumFW, 0.16 + lumFW, animeLum) * (1.0 - smoothstep(0.16 - lumFW, 0.34 + lumFW, animeLum));
         reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.16, 0.06, 0.03) * terminator * uAnimeCelBlend;
 
-        // Luminous anime periwinkle/indigo shadow lift (eliminates muddy dark greys)
+        // Luminous anime periwinkle/indigo shadow lift + subtle warm ground-bounce from below
         float shadowAmt = 1.0 - smoothstep(0.05 - lumFW, 0.36 + lumFW, animeLum);
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * uAnimeShadowTint * shadowAmt * uAnimeShadowLift;
+        float downBounce = clamp(-animeN.y * 0.5 + 0.32, 0.0, 1.0);
+        vec3 envLiftTint = mix(uAnimeShadowTint, vec3(0.46, 0.36, 0.28), downBounce * 0.34);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * envLiftTint * shadowAmt * uAnimeShadowLift;
+
+        // Crisp twin-band Genshin/Demon Slayer metallic anime gleam on gilded brass, steel blades & riveted armor
+        if (metalnessFactor > 0.28) {
+          vec3 mHalf = normalize(animeV + normalize(vec3(0.32, 0.82, 0.36)));
+          float ndh = clamp(dot(animeN, mHalf), 0.0, 1.0);
+          float mFW = clamp(fwidth(ndh) * 1.3, 0.005, 0.12);
+          float primaryBand = smoothstep(0.84 - mFW, 0.91 + mFW, ndh);
+          float secondaryRing = (1.0 - smoothstep(0.025 - mFW, 0.075 + mFW, abs(ndh - 0.62)));
+          float smoothScale = (1.0 - roughnessFactor * 0.72) * smoothstep(0.28, 0.75, metalnessFactor);
+          vec3 metalSpec = mix(vec3(1.0, 0.96, 0.88), diffuseColor.rgb * 1.35 + vec3(0.25), 0.45);
+          reflectedLight.directSpecular += metalSpec * (primaryBand * 0.68 + secondaryRing * 0.22) * smoothScale;
+        }
 
         // Glossy anime angel-ring specular band for hair crowns & silk robes (derivative-smoothed against specular sparkle)
         if (uAnimeHairSheen > 0.01) {

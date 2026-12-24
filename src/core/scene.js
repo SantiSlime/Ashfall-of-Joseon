@@ -148,55 +148,83 @@ void main() {
   vec3 sunDirN = normalize(uSunDir);
   float sunDot = max(dot(dir, sunDirN), 0.0);
 
+  // Subtle sunlit Mie horizon scatter glow near dawn/dusk sun azimuth
+  float horizonMie = exp(-abs(h) * 6.5) * pow(sunDot, 2.4) * (1.0 - uNight * 0.82);
+  col += uSunColor * horizonMie * 0.32;
+
   // Delicate high-altitude swept anime cirrus streaks
   if (h > 0.10) {
     vec2 cirUv = vec2(dir.x * 2.8 + dir.z * 0.65, dir.z * 0.85 - dir.x * 0.25) / (h + 0.35) + vec2(uTime * 0.005, 0.0);
-    float cir = smoothstep(0.56, 0.78, fbm(cirUv * 2.2));
-    float cirMask = cir * smoothstep(0.10, 0.32, h) * (1.0 - smoothstep(0.75, 0.98, h)) * (1.0 - uNight * 0.75);
-    vec3 cirCol = mix(vec3(0.98, 0.96, 0.94), uSunColor * 1.15, 0.38);
-    col = mix(col, cirCol, cirMask * 0.32);
+    float cir = smoothstep(0.54, 0.78, fbm(cirUv * 2.2));
+    float cirMask = cir * smoothstep(0.10, 0.32, h) * (1.0 - smoothstep(0.75, 0.98, h)) * (1.0 - uNight * 0.72);
+    vec3 cirCol = mix(vec3(0.98, 0.96, 0.94), uSunColor * 1.18, 0.42);
+    col = mix(col, cirCol, cirMask * 0.34);
   }
 
-  // Towering Ghibli / Shinkai painterly anime cumulus clouds with crisp cel-lit rims & periwinkle bellies
+  // Towering Ghibli / Shinkai painterly anime cumulus clouds with crisp cel-lit rims & periwinkle/rose bellies
   if (h > 0.02) {
     vec2 uv = dir.xz / (h + 0.22) * 1.28 + vec2(uTime * 0.010, uTime * 0.004);
     float cBase = fbm(uv);
     float cPuff = fbm(uv * 2.15 - vec2(uTime * 0.007, -uTime * 0.003));
     float cBillow = cBase * 0.68 + cPuff * 0.36;
     // Crisp painterly anime cloud silhouette
-    float density = smoothstep(0.46, 0.62, cBillow);
-    float rimEdge = smoothstep(0.44, 0.54, cBillow) * (1.0 - smoothstep(0.57, 0.70, cBillow));
-    float mask = density * smoothstep(0.02, 0.16, h) * (1.0 - smoothstep(0.62, 0.94, h));
+    float density = smoothstep(0.45, 0.61, cBillow);
+    float rimEdge = smoothstep(0.43, 0.53, cBillow) * (1.0 - smoothstep(0.56, 0.69, cBillow));
+    float mask = density * smoothstep(0.02, 0.15, h) * (1.0 - smoothstep(0.62, 0.94, h));
 
-    // Directional shade along sun vector so cloud tops glow cream-gold and undersides carry cool anime blue-lavender
-    float sunShade = clamp(cPuff * 0.86 + pow(sunDot, 2.2) * 0.64 + h * 0.28, 0.0, 1.0);
-    float celLit = smoothstep(0.30, 0.65, sunShade);
-    vec3 cloudShadow = mix(mix(uHorizon * 0.76, vec3(0.54, 0.65, 0.88), 0.48), vec3(0.11, 0.16, 0.28), uNight);
+    // Directional shade along sun vector so cloud tops glow cream-gold and undersides carry cool anime lavender/blue
+    float sunShade = clamp(cPuff * 0.86 + pow(sunDot, 2.1) * 0.66 + h * 0.30, 0.0, 1.0);
+    float celLit = smoothstep(0.28, 0.64, sunShade);
+    float celTop = smoothstep(0.62, 0.84, sunShade);
+    vec3 cloudShadow = mix(mix(uHorizon * 0.76, vec3(0.54, 0.64, 0.89), 0.48), vec3(0.11, 0.16, 0.28), uNight);
     vec3 cloudLit = mix(mix(vec3(1.0, 0.98, 0.94), uSunColor * 1.22, 0.36), vec3(0.26, 0.34, 0.52), uNight);
+    vec3 cloudPeak = mix(vec3(1.0, 0.99, 0.96), uSunColor * 1.32, 0.28);
     vec3 cloudCol = mix(cloudShadow, cloudLit, celLit);
+    cloudCol = mix(cloudCol, cloudPeak, celTop * 0.55 * (1.0 - uNight * 0.85));
     // Silver-gold anime lining along backlit cloud edges
-    cloudCol += uSunColor * rimEdge * (0.34 + pow(sunDot, 4.0) * 0.78) * (1.0 - uNight * 0.65);
+    cloudCol += uSunColor * rimEdge * (0.38 + pow(sunDot, 3.8) * 0.84) * (1.0 - uNight * 0.65);
 
-    col = mix(col, cloudCol, mask * 0.76);
+    col = mix(col, cloudCol, mask * 0.78);
   }
 
   // Radiant anime sun corona & subtle atmospheric scattering bloom
   col += uSunColor * pow(sunDot, 5.2) * 0.42;
   col += uSunColor * pow(sunDot, 46.0) * 0.68;
-  col += vec3(1.0, 0.98, 0.92) * pow(sunDot, 210.0) * 0.90;
+  col += vec3(1.0, 0.98, 0.92) * pow(sunDot, 210.0) * 0.92;
 
-  // Starlit anime night sky with crisp twinkling stars & subtle indigo-jade Milky Way veil
+  // Starlit anime night sky with smooth circular twinkling stars, Milky Way veil & gentle shooting stars
   if (uNight > 0.04 && h > 0.06) {
     float mwBand = exp(-pow((dir.x * 0.7 + dir.z * 0.5 - 0.15) * 3.6, 2.0)) * smoothstep(0.06, 0.45, h);
     float mwNoise = fbm(dir.xz * 4.5 + vec2(3.1, 1.7));
-    col += vec3(0.16, 0.25, 0.44) * mwBand * mwNoise * uNight * 0.65;
+    col += vec3(0.17, 0.26, 0.46) * mwBand * mwNoise * uNight * 0.68;
 
-    vec2 grid = floor(dir.xz / max(0.24, h + 0.24) * 76.0);
-    float s = hash(grid);
-    if (s > 0.989) {
-      float twinkle = 0.58 + 0.42 * sin(s * 680.0 + uTime * 2.8);
-      vec3 starTint = s > 0.996 ? vec3(1.0, 0.92, 0.76) : s > 0.993 ? vec3(0.76, 0.94, 1.0) : vec3(0.94, 0.96, 1.0);
-      col += starTint * uNight * smoothstep(0.06, 0.34, h) * twinkle * 1.1;
+    vec2 starCoord = dir.xz / max(0.24, h + 0.24) * 68.0;
+    vec2 cell = floor(starCoord);
+    vec2 cellUv = fract(starCoord) - 0.5;
+    float s = hash(cell);
+    if (s > 0.976) {
+      vec2 jitter = vec2(hash(cell + 13.7) - 0.5, hash(cell + 41.3) - 0.5) * 0.55;
+      float d = length(cellUv - jitter);
+      float core = smoothstep(0.24, 0.02, d);
+      float twinkle = 0.56 + 0.44 * sin(s * 680.0 + uTime * 2.8);
+      vec3 starTint = s > 0.994 ? vec3(1.0, 0.92, 0.76) : s > 0.986 ? vec3(0.76, 0.94, 1.0) : vec3(0.95, 0.97, 1.0);
+      col += starTint * core * uNight * smoothstep(0.06, 0.32, h) * twinkle * 1.25;
+    }
+
+    // Occasional delicate anime shooting star gliding across the upper heavens
+    float meteorCycle = mod(uTime * 0.11, 1.0);
+    if (meteorCycle < 0.14 && h > 0.24) {
+      float mProg = meteorCycle / 0.14;
+      vec2 mUv = dir.xz / (h + 0.35);
+      vec2 mHead = mix(vec2(-0.42, 0.28), vec2(0.18, -0.06), mProg);
+      vec2 mDir = normalize(vec2(0.60, -0.34));
+      vec2 rel = mUv - mHead;
+      float along = dot(rel, -mDir);
+      float perp = abs(dot(rel, vec2(-mDir.y, mDir.x)));
+      if (along > 0.0 && along < 0.26) {
+        float trail = exp(-perp * 260.0) * (1.0 - along / 0.26) * sin(mProg * 3.14159);
+        col += vec3(0.95, 0.98, 1.0) * trail * uNight * 1.35;
+      }
     }
   }
 
