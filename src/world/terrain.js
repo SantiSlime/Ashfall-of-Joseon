@@ -57,23 +57,27 @@ void main() {
   float shallowT = smoothstep(2.0, 5.4, bankDist);
   vec3 waterBase = mix(deepCol, shallowCol, shallowT);
 
-  // Stylized Genshin/Ghibli anime caustic webbing shimmering beneath shallow river water!
+  // Stylized Genshin/Ghibli anime caustic webbing shimmering beneath shallow river water (derivative-smoothed!)
   float cA = sin(p.x * 2.8 + uTime * 1.5 + sin(p.y * 1.9 - uTime * 1.2));
   float cB = cos(p.y * 3.1 - uTime * 1.8 + cos(p.x * 2.2 + uTime * 1.1));
-  float caustic = smoothstep(0.68, 0.94, abs(cA * cB));
+  float cProd = abs(cA * cB);
+  float cFW = clamp(fwidth(cProd) * 1.25, 0.02, 0.34);
+  float caustic = smoothstep(0.68 - cFW, 0.94 + cFW, cProd);
   waterBase += vec3(0.18, 0.36, 0.34) * caustic * (0.38 + shallowT * 0.55);
 
   vec3 col = mix(waterBase, uSkyColor * 1.12, clamp(fresnel * 0.76 + 0.10, 0.0, 0.86));
 
-  // Crisp anime cel-stepped diamond sun/moon specular sparkles
+  // Crisp anime cel-stepped diamond sun/moon specular sparkles (derivative-smoothed against camera-turn strobing!)
   vec3 H = normalize(normalize(uSunDir) + V);
   float specRaw = pow(max(dot(N, H), 0.0), 76.0);
-  float celGlint = smoothstep(0.28, 0.52, specRaw);
-  col += uSunColor * (specRaw * 0.95 + celGlint * 0.85);
+  float specFW = clamp(fwidth(specRaw) * 1.35, 0.04, 0.32);
+  float celGlint = smoothstep(0.28 - specFW, 0.52 + specFW, specRaw);
+  col += uSunColor * (specRaw * 0.88 + celGlint * 0.75);
 
   // Crisp ink-brush animated riverbank foam ribbons
   float foamNoise = 0.5 + 0.5 * sin(vWorldPos.z * 2.4 - uTime * 2.6 + bankDist * 3.4);
-  float foam = smoothstep(4.5, 5.6, bankDist) * smoothstep(0.32, 0.72, foamNoise);
+  float foamFW = clamp(fwidth(foamNoise) * 1.2, 0.02, 0.24);
+  float foam = smoothstep(4.5, 5.6, bankDist) * smoothstep(0.32 - foamFW, 0.72 + foamFW, foamNoise);
   col = mix(col, vec3(0.92, 0.98, 0.99), clamp(foam * 0.68, 0.0, 0.72));
 
   // Match scene FogExp2 seamlessly

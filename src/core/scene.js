@@ -4,6 +4,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { animeLightUniforms } from './animeShader.js';
 import { state } from './state.js';
 
@@ -32,7 +33,10 @@ const targetFog = new THREE.Color();
 let dungeonTheme = null;
 let cloudTime = 0;
 let composer = null;
+let composerTarget = null;
 let bloomPass = null;
+let fxaaPass = null;
+let activeAaMode = 'msaa_fxaa';
 let postProcessingEnabled = true;
 let envMaps = null;
 let activeEnvKey = 'day';
@@ -426,12 +430,56 @@ export function initScene() {
   }
   overworldGroup.add(sunbeamGroup);
 
-  // Selective Half-Resolution Post-Processing Pipeline with graceful direct-render fallback on constrained mobile GPUs
+  // Selective Half-Resolution Post-Processing Pipeline with WebGL2 4x MSAA + Post-Process FXAA
+  initComposer(state.settings?.antiAliasing || 'msaa_fxaa');
+
+  window.addEventListener('resize', handleResize);
+  return { canvas, renderer, scene, camera };
+}
+
+function initComposer(aaMode = 'msaa_fxaa') {
+  activeAaMode = aaMode;
+  if (composerTarget) {
+    composerTarget.dispose();
+    composerTarget = null;
+  }
+  if (composer) {
+    composer.dispose();
+    composer = null;
+  }
+  bloomPass = null;
+  fxaaPass = null;
+
   try {
-    composer = new EffectComposer(renderer);
+    const dpr = renderer.getPixelRatio();
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    const isWebGL2 = Boolean(renderer.capabilities?.isWebGL2);
+    const maxSamples = renderer.capabilities?.maxSamples || 0;
+    const wantMsaa = aaMode === 'msaa_fxaa' && isWebGL2 && maxSamples > 0;
+    const samples = wantMsaa ? Math.min(4, maxSamples) : 0;
+
+    // Prefer HalfFloat HDR render target for bloom; fall back safely to UnsignedByte if half-float FBO unsupported
+    const supportsHalfFloat =
+      isWebGL2 || renderer.extensions?.has('EXT_color_buffer_half_float') || renderer.extensions?.has('EXT_color_buffer_float');
+    try {
+      composerTarget = new THREE.WebGLRenderTarget(Math.max(1, Math.floor(w * dpr)), Math.max(1, Math.floor(h * dpr)), {
+        type: supportsHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+        samples
+      });
+    } catch {
+      composerTarget = new THREE.WebGLRenderTarget(Math.max(1, Math.floor(w * dpr)), Math.max(1, Math.floor(h * dpr)), {
+        type: THREE.UnsignedByteType,
+        samples: 0
+      });
+    }
+
+    composer = new EffectComposer(renderer, composerTarget);
+    composer.setPixelRatio(dpr);
+    composer.setSize(w, h);
     composer.addPass(new RenderPass(scene, camera));
     bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
+      new THREE.Vector2(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5))),
       0.34, // gentle bloom strength for lanterns, braziers & Qi slashes
       0.44, // soft anime glow radius
       0.86 // clean threshold so plaster & sunlit clouds stay detailed
@@ -439,19 +487,26 @@ export function initScene() {
     composer.addPass(bloomPass);
     composer.addPass(new ShaderPass(JOSEON_GRADE_SHADER));
     composer.addPass(new OutputPass());
+
+    // Final sRGB FXAA pass smooths shader edges, cel-band terminators, ink outlines & bloom halos
+    fxaaPass = new ShaderPass(FXAAShader);
+    fxaaPass.material.uniforms.resolution.value.set(1 / Math.max(1, w * dpr), 1 / Math.max(1, h * dpr));
+    fxaaPass.enabled = aaMode !== 'off';
+    composer.addPass(fxaaPass);
   } catch (e) {
     composer = null;
+    composerTarget = null;
     bloomPass = null;
+    fxaaPass = null;
     postProcessingEnabled = false;
   }
-
-  window.addEventListener('resize', handleResize);
-  return { canvas, renderer, scene, camera };
 }
 
-export function applyGraphicsQuality(quality = 'high') {
+export function applyGraphicsQuality(quality = 'high', antiAliasing = null) {
   if (!renderer || !sunLight) return;
   const mobile = isMobileDevice();
+  const desiredAa = antiAliasing || state.settings?.antiAliasing || 'msaa_fxaa';
+
   if (quality === 'battery') {
     renderer.setPixelRatio(1);
     sunLight.castShadow = false;
@@ -459,13 +514,17 @@ export function applyGraphicsQuality(quality = 'high') {
   } else if (quality === 'balanced') {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.35));
     sunLight.castShadow = true;
+    if (!composer || activeAaMode !== desiredAa) initComposer(desiredAa);
     postProcessingEnabled = Boolean(composer);
     if (bloomPass) bloomPass.strength = 0.28;
+    if (fxaaPass) fxaaPass.enabled = desiredAa !== 'off';
   } else {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.65 : 2));
     sunLight.castShadow = true;
+    if (!composer || activeAaMode !== desiredAa) initComposer(desiredAa);
     postProcessingEnabled = Boolean(composer);
     if (bloomPass) bloomPass.strength = 0.36;
+    if (fxaaPass) fxaaPass.enabled = desiredAa !== 'off';
   }
   handleResize();
 }
@@ -477,7 +536,20 @@ export function renderFrame() {
       composer.render();
       return;
     } catch (e) {
-      postProcessingEnabled = false;
+      // If MSAA HalfFloat fails at draw time on an exotic GPU, fall back once to FXAA-only before direct render
+      if (activeAaMode === 'msaa_fxaa') {
+        initComposer('fxaa');
+        if (composer) {
+          try {
+            composer.render();
+            return;
+          } catch {
+            postProcessingEnabled = false;
+          }
+        }
+      } else {
+        postProcessingEnabled = false;
+      }
     }
   }
   renderer.render(scene, camera);
@@ -487,13 +559,15 @@ export function handleResize() {
   if (!camera || !renderer) return;
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
+  const dpr = renderer.getPixelRatio();
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   if (composer) {
-    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setPixelRatio(dpr);
     composer.setSize(w, h);
     if (bloomPass) bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+    if (fxaaPass) fxaaPass.material.uniforms.resolution.value.set(1 / Math.max(1, w * dpr), 1 / Math.max(1, h * dpr));
   }
 }
 
@@ -545,9 +619,14 @@ export function updateDayNight(dt) {
     tiEl.innerHTML = svgs[activeKey] || svgs.day;
   }
 
+  // Texel-snap shadow frustum center to eliminate shadow-edge shimmer while moving or orbiting
+  const shadowTexel = (46 * 2) / 1024;
+  const snapX = Math.round(state.player.x / shadowTexel) * shadowTexel;
+  const snapZ = Math.round(state.player.z / shadowTexel) * shadowTexel;
+
   if (dungeonTheme) {
-    sunLight.position.set(state.player.x + 8, 22, state.player.z + 8);
-    sunLight.target.position.set(state.player.x, state.player.y, state.player.z);
+    sunLight.position.set(snapX + 8, 22, snapZ + 8);
+    sunLight.target.position.set(snapX, 0, snapZ);
     return;
   }
 
@@ -557,11 +636,11 @@ export function updateDayNight(dt) {
 
   const isDay = sy > 0;
   sunLight.position.set(
-    state.player.x + (isDay ? sx : -sx) * 0.45,
+    snapX + (isDay ? sx : -sx) * 0.45,
     Math.max(16, Math.abs(sy) * 0.55),
-    state.player.z + (isDay ? sz : -sz) * 0.45
+    snapZ + (isDay ? sz : -sz) * 0.45
   );
-  sunLight.target.position.set(state.player.x, state.player.y, state.player.z);
+  sunLight.target.position.set(snapX, 0, snapZ);
 
   const plagueProgress = state.storyStep >= 12 ? 0 : Math.min(1, state.storyStep / 11);
 

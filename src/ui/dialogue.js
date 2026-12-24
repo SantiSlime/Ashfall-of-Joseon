@@ -26,6 +26,10 @@ export function closeDialogue() {
 }
 
 export function openDialogue(name, role, seal, text, actions, portraitId = 'default', focusTarget = null) {
+  if (portraitId && typeof portraitId === 'object') {
+    focusTarget = portraitId.focus || portraitId.focusTarget || focusTarget;
+    portraitId = portraitId.portraitId || 'default';
+  }
   state.paused = true;
   if (focusTarget) {
     state.cinematicCam = focusTarget;

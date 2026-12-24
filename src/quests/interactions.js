@@ -19,7 +19,7 @@ import {
   exitDungeon,
   openDungeonChest
 } from '../dungeons/dungeonSystem.js';
-import { ambientNpcs, getAmbientNpcDialogueText } from '../models/ambientNpcs.js';
+import { ambientNpcs, getAmbientNpcDialogueText, getAmbientNpcRumorText } from '../models/ambientNpcs.js';
 import { npcs } from '../models/npcs.js';
 import { closeDialogue, openDialogue, openNpcDialogue } from '../ui/dialogue.js';
 import { openModal } from '../ui/modals.js';
@@ -136,28 +136,48 @@ export function triggerInteraction() {
     const npc = act.obj;
     npc.facing = Math.atan2(state.player.x - npc.x, state.player.z - npc.z);
     npc.waitTimer = 5.0;
+    const focus = { x: npc.x, y: (npc.y || 0) + 1.45, z: npc.z, facing: npc.facing };
     const text = getAmbientNpcDialogueText(npc);
+    const greetAction = {
+      label: npc.greeted ? 'SHARE A WARM NOD' : 'OFFER KIND WORDS',
+      primary: true,
+      fn: () => {
+        playSfx('chime');
+        if (!npc.greeted) {
+          npc.greeted = true;
+          state.standing.village += 1;
+          toast(`${npc.name} smiles warmly. (+1 Miryang Village Trust)`, '#7ee0c3');
+          notifyHudUpdate();
+          saveGame();
+        } else {
+          toast(`${npc.name} bows cheerfully in return.`, '#7ee0c3');
+        }
+        closeDialogue();
+      }
+    };
+    const rumorAction = {
+      label: 'ASK LOCAL NEWS',
+      fn: () => {
+        playSfx('chime');
+        openDialogue(
+          npc.name,
+          `${npc.role} · Village Rumor`,
+          npc.seal || '촌',
+          getAmbientNpcRumorText(npc),
+          [greetAction, { label: 'FAREWELL', fn: closeDialogue }],
+          npc.id,
+          focus
+        );
+      }
+    };
     openDialogue(
       npc.name,
       `${npc.role} · ${npc.currentActivity}`,
       npc.seal || '촌',
       text,
-      [
-        {
-          label: 'OFFER KIND WORDS',
-          primary: true,
-          fn: () => {
-            state.standing.village += 1;
-            playSfx('chime');
-            toast(`${npc.name} smiles warmly. (+1 Miryang Village Trust)`, '#7ee0c3');
-            notifyHudUpdate();
-            saveGame();
-            closeDialogue();
-          }
-        },
-        { label: 'FAREWELL', fn: closeDialogue }
-      ],
-      { portraitId: 'default', focus: { x: npc.x, y: npc.y, z: npc.z } }
+      [greetAction, rumorAction, { label: 'FAREWELL', fn: closeDialogue }],
+      npc.id,
+      focus
     );
   } else if (act.kind === 'shrine') {
     const sh = act.obj;
@@ -184,7 +204,8 @@ export function triggerInteraction() {
         '신',
         `Ancient temple bells echo through the hills as the guardian spirit blesses your Qi.\n\nPermanent Blessing Gained: ${sh.blessing}.${spMsg}${auraMsg}`,
         [{ label: 'RECEIVE BLESSING', primary: true, fn: closeDialogue }],
-        { portraitId: 'default', focus: { x: sh.x, y: state.player.y, z: sh.z } }
+        'shrine',
+        { x: sh.x, y: state.player.y + 1.5, z: sh.z }
       );
       notifyHudUpdate();
       saveGame();

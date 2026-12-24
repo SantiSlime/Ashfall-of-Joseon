@@ -39,7 +39,7 @@ function makeDataTex(rgbaBytes, w, h, repX, repY, isSrgb = false, clamp = false)
   tex.magFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   if (!clamp) tex.repeat.set(repX, repY);
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   if (isSrgb) tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;

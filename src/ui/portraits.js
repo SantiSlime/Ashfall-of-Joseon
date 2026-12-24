@@ -144,6 +144,172 @@ const PALETTES = {
     hat: 'daenggi',
     gender: 'f'
   },
+  t_bae: {
+    bg1: '#1d2b3b',
+    bg2: '#0b121a',
+    robe: '#3b4856',
+    trim: '#d9ae59',
+    accent: '#7ee0c3',
+    eye: '#4b6882',
+    hair: '#4a4e54',
+    hairHi: '#88909a',
+    hat: 'gat',
+    beard: true,
+    stern: true
+  },
+  t_seokjin: {
+    bg1: '#2e3322',
+    bg2: '#12150d',
+    robe: '#5c5340',
+    trim: '#c9b898',
+    accent: '#a3e635',
+    eye: '#596b38',
+    hair: '#2b241d',
+    hairHi: '#5e5042',
+    hat: 'satgat',
+    beard: true
+  },
+  t_park: {
+    bg1: '#4a1f1c',
+    bg2: '#1a0a09',
+    robe: '#7c2d26',
+    trim: '#f6d58e',
+    accent: '#fca5a5',
+    eye: '#8a352c',
+    hair: '#1c181a',
+    hairHi: '#4a3d42',
+    hat: 'gat',
+    stern: true
+  },
+  amb_sunja: {
+    bg1: '#2d3b29',
+    bg2: '#121910',
+    robe: '#6b7b5c',
+    trim: '#f0e2c8',
+    accent: '#bef264',
+    eye: '#4a6b44',
+    hair: '#2a2422',
+    hairHi: '#5c504b',
+    hat: 'binyeo',
+    gender: 'f'
+  },
+  amb_minho: {
+    bg1: '#1c3e38',
+    bg2: '#0b1a17',
+    robe: '#3b6e64',
+    trim: '#e2d5b8',
+    accent: '#6ee7b7',
+    eye: '#2d8a72',
+    hair: '#1a1a22',
+    hairHi: '#434357',
+    hat: 'bun'
+  },
+  amb_dohyun: {
+    bg1: '#1b2838',
+    bg2: '#0b1118',
+    robe: '#263547',
+    trim: '#c83b32',
+    accent: '#93c5fd',
+    eye: '#375e8a',
+    hair: '#151821',
+    hairHi: '#3d455e',
+    hat: 'gat',
+    stern: true
+  },
+  amb_jeongwoo: {
+    bg1: '#2d3345',
+    bg2: '#12151f',
+    robe: '#d8cdb8',
+    trim: '#2a4566',
+    accent: '#93c5fd',
+    eye: '#36567d',
+    hair: '#1b1d26',
+    hairHi: '#484d63',
+    hat: 'gat'
+  },
+  amb_jimin: {
+    bg1: '#4d2431',
+    bg2: '#1c0c12',
+    robe: '#c95b6c',
+    trim: '#f6d58e',
+    accent: '#fbcfe8',
+    eye: '#a8425c',
+    hair: '#1e161a',
+    hairHi: '#543c48',
+    hat: 'daenggi',
+    gender: 'f'
+  },
+  amb_guk: {
+    bg1: '#452618',
+    bg2: '#190d08',
+    robe: '#4b382c',
+    trim: '#d9ae59',
+    accent: '#fb923c',
+    eye: '#945225',
+    hair: '#241b16',
+    hairHi: '#574236',
+    hat: 'band'
+  },
+  amb_dalsoo: {
+    bg1: '#1f3740',
+    bg2: '#0c161a',
+    robe: '#455a66',
+    trim: '#c9b898',
+    accent: '#7dd3fc',
+    eye: '#396273',
+    hair: '#4f555c',
+    hairHi: '#8a939e',
+    hat: 'satgat',
+    beard: true
+  },
+  amb_haerin: {
+    bg1: '#4a2230',
+    bg2: '#1a0b10',
+    robe: '#8f4354',
+    trim: '#f6d58e',
+    accent: '#fda4af',
+    eye: '#8c3b50',
+    hair: '#1d151b',
+    hairHi: '#4f3848',
+    hat: 'binyeo',
+    gender: 'f',
+    smirk: true
+  },
+  amb_palace_han: {
+    bg1: '#521a1a',
+    bg2: '#1c0808',
+    robe: '#82221e',
+    trim: '#f6d58e',
+    accent: '#fde047',
+    eye: '#994726',
+    hair: '#181418',
+    hairHi: '#473c47',
+    hat: 'gat',
+    stern: true
+  },
+  amb_yeon: {
+    bg1: '#3b342b',
+    bg2: '#171410',
+    robe: '#7c7468',
+    trim: '#f0e2c8',
+    accent: '#fde68a',
+    eye: '#6e6254',
+    hair: '#9c9ea3',
+    hairHi: '#d4d6dc',
+    hat: 'binyeo',
+    gender: 'f'
+  },
+  shrine: {
+    bg1: '#23423c',
+    bg2: '#0d1a18',
+    robe: '#2e6b5e',
+    trim: '#fbbf24',
+    accent: '#7ee0c3',
+    eye: '#fbbf24',
+    hair: '#d9e5e0',
+    hairHi: '#ffffff',
+    hat: 'crown'
+  },
   default: {
     bg1: '#2e261e',
     bg2: '#14100c',
@@ -158,8 +324,9 @@ const PALETTES = {
 };
 
 export function getPortraitSvg(charId, seal = '인', size = 56) {
-  const p = PALETTES[charId] || PALETTES.default;
-  const uid = (charId || 'def').replace(/[^a-zA-Z0-9_]/g, '') + '_' + size;
+  const safeId = typeof charId === 'string' && charId ? charId : 'default';
+  const p = PALETTES[safeId] || PALETTES.default;
+  const uid = safeId.replace(/[^a-zA-Z0-9_]/g, '') + '_' + size;
 
   // Flowing anime back hair behind neck/shoulders
   const backHair =

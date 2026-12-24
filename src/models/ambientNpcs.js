@@ -219,6 +219,62 @@ const AMBIENT_DEFS = [
   }
 ];
 
+const PROLOGUE_CHATTER = {
+  amb_sunja: [
+    'Good morning! Miryang’s well water tastes cool and sweet today—perfect for brewing Lantern Eve barley tea.',
+    'Everyone is busy sweeping the square before dusk. Have you seen how bright the cherry blossoms look?'
+  ],
+  amb_minho: [
+    'Healer Seo-yeon asked me to dry extra Moon-Root bundles for tonight’s festival guests!',
+    'Fresh herbs grow best along the clinic fence and the sunlit river meadow.'
+  ],
+  amb_dohyun: [
+    'Scout Jin-ho is looking for you over by the Sparring Post—wants to see your Hwando and horn-bow form!',
+    'A quiet Lantern Eve so far, though three heavily guarded royal wagons rattled north past dawn.'
+  ],
+  amb_jeongwoo: [
+    'Ah, a splendid autumn morning! Look how the mountain mist parts over Miryang River.',
+    'Strange... a royal seal from Chief Minister Cho’s bureau passed through the valley road this morning.'
+  ],
+  amb_jimin: [
+    'Wheee! Catch a falling blossom before it hits the cobblestones and your Lantern Eve wish comes true!',
+    'Are you training with Captain Jin-ho today? Show me a sword spin!'
+  ],
+  amb_guk: [
+    'Master Jang’s hearth is roaring bright for the festival! Drop by once you mine some fresh Miryang iron.',
+    'Nothing rings sweeter than a freshly tempered Hwando blade on a cool autumn morning.'
+  ],
+  amb_dalsoo: [
+    'The river carp are leaping high by the dock today! Toss a line if you want to test your angling wrist.',
+    'Wait till dusk—once we float the Yudeung wish lanterns, the whole Miryang River glows like liquid gold.'
+  ],
+  amb_haerin: [
+    'Fresh crimson persimmons, Miryang pears, and painted silk fans—finest goods for Lantern Eve!',
+    'If you stay up past sunset, my old rival Peddler Im sets up his violet Night Market stall right behind ours!'
+  ],
+  amb_palace_han: [
+    'The northern road stays quiet for now, traveler. Honor the crown on this autumn festival.',
+    'Even here at Gyeongbok’s gates, rumors travel fast from Miryang Valley.'
+  ],
+  amb_yeon: [
+    'Ah, it warms these old bones to see Miryang lively before Lantern Eve.',
+    'Twenty winters ago you came to this valley wrapped in celadon silk... may the heavens always keep you safe.'
+  ]
+};
+
+const AMBIENT_RUMORS = {
+  amb_sunja: 'Folk say if you offer a prayer at the four ancient Jangseung Shrines hidden around the valley, their guardian spirits permanently strengthen your Qi.',
+  amb_minho: 'Tip from the clinic: when simmering an elixir or forging at the anvil, timing your strike inside the golden glow can double your yield!',
+  amb_dohyun: 'Watch an enemy’s weapon glint closely: a golden flash can be deflected with Chyeonaegi Parry, while a crimson glare must be dodged with Shadowstep!',
+  amb_jeongwoo: 'Old temple inscriptions mention a Five-Element order—Water nourishes Wood, and Wood kindles Fire. Keep that sequence in mind if you find ancient plinths.',
+  amb_jimin: 'Sometimes at night I peek out the window and see glowing fireflies dancing by the weeping willows along the river!',
+  amb_guk: 'Shielded Royal Halberdiers shrug off most saber cuts from the front—either swap to a long Jangchang war spear or step behind them with Shadowstep!',
+  amb_dalsoo: 'Higher Fishing Mastery widens the golden catch band on your line—and if fortune smiles, you might reel in a rare Moonlight Pearl.',
+  amb_haerin: 'Every companion has a favorite gift—bring Healer Seo-yeon Moon-Root Ginseng or Master Jang Miryang Coal to deepen your Inyeon bond twice as fast!',
+  amb_palace_han: 'Chief Minister Cho’s carriages have been coming and going from the eastern kiln road under locked tarps. Something smells off.',
+  amb_yeon: 'Your immunity to heat and fever is no accident, child. Gather every clue scroll you uncover and bring them to Lady Yoon Seo-ha.'
+};
+
 function getPhaseKey(hour) {
   if (hour >= 5.5 && hour < 8.5) return 'dawn';
   if (hour >= 8.5 && hour < 17.0) return 'day';
@@ -254,16 +310,25 @@ export function buildAmbientNpcs() {
 }
 
 export function getAmbientNpcDialogueText(npc) {
+  if (state.prologueStep < 7) {
+    const pPool = PROLOGUE_CHATTER[npc.id] || npc.chatter.day;
+    const line = pPool[Math.floor(Math.random() * pPool.length)];
+    return `"${line}"`;
+  }
   const phase = getPhaseKey(state.timeOfDay);
   const pool = npc.chatter[phase] || npc.chatter.day;
   const line = pool[Math.floor(Math.random() * pool.length)];
   const dayNote =
     state.storyStep >= 12
-      ? ' The Ashfall is finally over—Miryang celebrates your courage!'
+      ? '\n\nThe Ashfall is finally over—Miryang celebrates your courage!'
       : state.storyStep >= 8
-        ? ' The ash haze grows thicker each evening... please hurry to Gyeongbok!'
+        ? '\n\nThe ash haze grows thicker each evening... please hurry to Gyeongbok!'
         : '';
-  return `[${npc.currentActivity}] "${line}${dayNote}"`;
+  return `"${line}"${dayNote}`;
+}
+
+export function getAmbientNpcRumorText(npc) {
+  return `"${AMBIENT_RUMORS[npc.id] || 'Keep your eyes sharp and your lantern bright along the valley roads!'}"`;
 }
 
 export function updateAmbientNpcs(dt, player) {
@@ -419,7 +484,7 @@ export function updateAmbientNpcs(dt, player) {
       if (n.speechTimer <= 0) {
         n.speechTimer = 11 + Math.random() * 14;
         if (distP < 17) {
-          const pool = n.chatter[phase] || n.chatter.day;
+          const pool = state.prologueStep < 7 ? PROLOGUE_CHATTER[n.id] || n.chatter.day : n.chatter[phase] || n.chatter.day;
           n.speech = pool[Math.floor(Math.random() * pool.length)];
           n.speechShowTimer = 4.5;
         }

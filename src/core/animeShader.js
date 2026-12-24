@@ -64,32 +64,35 @@ export function applyAnimeStylize(mat, opts = {}) {
         vec3 animeV = normalize(geometryViewDir);
         float animeLum = dot(reflectedLight.directDiffuse, vec3(0.299, 0.587, 0.114));
 
-        // Crisp 3-band Genshin/Ghibli anime shadow ramp (clean sunlit key, soft bounce mid-band, luminous shadow)
-        float band1 = smoothstep(0.05, 0.12, animeLum);
-        float band2 = smoothstep(0.36, 0.48, animeLum);
+        // Crisp 3-band Genshin/Ghibli anime shadow ramp with fwidth() derivative anti-aliasing to stop camera-turn shimmer!
+        float lumFW = clamp(fwidth(animeLum) * 1.15, 0.005, 0.14);
+        float band1 = smoothstep(0.05 - lumFW, 0.12 + lumFW, animeLum);
+        float band2 = smoothstep(0.36 - lumFW, 0.48 + lumFW, animeLum);
         float celBand = 0.14 + band1 * 0.44 + band2 * 0.52;
         float celRatio = mix(1.0, celBand / max(animeLum, 0.085), uAnimeCelBlend);
         reflectedLight.directDiffuse *= clamp(celRatio, 0.54, 1.48);
 
         // Slight chromatic warmth right along the shadow terminator (classic anime SSS skin/cloth edge!)
-        float terminator = smoothstep(0.03, 0.16, animeLum) * (1.0 - smoothstep(0.16, 0.34, animeLum));
+        float terminator = smoothstep(0.03 - lumFW, 0.16 + lumFW, animeLum) * (1.0 - smoothstep(0.16 - lumFW, 0.34 + lumFW, animeLum));
         reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.16, 0.06, 0.03) * terminator * uAnimeCelBlend;
 
         // Luminous anime periwinkle/indigo shadow lift (eliminates muddy dark greys)
-        float shadowAmt = 1.0 - smoothstep(0.05, 0.36, animeLum);
+        float shadowAmt = 1.0 - smoothstep(0.05 - lumFW, 0.36 + lumFW, animeLum);
         reflectedLight.indirectDiffuse += diffuseColor.rgb * uAnimeShadowTint * shadowAmt * uAnimeShadowLift;
 
-        // Glossy anime angel-ring specular band for hair crowns & silk robes
+        // Glossy anime angel-ring specular band for hair crowns & silk robes (derivative-smoothed against specular sparkle)
         if (uAnimeHairSheen > 0.01) {
           vec3 halfV = normalize(animeV + vec3(0.18, 0.88, 0.28));
           float ringDot = abs(dot(animeN, halfV) - 0.84);
-          float angelRing = (1.0 - smoothstep(0.025, 0.095, ringDot)) * smoothstep(0.15, 0.65, animeN.y + 0.35);
+          float ringFW = clamp(fwidth(ringDot) * 1.25, 0.004, 0.09);
+          float angelRing = (1.0 - smoothstep(0.025 - ringFW, 0.095 + ringFW, ringDot)) * smoothstep(0.15, 0.65, animeN.y + 0.35);
           reflectedLight.directSpecular += mix(vec3(1.0, 0.96, 0.92), uAnimeRimTint, 0.45) * angelRing * uAnimeHairSheen;
         }
 
-        // Crisp backlit anime Fresnel rim highlight
+        // Crisp backlit anime Fresnel rim highlight (derivative-smoothed to eliminate jagged grazing edges)
         float fresnel = pow(1.0 - clamp(dot(animeN, animeV), 0.0, 1.0), uAnimeRimPower);
-        float rimBand = smoothstep(0.22, 0.64, fresnel);
+        float rimFW = clamp(fwidth(fresnel) * 1.25, 0.01, 0.18);
+        float rimBand = smoothstep(0.22 - rimFW, 0.64 + rimFW, fresnel);
         float upLift = clamp(animeN.y * 0.5 + 0.68, 0.22, 1.2);
         reflectedLight.directSpecular += uAnimeRimTint * rimBand * upLift * uAnimeRimStrength;
       }

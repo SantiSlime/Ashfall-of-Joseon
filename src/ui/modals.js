@@ -1180,12 +1180,19 @@ function renderSettingsModal(body, title, seal) {
 
   const btnCls = (cond) => (cond ? 'vermilion-btn' : 'gilded-btn') + ' font-cinzel';
 
+  const aaMode = s.antiAliasing || 'msaa_fxaa';
   let html = `<div class="lacquer-panel" style="padding:12px; border-radius:9px; margin-bottom:10px;">
     <div class="font-cinzel" style="font-size:12px; color:var(--gold-bright); margin-bottom:6px;">GRAPHICS QUALITY (iPhone 18 Pro Max &amp; PC)</div>
-    <div style="display:flex; gap:7px; flex-wrap:wrap;">
+    <div style="display:flex; gap:7px; flex-wrap:wrap; margin-bottom:10px;">
       <button data-set-qual="high" class="${btnCls(s.quality === 'high')}" style="padding:7px 13px; border-radius:7px; font-size:11px;">HIGH (PBR + SHADOWS)</button>
       <button data-set-qual="balanced" class="${btnCls(s.quality === 'balanced')}" style="padding:7px 13px; border-radius:7px; font-size:11px;">BALANCED</button>
       <button data-set-qual="battery" class="${btnCls(s.quality === 'battery')}" style="padding:7px 13px; border-radius:7px; font-size:11px;">BATTERY SAVER</button>
+    </div>
+    <div class="font-cinzel" style="font-size:11px; color:var(--jade-bright); margin-bottom:5px;">ANTI-ALIASING (SMOOTH EDGES &amp; REDUCED SHIMMER)</div>
+    <div style="display:flex; gap:7px; flex-wrap:wrap;">
+      <button data-set-aa="msaa_fxaa" class="${btnCls(aaMode === 'msaa_fxaa')}" style="padding:6px 12px; border-radius:7px; font-size:10.5px;">MSAA 4× + FXAA (BEST)</button>
+      <button data-set-aa="fxaa" class="${btnCls(aaMode === 'fxaa')}" style="padding:6px 12px; border-radius:7px; font-size:10.5px;">FXAA LIGHT</button>
+      <button data-set-aa="off" class="${btnCls(aaMode === 'off')}" style="padding:6px 12px; border-radius:7px; font-size:10.5px;">OFF</button>
     </div>
   </div>`;
 
@@ -1214,7 +1221,7 @@ function renderSettingsModal(body, title, seal) {
         )
         .join('')}
     </div>
-    <button id="btn-enter-photo" class="vermilion-btn font-cinzel" style="padding:8px 16px; border-radius:7px; font-size:11px; font-weight:700;">📷 ENTER HUD-FREE PHOTO MODE (KEY P)</button>
+    <button id="btn-enter-photo" class="vermilion-btn font-cinzel" style="padding:8px 16px; border-radius:7px; font-size:11px; font-weight:700;">ENTER HUD-FREE PHOTO MODE (KEY P)</button>
   </div>`;
 
   body.innerHTML = html;
@@ -1225,6 +1232,16 @@ function renderSettingsModal(body, title, seal) {
       notifySettingsApply();
       saveGame();
       toast(`Graphics Quality set to ${state.settings.quality.toUpperCase()}`, '#7ee0c3');
+      openModal('settings');
+    };
+  });
+  body.querySelectorAll('[data-set-aa]').forEach((b) => {
+    b.onclick = () => {
+      state.settings.antiAliasing = b.dataset.setAa;
+      notifySettingsApply();
+      saveGame();
+      const lbl = b.dataset.setAa === 'msaa_fxaa' ? 'MSAA 4× + FXAA' : b.dataset.setAa === 'fxaa' ? 'FXAA Light' : 'OFF';
+      toast(`Anti-Aliasing set to ${lbl}`, '#7ee0c3');
       openModal('settings');
     };
   });

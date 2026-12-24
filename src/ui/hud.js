@@ -17,8 +17,8 @@ import { toast } from './notifications.js';
 let lastAtkWeaponId = '';
 
 export function applyMobileSettings() {
-  const s = state.settings || { quality: 'high', hudScale: 1.0, leftHanded: false };
-  applyGraphicsQuality(s.quality);
+  const s = state.settings || { quality: 'high', antiAliasing: 'msaa_fxaa', hudScale: 1.0, leftHanded: false };
+  applyGraphicsQuality(s.quality, s.antiAliasing || 'msaa_fxaa');
   document.body.classList.toggle('left-handed', Boolean(s.leftHanded));
   document.documentElement.style.setProperty('--user-hud-scale', String(s.hudScale || 1.0));
   const cluster = document.getElementById('combat-cluster');

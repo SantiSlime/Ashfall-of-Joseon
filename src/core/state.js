@@ -85,6 +85,7 @@ export const state = {
   assistCd: 0,
   settings: {
     quality: 'high', // 'high' | 'balanced' | 'battery'
+    antiAliasing: 'msaa_fxaa', // 'msaa_fxaa' | 'fxaa' | 'off'
     hudScale: 1.0, // 0.85 | 1.0 | 1.15
     leftHanded: false,
     autoAim: true,
