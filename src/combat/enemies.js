@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { updateRigClothAndSprings } from '../core/clothPhysics.js';
 import { dungeonGroup, overworldGroup } from '../core/scene.js';
 import { state } from '../core/state.js';
 import { BOSS_DEFS } from '../bosses/bossDefs.js';
@@ -323,17 +324,27 @@ export function updateEnemies(dt, onDamagePlayer) {
       continue;
     }
 
-    // Hit-flash emissive recovery
+    // Hit-flash emissive recovery (sync both body armor & GPU-rippling lower robes!)
     if (e.hitFlash > 0) {
       e.hitFlash -= dt;
-      e.rig.bodyMat.emissive.setHex(e.hitFlash > 0 ? 0xfff0d4 : e.baseEmissive);
-      e.rig.bodyMat.emissiveIntensity = e.hitFlash > 0 ? 1.1 : e.archetype === 'tiger' ? 0.16 : 0.34;
+      const flashHex = e.hitFlash > 0 ? 0xfff0d4 : e.baseEmissive;
+      const flashInt = e.hitFlash > 0 ? 1.1 : e.archetype === 'tiger' ? 0.16 : 0.34;
+      e.rig.bodyMat.emissive.setHex(flashHex);
+      e.rig.bodyMat.emissiveIntensity = flashInt;
+      if (e.rig.robeFlowMat) {
+        e.rig.robeFlowMat.emissive.setHex(flashHex);
+        e.rig.robeFlowMat.emissiveIntensity = e.hitFlash > 0 ? 1.0 : 0.30;
+      }
     }
 
     if (e.invuln > 0) e.invuln -= dt;
     if (e.stunTimer > 0) {
       e.stunTimer -= dt;
-      e.rig.torso.rotation.x = THREE.MathUtils.lerp(e.rig.torso.rotation.x, 0.28, poseSmooth);
+      e.rig.torso.rotation.x = THREE.MathUtils.lerp(e.rig.torso.rotation.x, 0.16, poseSmooth);
+      if (e.rig.chestPivot) {
+        e.rig.chestPivot.rotation.x = THREE.MathUtils.lerp(e.rig.chestPivot.rotation.x, 0.24, poseSmooth);
+      }
+      updateRigClothAndSprings(e.rig, dt, { speed: 0, swirl: 0, impulse: 0.15, stridePhase: e.stridePhase || 0, time: e.animT });
       e.rig.root.position.set(e.x, getTerrainHeight(e.x, e.z), e.z);
       continue;
     }
@@ -341,6 +352,7 @@ export function updateEnemies(dt, onDamagePlayer) {
     e.aoeCd = Math.max(0, e.aoeCd - dt);
     e.projCd = Math.max(0, e.projCd - dt);
     e.animT += dt;
+    if (e.stridePhase === undefined) e.stridePhase = Math.random() * 6.28;
 
     if (e.rig.auraRing.visible) e.rig.auraRing.rotation.z += dt * (e.phase === 3 ? 4.5 : 2.5);
     if (e.rig.orbiters) e.rig.orbiters.rotation.y += dt * (e.phase === 3 ? 4.2 : 2.2);
@@ -348,6 +360,8 @@ export function updateEnemies(dt, onDamagePlayer) {
     const dx = p.x - e.x;
     const dz = p.z - e.z;
     const dist = Math.hypot(dx, dz);
+    const angToPlayer = Math.atan2(dx, dz);
+    const prevFacing = e.facing;
     const aggroR = e.isBoss ? 24 : e.isDungeon ? 18 : 16;
     if (e.isBoss && dist < 26) activeBoss = e;
 
@@ -356,7 +370,7 @@ export function updateEnemies(dt, onDamagePlayer) {
     // Stationary non-lethal Prologue Sparring Post (허수아비)
     if (e.isDummy) {
       if (e.hp < e.maxHp * 0.55) e.hp = e.maxHp; // Auto-refills so training never ends early
-      e.facing = smoothTurn(e.facing, Math.atan2(dx, dz), turnSmooth);
+      e.facing = smoothTurn(e.facing, angToPlayer, turnSmooth);
       let dTorsoX = 0;
       let dArmX = Math.sin(e.animT * 2.1) * 0.08;
       if (e.aiState === 'hit_recoil') {
@@ -409,56 +423,136 @@ export function updateEnemies(dt, onDamagePlayer) {
     }
 
     const isTiger = e.archetype === 'tiger';
-    const baseTorsoY = (isTiger ? 0.76 : 0.85) * (e.scale || 1);
-    let targetTorsoY = baseTorsoY + Math.sin(e.animT * 2.4) * 0.018 * (e.scale || 1);
+    const sc = e.scale || 1;
+    const baseTorsoY = e.rig.hipBaseY ?? (isTiger ? 0.74 : 0.92) * sc;
+    const breathWave = Math.sin(e.animT * 2.4);
+
+    let targetTorsoY = baseTorsoY + breathWave * 0.015 * sc;
     let targetTorsoX = 0;
+    let targetTorsoYRot = 0;
+    let targetTorsoZ = 0;
+    let targetChestX = breathWave * 0.025;
+    let targetChestY = 0;
+    let targetChestZ = 0;
+    let targetHeadX = 0;
+    let targetHeadY = 0;
+
     let targetLLegX = 0;
     let targetRLegX = 0;
-    let targetLArmX = 0;
-    let targetRArmX = Math.sin(e.animT * 2.0) * 0.1;
+    let targetLShinX = 0.06;
+    let targetRShinX = 0.06;
+    let targetLFootX = 0;
+    let targetRFootX = 0;
+
+    let targetLArmX = e.hasShield ? -0.74 : -0.10;
+    let targetLArmY = e.hasShield ? 0.34 : 0;
+    let targetLArmZ = e.hasShield ? 0.12 : 0.08;
+    let targetLForeX = e.hasShield ? -0.62 : -0.34;
+    let targetLWristX = 0;
+
+    let targetRArmX = Math.sin(e.animT * 2.0) * 0.08 - 0.14;
+    let targetRArmY = 0;
+    let targetRArmZ = -0.08;
+    let targetRForeX = -0.44;
+    let targetRWristX = 0.08;
+
+    let moveSpeedNorm = 0;
+    let clothImpulse = 0;
+
+    // Mountain Tiger specific articulation targets
     let tigerHeadX = 0;
     let tigerJawX = 0.05;
     let tigerTailY = Math.sin(e.animT * 2.6) * 0.35;
     let tigerTailZ = Math.cos(e.animT * 2.1) * 0.12;
+    let tigerTailTipY = Math.sin(e.animT * 2.6 - 1.0) * 0.44;
+    let tigerFrontKneeL = 0.14;
+    let tigerFrontKneeR = 0.14;
+    let tigerHindKneeL = -0.20;
+    let tigerHindKneeR = -0.20;
 
     if (e.aiState === 'phase_roar') {
       e.stateTimer -= dt;
-      targetLArmX = -2.2;
-      targetRArmX = -2.2;
-      targetTorsoX = -0.18;
+      targetLArmX = -2.15;
+      targetLArmZ = 0.48;
+      targetLForeX = -0.42;
+      targetRArmX = -2.15;
+      targetRArmZ = -0.48;
+      targetRForeX = -0.42;
+      targetTorsoX = -0.08;
+      targetChestX = -0.26;
+      targetHeadX = -0.24;
+      clothImpulse = 1.4;
       if (e.stateTimer <= 0) e.aiState = 'chase';
     } else if (e.aiState === 'staggered') {
       e.stateTimer -= dt;
-      targetTorsoY = 0.56 * (e.scale || 1);
-      targetTorsoX = 0.42;
+      targetTorsoY = baseTorsoY * 0.72;
+      targetTorsoX = 0.18;
+      targetChestX = 0.34;
+      targetHeadX = 0.32;
+      targetLLegX = -0.22;
+      targetRLegX = -0.22;
+      targetLShinX = 0.46;
+      targetRShinX = 0.46;
+      targetLArmX = 0.12;
+      targetRArmX = 0.18;
+      targetLForeX = -0.25;
+      targetRForeX = -0.25;
       tigerHeadX = 0.28;
+      tigerFrontKneeL = 0.55;
+      tigerFrontKneeR = 0.55;
+      clothImpulse = 0.35;
       if (e.stateTimer <= 0) e.aiState = 'chase';
     } else if (e.aiState === 'hit_recoil') {
       e.stateTimer -= dt;
-      targetTorsoX = -0.34;
+      targetTorsoX = -0.14;
+      targetChestX = -0.26;
+      targetChestY = -0.18;
+      targetHeadX = -0.18;
+      targetRArmX = -0.45;
       tigerHeadX = -0.22;
+      clothImpulse = 0.72;
       if (e.stateTimer <= 0) e.aiState = 'chase';
     } else if (e.aiState === 'windup') {
       e.stateTimer -= dt;
-      e.facing = smoothTurn(e.facing, Math.atan2(dx, dz), 1 - Math.exp(-13 * dt));
+      e.facing = smoothTurn(e.facing, angToPlayer, 1 - Math.exp(-13 * dt));
       e.rig.teleRing.visible = true;
       // Gold ring = Parryable (Chyeonaegi!), Crimson ring = UNBLOCKABLE (Shadowstep Dodge!)
       e.rig.teleRing.material.color.setHex(e.unblockable ? 0xef4444 : 0xf6d58e);
+      clothImpulse = 0.58;
       if (isTiger) {
-        // Predatory feline crouch before explosive pounce, mouth snarling open, tail whipping!
-        targetTorsoY = 0.58 * (e.scale || 1);
-        targetTorsoX = 0.24;
-        targetLLegX = -0.52;
-        targetRLegX = -0.52;
-        targetLArmX = 0.58;
-        targetRArmX = 0.58;
-        tigerHeadX = -0.16;
-        tigerJawX = 0.48;
+        // Predatory feline crouch with coiled spine, folded knees, snarling jaws & whipping tail!
+        targetTorsoY = baseTorsoY * 0.76;
+        targetTorsoX = 0.22;
+        targetChestX = 0.16;
+        targetLLegX = -0.58;
+        targetRLegX = -0.58;
+        targetLArmX = 0.56;
+        targetRArmX = 0.56;
+        tigerFrontKneeL = 0.82;
+        tigerFrontKneeR = 0.82;
+        tigerHindKneeL = -0.78;
+        tigerHindKneeR = -0.78;
+        tigerHeadX = -0.22;
+        tigerJawX = 0.52;
         tigerTailY = Math.sin(e.animT * 14) * 0.52;
+        tigerTailTipY = Math.sin(e.animT * 14 - 1.1) * 0.65;
       } else {
-        targetRArmX = -2.15;
-        targetLArmX = -0.55;
-        targetTorsoX = -0.12;
+        // Deep martial coil: hips planted, knees crouched, upper spine twisted back & weapon cocked!
+        targetTorsoY = baseTorsoY - 0.08 * sc;
+        targetTorsoYRot = -0.16;
+        targetChestY = e.hasShield ? -0.28 : -0.46;
+        targetChestX = -0.16;
+        targetLLegX = -0.20;
+        targetRLegX = 0.18;
+        targetLShinX = 0.36;
+        targetRShinX = 0.28;
+        targetRArmX = -2.22;
+        targetRArmY = -0.28;
+        targetRArmZ = -0.30;
+        targetRForeX = -0.68;
+        targetRWristX = -0.38;
+        targetLArmX = e.hasShield ? -0.92 : -0.58;
+        targetLForeX = e.hasShield ? -0.72 : -0.52;
       }
       if (dist < 5.0 && !e.unblockable) anyParryAlert = true;
       if (e.stateTimer <= 0) {
@@ -476,19 +570,39 @@ export function updateEnemies(dt, onDamagePlayer) {
       }
     } else if (e.aiState === 'strike') {
       e.stateTimer -= dt;
+      clothImpulse = 1.2;
       if (isTiger) {
-        // Mid-leap claw swipe & snapping jaws
-        targetTorsoY = 0.90 * (e.scale || 1);
-        targetTorsoX = -0.22;
-        targetLLegX = -0.92;
+        // Explosive mid-leap pounce with arched spine, reaching front paws & snapping jaws!
+        targetTorsoY = baseTorsoY * 1.18;
+        targetTorsoX = -0.20;
+        targetChestX = -0.26;
+        targetLLegX = -0.95;
         targetRLegX = -0.84;
-        targetLArmX = 0.85;
-        targetRArmX = 0.85;
-        tigerJawX = 0.62;
-        tigerTailY = Math.sin(e.animT * 16) * 0.35;
+        targetLArmX = 0.88;
+        targetRArmX = 0.88;
+        tigerFrontKneeL = 0.16;
+        tigerFrontKneeR = 0.22;
+        tigerHindKneeL = -0.14;
+        tigerHindKneeR = -0.14;
+        tigerJawX = 0.64;
+        tigerTailY = Math.sin(e.animT * 16) * 0.36;
+        tigerTailTipY = Math.sin(e.animT * 16 - 1.0) * 0.48;
       } else {
-        targetRArmX = 1.15;
-        targetTorsoX = 0.16;
+        // Explosive hip-to-shoulder follow-through + full wrist whip!
+        targetTorsoYRot = 0.22;
+        targetChestY = 0.56;
+        targetChestX = 0.24;
+        targetLLegX = 0.26;
+        targetRLegX = -0.22;
+        targetLShinX = 0.24;
+        targetRShinX = 0.30;
+        targetRArmX = 1.12;
+        targetRArmY = 0.44;
+        targetRArmZ = 0.28;
+        targetRForeX = -0.16;
+        targetRWristX = 0.48;
+        targetLArmX = e.hasShield ? -0.68 : 0.35;
+        targetLForeX = e.hasShield ? -0.58 : -0.40;
       }
       if (e.stateTimer <= 0) {
         e.aiState = 'chase';
@@ -498,7 +612,7 @@ export function updateEnemies(dt, onDamagePlayer) {
       }
     } else if (dist < aggroR) {
       e.aiState = 'chase';
-      e.facing = smoothTurn(e.facing, Math.atan2(dx, dz), turnSmooth);
+      e.facing = smoothTurn(e.facing, angToPlayer, turnSmooth);
       const isAgile = e.archetype === 'stalker' || e.archetype === 'assassin' || isTiger;
       const spd = (e.isBoss ? 4.4 : isTiger ? 5.6 : isAgile ? 5.0 : 3.75) * (e.phase === 3 ? 1.32 : e.phase === 2 ? 1.18 : 1.0);
       const stopR = e.isBoss ? 2.8 : isTiger ? 2.6 : 2.15;
@@ -508,10 +622,9 @@ export function updateEnemies(dt, onDamagePlayer) {
       if (isCaster && e.projCd <= 0 && dist > 4.2 && dist < 17) {
         e.projCd = e.isBoss ? (e.phase >= 2 ? 2.4 : 2.9) : 3.2;
         const pSpd = 11.8;
-        const baseAng = Math.atan2(dx, dz);
         const spreads = e.isBoss && e.phase >= 2 ? [-0.22, 0, 0.22] : [0];
         for (const sp of spreads) {
-          const ang = baseAng + sp;
+          const ang = angToPlayer + sp;
           spawnEnemyProjectile(
             e.x,
             e.y + 1.35,
@@ -531,28 +644,52 @@ export function updateEnemies(dt, onDamagePlayer) {
         e.x += (dx / dist) * spd * dt;
         e.z += (dz / dist) * spd * dt;
         resolveWorldCollision(e, 0.75);
+        moveSpeedNorm = Math.min(1.3, spd / 4.4);
+        const gFreq = isTiger ? 11.8 : isAgile ? 10.6 : 8.4;
+        e.stridePhase += dt * gFreq;
+        const g = e.stridePhase;
+
         if (isTiger) {
-          // Authentic Bounding Feline Gallop: paired front legs opposing hind legs + flexing spine + leaping bounce!
-          const g = e.animT * 11.8;
+          // Authentic Bounding Feline Gallop: paired limbs, anti-phase flexing spine & articulated 2-joint knees/hocks!
           targetLLegX = Math.sin(g) * 0.86;
           targetRLegX = Math.sin(g + 0.45) * 0.86;
           targetLArmX = -Math.sin(g + 0.35) * 0.90;
           targetRArmX = -Math.sin(g + 0.80) * 0.90;
+          tigerFrontKneeL = Math.max(0.06, Math.sin(g + 1.1) * 0.78 + 0.22);
+          tigerFrontKneeR = Math.max(0.06, Math.sin(g + 1.55) * 0.78 + 0.22);
+          tigerHindKneeL = -Math.max(0.08, Math.sin(g + 0.2) * 0.72 + 0.24);
+          tigerHindKneeR = -Math.max(0.08, Math.sin(g + 0.65) * 0.72 + 0.24);
           targetTorsoX = Math.cos(g) * 0.14;
-          targetTorsoY = (0.76 + Math.max(0, Math.sin(g)) * 0.12) * (e.scale || 1);
-          tigerHeadX = -targetTorsoX * 0.7 + 0.08;
+          targetChestX = -Math.cos(g - 0.42) * 0.24;
+          targetTorsoY = baseTorsoY + Math.max(0, Math.sin(g)) * 0.13 * sc;
+          tigerHeadX = -(targetTorsoX + targetChestX) * 0.65 + 0.06;
           tigerJawX = 0.22 + Math.sin(g) * 0.08;
           tigerTailY = Math.sin(g * 0.6) * 0.45;
           tigerTailZ = Math.cos(g) * 0.18;
+          tigerTailTipY = Math.sin(g * 0.6 - 1.1) * 0.58;
         } else {
-          const gFreq = isAgile ? 10.5 : 8.2;
-          const sw = Math.sin(e.animT * gFreq) * 0.66;
+          // Fluid athletic humanoid/boss pursuit gait with knees, ankles, counter-twisting spine & bent elbows!
+          const sw = Math.sin(g) * 0.66;
           targetLLegX = sw;
           targetRLegX = -sw;
-          targetLArmX = -sw * 0.72;
-          targetRArmX = sw * 0.72;
-          targetTorsoX = 0.10;
-          targetTorsoY = baseTorsoY + Math.abs(Math.sin(e.animT * gFreq)) * 0.045 * (e.scale || 1);
+          targetLShinX = Math.max(0, -Math.sin(g) * 0.72) + 0.06;
+          targetRShinX = Math.max(0, Math.sin(g) * 0.72) + 0.06;
+          targetLFootX = Math.sin(g - 0.85) * 0.30;
+          targetRFootX = -Math.sin(g - 0.85) * 0.30;
+
+          targetTorsoY = baseTorsoY + Math.abs(Math.sin(g)) * 0.048 * sc;
+          targetTorsoX = 0.04;
+          targetTorsoYRot = Math.sin(g) * 0.09;
+          targetTorsoZ = -Math.sin(g) * 0.04;
+          targetChestX = 0.10;
+          targetChestY = -Math.sin(g) * 0.17;
+          targetChestZ = Math.sin(g) * 0.035;
+
+          targetLArmX = e.hasShield ? -0.78 + Math.sin(g) * 0.08 : -sw * 0.68;
+          targetLForeX = e.hasShield ? -0.66 : -0.32 - Math.max(0, sw) * 0.30;
+          targetRArmX = sw * 0.62 - 0.16;
+          targetRForeX = -0.38 - Math.max(0, -sw) * 0.28;
+          targetRWristX = -Math.sin(g) * 0.16;
         }
       } else if (e.atkCd <= 0) {
         e.swingCount = (e.swingCount || 0) + 1;
@@ -566,28 +703,102 @@ export function updateEnemies(dt, onDamagePlayer) {
     } else {
       e.aiState = 'idle';
       if (isTiger) {
-        // Calm prowling breathing & sweeping feline tail
-        targetTorsoY = (0.76 + Math.sin(e.animT * 2.1) * 0.022) * (e.scale || 1);
+        // Calm prowling breathing & sweeping 2-link feline tail
+        targetTorsoY = baseTorsoY + Math.sin(e.animT * 2.1) * 0.02 * sc;
+        targetChestX = Math.sin(e.animT * 2.1) * 0.038;
         tigerTailY = Math.sin(e.animT * 2.2) * 0.42;
+        tigerTailTipY = Math.sin(e.animT * 2.2 - 1.0) * 0.54;
       }
     }
 
-    // Apply Smooth Exponential Pose Damping
-    const atkFast = e.aiState === 'windup' || e.aiState === 'strike' ? 1 - Math.exp(-20 * dt) : poseSmooth;
+    // Track protagonist cleanly with enemy/boss/tiger head (compensating for spine twist!)
+    if (dist < aggroR + 4) {
+      let hDiff = angToPlayer - e.facing - (targetTorsoYRot + targetChestY) * 0.72;
+      while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+      while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+      targetHeadY = THREE.MathUtils.clamp(hDiff, -0.58, 0.58);
+    }
+
+    // Compute smooth turning swirl for GPU cloth & boss cape inertia
+    let fDelta = e.facing - prevFacing;
+    while (fDelta > Math.PI) fDelta -= Math.PI * 2;
+    while (fDelta < -Math.PI) fDelta += Math.PI * 2;
+    const turnSwirl = THREE.MathUtils.clamp((-fDelta / Math.max(dt, 0.016)) * 0.22 - targetChestY * 0.4, -1.1, 1.1);
+
+    // Apply Smooth Exponential Pose Damping across EVERY Joint!
+    const atkFast = e.aiState === 'windup' || e.aiState === 'strike' ? 1 - Math.exp(-21 * dt) : poseSmooth;
     e.rig.torso.position.y = THREE.MathUtils.lerp(e.rig.torso.position.y, targetTorsoY, atkFast);
     e.rig.torso.rotation.x = THREE.MathUtils.lerp(e.rig.torso.rotation.x, targetTorsoX, atkFast);
+    e.rig.torso.rotation.y = THREE.MathUtils.lerp(e.rig.torso.rotation.y, targetTorsoYRot, atkFast);
+    e.rig.torso.rotation.z = THREE.MathUtils.lerp(e.rig.torso.rotation.z, targetTorsoZ, atkFast);
+
+    if (e.rig.chestPivot) {
+      e.rig.chestPivot.rotation.x = THREE.MathUtils.lerp(e.rig.chestPivot.rotation.x, targetChestX, atkFast);
+      e.rig.chestPivot.rotation.y = THREE.MathUtils.lerp(e.rig.chestPivot.rotation.y, targetChestY, atkFast);
+      e.rig.chestPivot.rotation.z = THREE.MathUtils.lerp(e.rig.chestPivot.rotation.z, targetChestZ, atkFast);
+      if (!isTiger) e.rig.chestPivot.scale.y = 1 + breathWave * 0.014;
+    }
+
     e.rig.leftLeg.rotation.x = THREE.MathUtils.lerp(e.rig.leftLeg.rotation.x, targetLLegX, atkFast);
     e.rig.rightLeg.rotation.x = THREE.MathUtils.lerp(e.rig.rightLeg.rotation.x, targetRLegX, atkFast);
     e.rig.leftArm.rotation.x = THREE.MathUtils.lerp(e.rig.leftArm.rotation.x, targetLArmX, atkFast);
     e.rig.rightArm.rotation.x = THREE.MathUtils.lerp(e.rig.rightArm.rotation.x, targetRArmX, atkFast);
 
     if (isTiger) {
-      if (e.rig.headGrp) e.rig.headGrp.rotation.x = THREE.MathUtils.lerp(e.rig.headGrp.rotation.x, tigerHeadX, atkFast);
+      if (e.rig.headGrp) {
+        e.rig.headGrp.rotation.x = THREE.MathUtils.lerp(e.rig.headGrp.rotation.x, tigerHeadX, atkFast);
+        e.rig.headGrp.rotation.y = THREE.MathUtils.lerp(e.rig.headGrp.rotation.y, targetHeadY * 0.65, poseSmooth);
+      }
       if (e.rig.jawPivot) e.rig.jawPivot.rotation.x = THREE.MathUtils.lerp(e.rig.jawPivot.rotation.x, tigerJawX, atkFast);
       if (e.rig.tailPivot) {
         e.rig.tailPivot.rotation.y = THREE.MathUtils.lerp(e.rig.tailPivot.rotation.y, tigerTailY, poseSmooth);
         e.rig.tailPivot.rotation.z = THREE.MathUtils.lerp(e.rig.tailPivot.rotation.z, tigerTailZ, poseSmooth);
       }
+      if (e.rig.tailTip) {
+        e.rig.tailTip.rotation.y = THREE.MathUtils.lerp(e.rig.tailTip.rotation.y, tigerTailTipY, poseSmooth);
+      }
+      if (e.rig.tigerKnees && e.rig.tigerKnees.length === 4) {
+        const kneeTargets = [tigerFrontKneeL, tigerFrontKneeR, tigerHindKneeL, tigerHindKneeR];
+        for (let k = 0; k < 4; k++) {
+          e.rig.tigerKnees[k].knee.rotation.x = THREE.MathUtils.lerp(
+            e.rig.tigerKnees[k].knee.rotation.x,
+            kneeTargets[k],
+            atkFast
+          );
+        }
+      }
+    } else {
+      e.rig.leftArm.rotation.y = THREE.MathUtils.lerp(e.rig.leftArm.rotation.y, targetLArmY, atkFast);
+      e.rig.leftArm.rotation.z = THREE.MathUtils.lerp(e.rig.leftArm.rotation.z, targetLArmZ, atkFast);
+      e.rig.rightArm.rotation.y = THREE.MathUtils.lerp(e.rig.rightArm.rotation.y, targetRArmY, atkFast);
+      e.rig.rightArm.rotation.z = THREE.MathUtils.lerp(e.rig.rightArm.rotation.z, targetRArmZ, atkFast);
+
+      if (e.rig.leftForearm) e.rig.leftForearm.rotation.x = THREE.MathUtils.lerp(e.rig.leftForearm.rotation.x, targetLForeX, atkFast);
+      if (e.rig.rightForearm) e.rig.rightForearm.rotation.x = THREE.MathUtils.lerp(e.rig.rightForearm.rotation.x, targetRForeX, atkFast);
+      if (e.rig.leftWrist) e.rig.leftWrist.rotation.x = THREE.MathUtils.lerp(e.rig.leftWrist.rotation.x, targetLWristX, atkFast);
+      if (e.rig.rightWrist) e.rig.rightWrist.rotation.x = THREE.MathUtils.lerp(e.rig.rightWrist.rotation.x, targetRWristX, atkFast);
+
+      if (e.rig.leftShin) {
+        e.rig.leftShin.rotation.x = THREE.MathUtils.lerp(e.rig.leftShin.rotation.x, targetLShinX, atkFast);
+        e.rig.rightShin.rotation.x = THREE.MathUtils.lerp(e.rig.rightShin.rotation.x, targetRShinX, atkFast);
+      }
+      if (e.rig.leftFoot) {
+        e.rig.leftFoot.rotation.x = THREE.MathUtils.lerp(e.rig.leftFoot.rotation.x, targetLFootX, atkFast);
+        e.rig.rightFoot.rotation.x = THREE.MathUtils.lerp(e.rig.rightFoot.rotation.x, targetRFootX, atkFast);
+      }
+      if (e.rig.headGrp) {
+        e.rig.headGrp.rotation.x = THREE.MathUtils.lerp(e.rig.headGrp.rotation.x, targetHeadX, poseSmooth);
+        e.rig.headGrp.rotation.y = THREE.MathUtils.lerp(e.rig.headGrp.rotation.y, targetHeadY, poseSmooth);
+      }
+
+      // Live GPU cloth ripples + multi-segment spring physics for Boss Battle-Capes, Cultist/Censer Robes & Hinged Hip Tassets!
+      updateRigClothAndSprings(e.rig, dt, {
+        speed: moveSpeedNorm,
+        swirl: turnSwirl,
+        impulse: clothImpulse,
+        stridePhase: e.stridePhase,
+        time: e.animT
+      });
     }
 
     e.y = getTerrainHeight(e.x, e.z);

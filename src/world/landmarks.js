@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { applyAnimeStylize, attachInkOutline } from '../core/animeShader.js';
+import { applyClothFlow } from '../core/clothPhysics.js';
 import { SHRINE_DEFS, WATER_Y, WAYSTONES } from '../core/constants.js';
 import { nightLights, overworldGroup, windowMats } from '../core/scene.js';
 import { state } from '../core/state.js';
@@ -861,25 +862,26 @@ function addRoyalBanner(parent, x, z, colorHex) {
   );
   crossbar.rotation.z = Math.PI / 2;
   crossbar.position.y = 4.15;
-  const cloth = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.95, 2.2, 2, 4),
-    applyAnimeStylize(
-      new THREE.MeshStandardMaterial({
-        color: colorHex,
-        map: TEX.cloth,
-        bumpMap: TEX.clothBump,
-        bumpScale: 0.05,
-        side: THREE.DoubleSide,
-        roughness: 0.72
-      }),
-      { rimStrength: 0.3, celBlend: 0.42 }
-    )
+  const bannerGeo = new THREE.PlaneGeometry(0.95, 2.2, 4, 10);
+  bannerGeo.translate(0, -1.1, 0);
+  const bannerMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      color: colorHex,
+      map: TEX.cloth,
+      bumpMap: TEX.clothBump,
+      bumpScale: 0.05,
+      side: THREE.DoubleSide,
+      roughness: 0.68
+    }),
+    { rimStrength: 0.34, celBlend: 0.44 }
   );
-  cloth.position.set(0, 3.0, 0.04);
+  applyClothFlow(bannerMat, { pinTopY: 0.0, pinBotY: -2.2, amp: 0.115, flare: 0.45 });
+  const cloth = new THREE.Mesh(bannerGeo, bannerMat);
+  cloth.position.set(0, 4.12, 0.04);
   grp.add(pole, crossbar, cloth);
   grp.position.set(x, y, z);
   parent.add(grp);
-  swayingBanners.push({ cloth, phase: Math.random() * 6.28 });
+  swayingBanners.push({ cloth, phase: Math.random() * 6.28, softSway: true });
 }
 
 export function buildOpenWorldLandmarks() {
@@ -1297,9 +1299,14 @@ export function buildOpenWorldLandmarks() {
     rimStrength: 0.22
   });
   const bannerMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({ map: TEX.shopBanner, normalMap: TEX.shopBannerNormal, side: THREE.DoubleSide, roughness: 0.74 }),
-    { rimStrength: 0.25 }
+    new THREE.MeshStandardMaterial({ map: TEX.shopBanner, normalMap: TEX.shopBannerNormal, side: THREE.DoubleSide, roughness: 0.72 }),
+    { rimStrength: 0.28, celBlend: 0.42 }
   );
+  applyClothFlow(bannerMat, { pinTopY: 0.0, pinBotY: -1.38, amp: 0.088, flare: 0.42 });
+  const flagClothGeo = new THREE.PlaneGeometry(0.62, 1.38, 3, 9);
+  flagClothGeo.translate(0, -0.69, 0);
+  const valanceGeo = new THREE.PlaneGeometry(0.54, 0.28, 2, 5);
+  valanceGeo.translate(0, -0.14, 0);
 
   for (const [mx, mz] of [
     [7, 28],
@@ -1352,7 +1359,7 @@ export function buildOpenWorldLandmarks() {
     frontBeam.position.set(0, 2.38, 0.68);
     stall.add(frontBeam);
 
-    // Sagging Striped Joseon Linen Canopy + Swaying Scalloped Valance
+    // Sagging Striped Joseon Linen Canopy + Fluttering GPU-Rippling Scalloped Valances
     const canopyMat = applyAnimeStylize(
       new THREE.MeshStandardMaterial({
         color: isEast ? 0xb8342a : 0x2c5a78,
@@ -1367,23 +1374,34 @@ export function buildOpenWorldLandmarks() {
     canopy.position.set(0, 2.66, 0.04);
     stall.add(canopy);
 
+    const valanceMat = applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        color: isEast ? 0xb8342a : 0x2c5a78,
+        map: TEX.awningStripe,
+        normalMap: TEX.awningStripeNormal,
+        roughness: 0.72,
+        side: THREE.DoubleSide
+      }),
+      { rimStrength: 0.34, celBlend: 0.45 }
+    );
+    applyClothFlow(valanceMat, { pinTopY: 0.0, pinBotY: -0.28, amp: 0.042, flare: 0.35 });
     for (let v = -3; v <= 3; v++) {
-      const flap = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.24, 0.04), canopyMat);
-      flap.position.set(v * 0.55, 2.34, 1.22);
-      swayingBanners.push({ cloth: flap, phase: v * 0.7 + mx });
+      const flap = new THREE.Mesh(valanceGeo, valanceMat);
+      flap.position.set(v * 0.55, 2.44, 1.22);
+      swayingBanners.push({ cloth: flap, phase: v * 0.7 + mx, softSway: true });
       stall.add(flap);
     }
 
-    // Fluttering Calligraphic Merchant Shop Flag (Hyeonpan Banner) on Bamboo Side Pole!
+    // Fluttering Calligraphic Merchant Shop Flag (Hyeonpan Banner) pinned to Bamboo Side Pole!
     const flagSide = isEast ? 1.88 : -1.88;
     const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.045, 3.4, 6), woodMat);
     flagPole.position.set(flagSide, 1.7, 0.62);
     const flagArm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 6), woodMat);
     flagArm.rotation.z = Math.PI / 2;
     flagArm.position.set(flagSide + (isEast ? 0.32 : -0.32), 3.3, 0.62);
-    const flagCloth = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 1.38, 2, 4), bannerMat);
-    flagCloth.position.set(flagSide + (isEast ? 0.34 : -0.34), 2.58, 0.62);
-    swayingBanners.push({ cloth: flagCloth, phase: mx * 0.5 });
+    const flagCloth = new THREE.Mesh(flagClothGeo, bannerMat);
+    flagCloth.position.set(flagSide + (isEast ? 0.34 : -0.34), 3.27, 0.62);
+    swayingBanners.push({ cloth: flagCloth, phase: mx * 0.5, softSway: true });
     stall.add(flagPole, flagArm, flagCloth);
 
     // Warm Swaying Market Lantern hanging from corner eave
@@ -1501,22 +1519,23 @@ export function buildOpenWorldLandmarks() {
         stall.add(bolt);
       });
 
-      // Flowing Dyed Silk Lengths draped & gently swaying along the rear display bar!
+      // Flowing Dyed Silk Lengths draped & rippling softly from the rear display bar!
+      const silkDrapeGeo = new THREE.PlaneGeometry(0.46, 1.25, 3, 9);
+      silkDrapeGeo.translate(0, -0.625, 0);
       for (let d = 0; d < 4; d++) {
-        const drape = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.46, 1.25, 2, 4),
-          applyAnimeStylize(
-            new THREE.MeshStandardMaterial({
-              color: silkColors[d],
-              map: TEX.cloth,
-              side: THREE.DoubleSide,
-              roughness: 0.55
-            }),
-            { rimStrength: 0.4, hairSheen: 0.22 }
-          )
+        const silkMat = applyAnimeStylize(
+          new THREE.MeshStandardMaterial({
+            color: silkColors[d],
+            map: TEX.cloth,
+            side: THREE.DoubleSide,
+            roughness: 0.52
+          }),
+          { rimStrength: 0.42, hairSheen: 0.24 }
         );
-        drape.position.set(-0.75 + d * 0.56, 1.72, -0.58);
-        swayingBanners.push({ cloth: drape, phase: d * 1.15 });
+        applyClothFlow(silkMat, { pinTopY: 0.0, pinBotY: -1.25, amp: 0.075, flare: 0.42 });
+        const drape = new THREE.Mesh(silkDrapeGeo, silkMat);
+        drape.position.set(-0.75 + d * 0.56, 2.34, -0.58);
+        swayingBanners.push({ cloth: drape, phase: d * 1.15, softSway: true });
         stall.add(drape);
       }
 
@@ -2370,7 +2389,7 @@ let envAnimT = 0;
 
 export function updateInteractables(dt) {
   envAnimT += dt;
-  const windGust = state.weather === 'rain' || state.weather === 'ashstorm' ? 1.85 : 1.0;
+  const windGust = state.weather === 'rain' || state.weather === 'ashfall' ? 1.85 : 1.0;
 
   // Dynamic 7-Day World State & Night Market visibility
   if (nightMarketGroup) nightMarketGroup.visible = isNightMarketOpen();
@@ -2381,8 +2400,9 @@ export function updateInteractables(dt) {
   // Smooth multi-frequency wind gusts on Joseon royal banners, shop flags, hanging silk lanterns & wares
   for (const b of swayingBanners) {
     b.phase += dt * 2.1 * windGust;
-    b.cloth.rotation.y = Math.sin(b.phase) * 0.16 + Math.sin(b.phase * 2.3) * 0.05;
-    b.cloth.rotation.x = Math.cos(b.phase * 1.4) * 0.045;
+    const amp = b.softSway ? 0.35 : 1.0;
+    b.cloth.rotation.y = (Math.sin(b.phase) * 0.16 + Math.sin(b.phase * 2.3) * 0.05) * amp;
+    b.cloth.rotation.x = Math.cos(b.phase * 1.4) * 0.045 * amp;
   }
   for (const l of swayingLanterns) {
     l.phase += dt * 1.8 * windGust;

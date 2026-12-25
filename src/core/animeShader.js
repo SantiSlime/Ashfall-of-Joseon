@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CLOTH_VERTEX_GLSL, clothGlobalUniforms } from './clothPhysics.js';
 
 // Global shared anime lighting state updated each frame from scene.js so rim lights & shadow bounce match Time-of-Day!
 export const animeLightUniforms = {
@@ -161,12 +162,55 @@ export function getInkOutlineMaterial(thickness = 0.018, colorHex = 0x1a1311) {
   return mat;
 }
 
+function createClothInkOutlineMaterial(clothHandle, thickness = 0.017, colorHex = 0x191210) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uThickness: { value: thickness },
+      uColor: { value: new THREE.Color(colorHex) },
+      uClothTime: clothGlobalUniforms.uClothTime,
+      uClothWind: clothGlobalUniforms.uClothWind,
+      uClothWindStr: clothGlobalUniforms.uClothWindStr,
+      uClothMotion: clothHandle.motionUniform,
+      uClothParams: clothHandle.paramsUniform
+    },
+    vertexShader: `
+      uniform float uThickness;
+      varying float vDist;
+      ${CLOTH_VERTEX_GLSL}
+      void main() {
+        vec3 displaced = position + computeClothDisplace(position);
+        vec4 mvPos = modelViewMatrix * vec4(displaced, 1.0);
+        vDist = -mvPos.z;
+        float distScale = clamp(vDist * 0.092, 0.68, 1.95);
+        vec3 extruded = displaced + normalize(normal) * (uThickness * distScale);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(extruded, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      varying float vDist;
+      void main() {
+        if (vDist > 78.0) discard;
+        gl_FragColor = vec4(uColor, 1.0);
+      }
+    `,
+    side: THREE.BackSide,
+    depthWrite: true
+  });
+}
+
 /**
  * Adds a sleek anime sumi-ink inverted-hull contour child to any sculpted Mesh.
+ * Automatically stays 100% locked to GPU flowing cloth ripples when the mesh's
+ * material uses applyClothFlow().
  */
 export function attachInkOutline(mesh, thickness = 0.017, colorHex = 0x191210) {
   if (!mesh || !mesh.geometry) return null;
-  const outline = new THREE.Mesh(mesh.geometry, getInkOutlineMaterial(thickness, colorHex));
+  const clothHandle = mesh.material?.userData?._clothHandle;
+  const outlineMat = clothHandle
+    ? createClothInkOutlineMaterial(clothHandle, thickness, colorHex)
+    : getInkOutlineMaterial(thickness, colorHex);
+  const outline = new THREE.Mesh(mesh.geometry, outlineMat);
   outline.renderOrder = -1;
   outline.castShadow = false;
   outline.receiveShadow = false;

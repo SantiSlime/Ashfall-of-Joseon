@@ -80,46 +80,52 @@ function createCraneMesh() {
   body.castShadow = true;
   attachInkOutline(body, 0.012, 0x1d1b22);
 
-  // Layered jet-black bustle tail plumes fanning softly behind body
+  // Articulated jet-black bustle tail plumes fanning softly behind body
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0.02, -0.44);
   const tailGeo = new THREE.ConeGeometry(0.16, 0.46, 7);
   tailGeo.scale(1.15, 1.0, 0.34);
   tailGeo.rotateX(-Math.PI / 2 - 0.12);
   const tail = new THREE.Mesh(tailGeo, blackMat);
-  tail.position.set(0, 0.02, -0.56);
+  tail.position.set(0, 0, -0.14);
+  tailPivot.add(tail);
 
-  // Graceful S-curved neck (TubeGeometry) + white nape highlight
+  // Articulated Graceful S-Curved Neck Pivot -> Avian Head, Crimson Crown, Eyes & Beak
+  const neckPivot = new THREE.Group();
+  neckPivot.position.set(0, 0.04, 0.40);
   const neckCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.04, 0.40),
-    new THREE.Vector3(0, 0.12, 0.62),
-    new THREE.Vector3(0, 0.24, 0.80),
-    new THREE.Vector3(0, 0.30, 0.96)
+    new THREE.Vector3(0, 0.0, 0.0),
+    new THREE.Vector3(0, 0.08, 0.22),
+    new THREE.Vector3(0, 0.20, 0.40),
+    new THREE.Vector3(0, 0.26, 0.56)
   ]);
   const neck = new THREE.Mesh(new THREE.TubeGeometry(neckCurve, 10, 0.048, 8, false), blackMat);
   const napeCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.08, 0.44),
-    new THREE.Vector3(0, 0.16, 0.64),
-    new THREE.Vector3(0, 0.27, 0.81),
-    new THREE.Vector3(0, 0.32, 0.95)
+    new THREE.Vector3(0, 0.04, 0.04),
+    new THREE.Vector3(0, 0.12, 0.24),
+    new THREE.Vector3(0, 0.23, 0.41),
+    new THREE.Vector3(0, 0.28, 0.55)
   ]);
   const nape = new THREE.Mesh(new THREE.TubeGeometry(napeCurve, 8, 0.036, 6, false), whiteMat);
 
   // Sculpted avian head + vibrant crimson crown + glossy catchlight eyes + slender tapered beak
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 10), whiteMat);
   head.scale.set(0.86, 0.88, 1.18);
-  head.position.set(0, 0.31, 1.01);
+  head.position.set(0, 0.27, 0.61);
   attachInkOutline(head, 0.009, 0x1d1b22);
   const crown = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), redMat);
   crown.scale.set(0.85, 0.55, 1.05);
-  crown.position.set(0, 0.375, 1.01);
+  crown.position.set(0, 0.335, 0.61);
   const beak = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.26, 7), beakMat);
   beak.rotation.x = Math.PI / 2 + 0.04;
-  beak.position.set(0, 0.295, 1.21);
+  beak.position.set(0, 0.255, 0.81);
+  neckPivot.add(neck, nape, head, crown, beak);
   for (const sx of [-1, 1]) {
     const cEye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 7, 6), eyeMat);
-    cEye.position.set(sx * 0.068, 0.325, 1.045);
+    cEye.position.set(sx * 0.068, 0.285, 0.645);
     const cGlint = new THREE.Mesh(new THREE.SphereGeometry(0.007, 5, 5), glintMat);
-    cGlint.position.set(sx * 0.078, 0.332, 1.058);
-    grp.add(cEye, cGlint);
+    cGlint.position.set(sx * 0.078, 0.292, 0.658);
+    neckPivot.add(cEye, cGlint);
   }
 
   // Tucked trailing legs extending cleanly behind in flight
@@ -162,8 +168,8 @@ function createCraneMesh() {
   rightOuter.add(rOutMesh, rOutCovert);
   rightWing.add(rInMesh, rightOuter);
 
-  grp.add(body, tail, neck, nape, head, crown, beak, leftWing, rightWing);
-  return { root: grp, leftWing, leftOuter, rightWing, rightOuter };
+  grp.add(body, tailPivot, neckPivot, leftWing, rightWing);
+  return { root: grp, neckPivot, tailPivot, leftWing, leftOuter, rightWing, rightOuter };
 }
 
 function createDeerMesh(hasAntlers = false) {
@@ -322,21 +328,23 @@ function createDeerMesh(hasAntlers = false) {
     const hip = new THREE.Group();
     hip.position.set(lx, -0.08, lz);
 
+    const hipCap = new THREE.Mesh(new THREE.SphereGeometry(isFront ? 0.062 : 0.080, 7, 6), furMat);
     const upper = new THREE.Mesh(
       new THREE.CylinderGeometry(isFront ? 0.062 : 0.082, 0.044, 0.38, 8),
       furMat
     );
     upper.position.y = -0.19;
     upper.castShadow = true;
-    hip.add(upper);
+    hip.add(hipCap, upper);
 
     const knee = new THREE.Group();
     knee.position.y = -0.38;
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.042, 7, 6), furMat);
     const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.028, 0.36, 7), furMat);
     shin.position.y = -0.18;
     const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.06, 7), hoofMat);
     hoof.position.y = -0.37;
-    knee.add(shin, hoof);
+    knee.add(kneeCap, shin, hoof);
     hip.add(knee);
 
     bodyRoot.add(hip);
@@ -431,6 +439,20 @@ export function updateWildlife(dt) {
     c.rightWing.rotation.z = -innerFlap;
     c.leftOuter.rotation.z = outerLag;
     c.rightOuter.rotation.z = -outerLag;
+
+    // Articulated Crane neck stabilization (counter-pitches wingbeat bob + scans Miryang River) & aerodynamic tail plumes!
+    if (c.neckPivot) {
+      c.neckPivot.rotation.x = THREE.MathUtils.lerp(
+        c.neckPivot.rotation.x,
+        -Math.cos(c.flapPhase) * 0.09 * (1 - glideMix * 0.65) - c.root.rotation.x * 0.45,
+        Math.min(1, dt * 8)
+      );
+      c.neckPivot.rotation.y = Math.sin(c.angle * 2.0 + c.glidePhase) * 0.16;
+    }
+    if (c.tailPivot) {
+      c.tailPivot.rotation.x = Math.sin(c.flapPhase - 0.5) * 0.14 + c.root.rotation.x * 0.55;
+      c.tailPivot.rotation.z = -c.root.rotation.z * 0.35;
+    }
     void prevX;
     void prevZ;
   }
@@ -453,8 +475,13 @@ export function updateWildlife(dt) {
     d.speedCur = THREE.MathUtils.lerp(d.speedCur, wantSpd, Math.min(1, dt * 5.5));
 
     if (d.speedCur > 0.12 && dist > 0.2) {
+      const prevF = d.facing;
       const targetYaw = Math.atan2(dx, dz);
       d.facing = lerpAngle(d.facing, targetYaw, Math.min(1, dt * 5.2));
+      let dTurn = d.facing - prevF;
+      while (dTurn > Math.PI) dTurn -= Math.PI * 2;
+      while (dTurn < -Math.PI) dTurn += Math.PI * 2;
+
       d.x += Math.sin(d.facing) * d.speedCur * dt;
       d.z += Math.cos(d.facing) * d.speedCur * dt;
       d.strideT += dt * (d.speedCur > 2.6 ? 9.5 : 5.4);
@@ -468,11 +495,14 @@ export function updateWildlife(dt) {
         leg.hip.rotation.x = THREE.MathUtils.lerp(leg.hip.rotation.x, sw, smooth);
         leg.knee.rotation.x = THREE.MathUtils.lerp(leg.knee.rotation.x, leg.isFront ? -kneeBend : kneeBend * 0.75, smooth);
       });
-      // Subtle bounding spine pitch & vertical bob
+      // Subtle bounding spine pitch, turn banking & natural running neck counter-bob!
       d.bodyRoot.position.y = THREE.MathUtils.lerp(d.bodyRoot.position.y, 0.84 + Math.abs(Math.sin(d.strideT)) * 0.055, smooth);
-      d.bodyRoot.rotation.x = THREE.MathUtils.lerp(d.bodyRoot.rotation.x, Math.cos(d.strideT) * 0.05, smooth);
-      d.neckPivot.rotation.x = THREE.MathUtils.lerp(d.neckPivot.rotation.x, 0.12, smooth);
-      d.headPivot.rotation.y = THREE.MathUtils.lerp(d.headPivot.rotation.y, 0, smooth);
+      d.bodyRoot.rotation.x = THREE.MathUtils.lerp(d.bodyRoot.rotation.x, Math.cos(d.strideT) * 0.055, smooth);
+      d.bodyRoot.rotation.z = THREE.MathUtils.lerp(d.bodyRoot.rotation.z, THREE.MathUtils.clamp(-dTurn * 4.5, -0.18, 0.18), smooth);
+      const neckBob = Math.sin(d.strideT - 0.6) * 0.11 * amp;
+      d.neckPivot.rotation.x = THREE.MathUtils.lerp(d.neckPivot.rotation.x, 0.12 + neckBob, smooth);
+      d.headPivot.rotation.x = THREE.MathUtils.lerp(d.headPivot.rotation.x, -neckBob * 0.75, smooth);
+      d.headPivot.rotation.y = THREE.MathUtils.lerp(d.headPivot.rotation.y, THREE.MathUtils.clamp(dTurn * 6.0, -0.35, 0.35), smooth);
       d.tailPivot.rotation.x = THREE.MathUtils.lerp(d.tailPivot.rotation.x, d.speedCur > 2.6 ? 0.55 : 0.15, smooth);
     } else {
       // Peaceful grazing / cautious alert idle
@@ -482,12 +512,14 @@ export function updateWildlife(dt) {
       }
       d.bodyRoot.position.y = THREE.MathUtils.lerp(d.bodyRoot.position.y, 0.84 + Math.sin(d.animT * 1.8) * 0.012, smooth);
       d.bodyRoot.rotation.x = THREE.MathUtils.lerp(d.bodyRoot.rotation.x, 0, smooth);
+      d.bodyRoot.rotation.z = THREE.MathUtils.lerp(d.bodyRoot.rotation.z, 0, smooth);
 
       const alert = distP < 13.5;
       const targetNeckX = alert ? -0.05 : 0.78 + Math.sin(d.animT * 2.0) * 0.14;
       d.neckPivot.rotation.x = THREE.MathUtils.lerp(d.neckPivot.rotation.x, targetNeckX, Math.min(1, dt * 3.5));
 
       const lookAtPlayer = alert ? THREE.MathUtils.clamp(lerpAngle(0, Math.atan2(p.x - d.x, p.z - d.z) - d.facing, 1), -0.75, 0.75) : Math.sin(d.animT * 0.7) * 0.25;
+      d.headPivot.rotation.x = THREE.MathUtils.lerp(d.headPivot.rotation.x, 0, smooth);
       d.headPivot.rotation.y = THREE.MathUtils.lerp(d.headPivot.rotation.y, lookAtPlayer, Math.min(1, dt * 4));
       d.tailPivot.rotation.x = THREE.MathUtils.lerp(d.tailPivot.rotation.x, Math.sin(d.animT * 3.2) * 0.08, smooth);
 

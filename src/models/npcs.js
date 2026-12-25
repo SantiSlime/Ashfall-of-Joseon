@@ -1,3 +1,4 @@
+import { updateRigClothAndSprings } from '../core/clothPhysics.js';
 import { overworldGroup } from '../core/scene.js';
 import { state } from '../core/state.js';
 import { addCircleCol } from '../world/collision.js';
@@ -233,89 +234,130 @@ export function updateNpcs(dt, player) {
       headTargetX = 0.18 + Math.sin(t * 0.9) * 0.04;
     }
 
-    // Gentle breathing rise & natural weight shift
-    n.rig.torso.position.y = 0.86 + Math.sin(t * 1.15) * 0.016;
-    let targetTorsoZ = Math.sin(t * 0.52) * 0.028;
-    let targetTorsoX = 0;
+    // Gentle breathing rise & natural split-spine posture (pelvis sway + upper-spine ribcage flex)
+    const hipBase = n.rig.hipBaseY ?? 0.94;
+    const breathWave = Math.sin(t * 1.15);
+    n.rig.torso.position.y = hipBase + breathWave * 0.014;
+    let targetHipZ = Math.sin(t * 0.52) * 0.022;
+    let targetChestX = breathWave * 0.022;
+    let targetChestY = Math.max(-0.24, Math.min(0.24, diff * 0.35));
+    let targetChestZ = Math.sin(t * 0.52 + 0.6) * 0.024;
+    let clothImpulse = 0;
 
-    // Role-Specific Living Idle Animations
+    // Role-Specific Living Idle Animations with Full Elbow & Wrist Nuance
     let rArmX = -0.10 + Math.sin(t * 0.9) * 0.04;
     let rForeX = -0.26;
+    let rWristX = 0.06;
+    let rWristZ = 0;
     let lArmX = -0.08 - Math.sin(t * 0.9) * 0.04;
     let lForeX = -0.22;
+    let lWristX = 0.06;
 
     if (n.id === 'jang') {
-      // Master Jang rhythmic blacksmith hammer-forging cadence when protagonist isn't right in front of him
+      // Master Jang rhythmic blacksmith hammer-forging cadence with full torso coil & wrist snap!
       if (d > 4.2) {
         const forgeCycle = (t * 1.15) % (Math.PI * 2);
         const strikeWave = Math.sin(forgeCycle);
         const downStrike = strikeWave > 0.3 ? Math.pow((strikeWave - 0.3) / 0.7, 2) : 0;
         rArmX = -1.25 + downStrike * 1.05;
         rForeX = -0.58 + downStrike * 0.42;
+        rWristX = -0.28 + downStrike * 0.52;
         lArmX = -0.62;
         lForeX = -0.45;
-        targetTorsoX = 0.06 + downStrike * 0.08;
+        targetChestX = 0.06 + downStrike * 0.14;
+        targetChestY = -0.14 + downStrike * 0.28;
+        clothImpulse = downStrike * 0.52;
       } else {
         rArmX = -0.35;
         rForeX = -0.42;
+        rWristX = 0.12;
       }
     } else if (n.id === 'seoyeon') {
-      // Healer Seo-yeon gently grinding medicinal herbs / preparing remedies
+      // Healer Seo-yeon gently grinding medicinal herbs with supple shoulder & wrist swirl
       rArmX = -0.58 + Math.sin(t * 2.1) * 0.14;
       rForeX = -0.62 + Math.cos(t * 2.1) * 0.12;
+      rWristX = -0.16 + Math.sin(t * 2.1) * 0.18;
+      rWristZ = Math.cos(t * 2.1) * 0.16;
       lArmX = -0.48;
       lForeX = -0.54;
+      targetChestX = 0.05 + breathWave * 0.02;
     } else if (n.id === 'yoon') {
-      // Lady Yoon Seo-ha holding & inspecting her scroll gracefully
+      // Lady Yoon Seo-ha gracefully presenting & studying her court scroll
       rArmX = -0.78 + Math.sin(t * 0.9) * 0.05;
       rForeX = -0.64;
+      rWristX = 0.22 + Math.sin(t * 0.9) * 0.06;
       lArmX = -0.52;
       lForeX = -0.48;
+      targetChestX = 0.04;
     } else if (n.id === 'jinho') {
-      // Scout Jin-ho watchful martial posture, hand poised near weapon
+      // Scout Jin-ho watchful martial posture, hand poised on Hwando grip
       rArmX = -0.36 + Math.sin(t * 1.1) * 0.05;
       rForeX = -0.48;
+      rWristX = -0.14;
       lArmX = -0.24;
       lForeX = -0.42;
+      targetChestY += Math.sin(t * 0.62) * 0.10;
     } else if (n.id === 'night_merchant') {
-      // Peddler Im gently swaying his indigo lantern & gesturing invitingly
+      // Peddler Im counter-balancing his indigo lantern wrist & gesturing warmly
       lArmX = -0.72 + Math.sin(t * 1.3) * 0.10;
       lForeX = -0.38;
+      lWristX = -(lArmX + lForeX) * 0.85;
       rArmX = d < 6.0 ? -0.55 + Math.sin(t * 2.6) * 0.16 : -0.18 + Math.sin(t) * 0.06;
       rForeX = d < 6.0 ? -0.55 : -0.30;
+      rWristX = d < 6.0 ? Math.sin(t * 2.6 + 0.5) * 0.28 : 0.06;
     } else if (n.id === 'yihwan') {
-      // Prince Yi Hwan regal composed stance
+      // Prince Yi Hwan regal composed stance with poised sleeves
       lArmX = -0.42;
       lForeX = -0.68;
       rArmX = -0.38;
       rForeX = -0.64;
-      targetTorsoZ *= 0.5;
+      targetHipZ *= 0.4;
+      targetChestZ *= 0.4;
     } else if (n.look?.prop === 'staff') {
       rArmX = -0.46;
       rForeX = -0.38;
+      rWristX = 0.34;
     }
 
-    n.rig.torso.rotation.x = lerp(n.rig.torso.rotation.x, targetTorsoX, smooth);
-    n.rig.torso.rotation.z = lerp(n.rig.torso.rotation.z, targetTorsoZ, smooth);
+    n.rig.torso.rotation.z = lerp(n.rig.torso.rotation.z, targetHipZ, smooth);
+    if (n.rig.chestPivot) {
+      n.rig.chestPivot.rotation.x = lerp(n.rig.chestPivot.rotation.x, targetChestX, smooth);
+      n.rig.chestPivot.rotation.y = lerp(n.rig.chestPivot.rotation.y, targetChestY, smooth);
+      n.rig.chestPivot.rotation.z = lerp(n.rig.chestPivot.rotation.z, targetChestZ, smooth);
+      n.rig.chestPivot.scale.y = 1 + breathWave * 0.012;
+    } else {
+      n.rig.torso.rotation.x = lerp(n.rig.torso.rotation.x, targetChestX, smooth);
+    }
+
     n.rig.rightArm.rotation.x = lerp(n.rig.rightArm.rotation.x, rArmX, smooth);
     n.rig.leftArm.rotation.x = lerp(n.rig.leftArm.rotation.x, lArmX, smooth);
     if (n.rig.rightForearm) n.rig.rightForearm.rotation.x = lerp(n.rig.rightForearm.rotation.x, rForeX, smooth);
     if (n.rig.leftForearm) n.rig.leftForearm.rotation.x = lerp(n.rig.leftForearm.rotation.x, lForeX, smooth);
+    if (n.rig.rightWrist) {
+      n.rig.rightWrist.rotation.x = lerp(n.rig.rightWrist.rotation.x, rWristX, smooth);
+      n.rig.rightWrist.rotation.z = lerp(n.rig.rightWrist.rotation.z, rWristZ, smooth);
+    }
+    if (n.rig.leftWrist) {
+      n.rig.leftWrist.rotation.x = lerp(n.rig.leftWrist.rotation.x, lWristX, smooth);
+    }
 
-    if (n.rig.head) {
+    if (n.rig.neckPivot && n.rig.head) {
+      n.rig.neckPivot.rotation.y = lerp(n.rig.neckPivot.rotation.y, headTargetY * 0.38, headSmooth);
+      n.rig.neckPivot.rotation.x = lerp(n.rig.neckPivot.rotation.x, headTargetX * 0.35, headSmooth);
+      n.rig.head.rotation.y = lerp(n.rig.head.rotation.y, headTargetY * 0.62, headSmooth);
+      n.rig.head.rotation.x = lerp(n.rig.head.rotation.x, headTargetX * 0.65, headSmooth);
+    } else if (n.rig.head) {
       n.rig.head.rotation.y = lerp(n.rig.head.rotation.y, headTargetY, headSmooth);
       n.rig.head.rotation.x = lerp(n.rig.head.rotation.x, headTargetX, headSmooth);
     }
     updateCharacterBlink(n.rig, dt);
-    // Gentle breeze sway on Hanbok tails, flowing hair & Norigae tassel
-    const breeze = Math.sin(t * 1.35) * 0.055 + Math.cos(t * 0.72) * 0.025;
-    if (n.rig.coatTailBack) n.rig.coatTailBack.rotation.x = lerp(n.rig.coatTailBack.rotation.x, 0.04 + breeze, smooth);
-    if (n.rig.hairTail) {
-      n.rig.hairTail.rotation.x = lerp(n.rig.hairTail.rotation.x, 0.06 + breeze * 1.4, smooth);
-      n.rig.hairTail.rotation.z = lerp(n.rig.hairTail.rotation.z, Math.sin(t * 1.1) * 0.05, smooth);
-    }
-    if (n.rig.norigaePivot) {
-      n.rig.norigaePivot.rotation.z = lerp(n.rig.norigaePivot.rotation.z, Math.sin(t * 1.65) * 0.08 + targetTorsoZ * 1.4, smooth);
-    }
+
+    // Live GPU cloth ripples & multi-segment spring physics for Chima skirts, Dopo robes, Goreum ribbons & hair tails!
+    updateRigClothAndSprings(n.rig, dt, {
+      speed: 0.04,
+      swirl: Math.max(-0.85, Math.min(0.85, -diff * 0.45)),
+      impulse: clothImpulse,
+      time: t
+    });
   }
 }

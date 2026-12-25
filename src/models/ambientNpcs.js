@@ -1,3 +1,4 @@
+import { updateRigClothAndSprings } from '../core/clothPhysics.js';
 import { overworldGroup } from '../core/scene.js';
 import { state } from '../core/state.js';
 import { getTerrainHeight } from '../world/topography.js';
@@ -408,47 +409,79 @@ export function updateAmbientNpcs(dt, player) {
     const isTalking = n.speechShowTimer > 0;
     const lanternUp = Boolean(n.rig.handLantern?.visible);
 
-    // Smoothly articulated legs, knees, arms & elbows
+    // Smoothly articulated legs, knees, ankles, arms, elbows & wrists
     n.rig.leftLeg.rotation.x = lerp(n.rig.leftLeg.rotation.x, sw, poseSmooth);
     n.rig.rightLeg.rotation.x = lerp(n.rig.rightLeg.rotation.x, -sw, poseSmooth);
     if (n.rig.leftShin) {
       n.rig.leftShin.rotation.x = lerp(
         n.rig.leftShin.rotation.x,
-        speedNorm > 0.05 ? Math.max(0, -Math.sin(n.stridePhase) * 0.54 * speedNorm) + 0.04 : 0.04,
+        speedNorm > 0.05 ? Math.max(0, -Math.sin(n.stridePhase) * 0.56 * speedNorm) + 0.04 : 0.04,
         poseSmooth
       );
       n.rig.rightShin.rotation.x = lerp(
         n.rig.rightShin.rotation.x,
-        speedNorm > 0.05 ? Math.max(0, Math.sin(n.stridePhase) * 0.54 * speedNorm) + 0.04 : 0.04,
+        speedNorm > 0.05 ? Math.max(0, Math.sin(n.stridePhase) * 0.56 * speedNorm) + 0.04 : 0.04,
         poseSmooth
       );
+    }
+    if (n.rig.leftFoot) {
+      const lFootX = speedNorm > 0.05 ? Math.sin(n.stridePhase - 0.85) * 0.32 * speedNorm : 0;
+      const rFootX = speedNorm > 0.05 ? -Math.sin(n.stridePhase - 0.85) * 0.32 * speedNorm : 0;
+      n.rig.leftFoot.rotation.x = lerp(n.rig.leftFoot.rotation.x, lFootX, poseSmooth);
+      n.rig.rightFoot.rotation.x = lerp(n.rig.rightFoot.rotation.x, rFootX, poseSmooth);
     }
 
     const talkWave = isTalking ? Math.sin(n.animT * 5.2) * 0.16 : 0;
     const targetLArmX = lanternUp ? -0.66 + Math.sin(n.animT * 2.1) * 0.06 : -sw * 0.55 - (isTalking ? 0.22 - talkWave * 0.5 : 0);
     const targetRArmX = speedNorm > 0.08 ? sw * 0.55 : isTalking ? -0.34 + talkWave : Math.sin(n.animT * 1.9) * 0.06 - 0.08;
+    const targetLForeX = lanternUp ? -0.45 : -0.26 - Math.max(0, sw) * 0.26;
+    const targetRForeX = isTalking ? -0.58 + talkWave * 0.7 : -0.28 - Math.max(0, -sw) * 0.26;
 
     n.rig.leftArm.rotation.x = lerp(n.rig.leftArm.rotation.x, targetLArmX, poseSmooth);
     n.rig.rightArm.rotation.x = lerp(n.rig.rightArm.rotation.x, targetRArmX, poseSmooth);
     if (n.rig.leftForearm) {
-      n.rig.leftForearm.rotation.x = lerp(n.rig.leftForearm.rotation.x, lanternUp ? -0.45 : -0.26 - Math.max(0, sw) * 0.24, poseSmooth);
+      n.rig.leftForearm.rotation.x = lerp(n.rig.leftForearm.rotation.x, targetLForeX, poseSmooth);
     }
     if (n.rig.rightForearm) {
-      n.rig.rightForearm.rotation.x = lerp(
-        n.rig.rightForearm.rotation.x,
-        isTalking ? -0.58 + talkWave * 0.7 : -0.28 - Math.max(0, -sw) * 0.24,
-        poseSmooth
-      );
+      n.rig.rightForearm.rotation.x = lerp(n.rig.rightForearm.rotation.x, targetRForeX, poseSmooth);
+    }
+    if (n.rig.leftWrist) {
+      // Keep patrol Cheongsachorong lanterns upright while walking!
+      const lWristX = lanternUp ? -(n.rig.leftArm.rotation.x + n.rig.leftForearm.rotation.x) * 0.85 : Math.sin(n.stridePhase) * 0.12 * speedNorm;
+      n.rig.leftWrist.rotation.x = lerp(n.rig.leftWrist.rotation.x, lWristX, poseSmooth);
+    }
+    if (n.rig.rightWrist) {
+      const rWristX = isTalking ? Math.sin(n.animT * 5.2 + 0.6) * 0.28 : -Math.sin(n.stridePhase) * 0.12 * speedNorm;
+      n.rig.rightWrist.rotation.x = lerp(n.rig.rightWrist.rotation.x, rWristX, poseSmooth);
     }
 
-    // Natural stride bob, gentle forward lean, walking shoulder counter-twist & breathing
+    // Natural split-spine locomotion (pelvis hip sway + counter-twisting upper spine & breathing!)
+    const hipBase = n.rig.hipBaseY ?? 0.94;
+    const breathWave = Math.sin(n.animT * 2.2);
     const targetTorsoY =
-      0.86 + Math.abs(Math.sin(n.stridePhase)) * 0.032 * speedNorm + Math.sin(n.animT * 2.2) * 0.012 * (1 - speedNorm);
+      hipBase + Math.abs(Math.sin(n.stridePhase)) * 0.036 * speedNorm + breathWave * 0.011 * (1 - speedNorm);
     n.rig.torso.position.y = lerp(n.rig.torso.position.y, targetTorsoY, poseSmooth);
-    n.rig.torso.rotation.x = lerp(n.rig.torso.rotation.x, 0.07 * speedNorm, poseSmooth);
-    n.rig.torso.rotation.y = lerp(n.rig.torso.rotation.y, -Math.sin(n.stridePhase) * 0.09 * speedNorm, poseSmooth);
+    n.rig.torso.rotation.y = lerp(n.rig.torso.rotation.y, Math.sin(n.stridePhase) * 0.08 * speedNorm, poseSmooth);
+    n.rig.torso.rotation.z = lerp(n.rig.torso.rotation.z, -Math.sin(n.stridePhase) * 0.042 * speedNorm, poseSmooth);
 
-    // Polite head glance toward protagonist when passing nearby, or gentle nod while chatting
+    if (n.rig.chestPivot) {
+      n.rig.chestPivot.rotation.x = lerp(
+        n.rig.chestPivot.rotation.x,
+        0.075 * speedNorm + breathWave * 0.02 * (1 - speedNorm) + (isTalking ? 0.04 : 0),
+        poseSmooth
+      );
+      n.rig.chestPivot.rotation.y = lerp(
+        n.rig.chestPivot.rotation.y,
+        -Math.sin(n.stridePhase) * 0.15 * speedNorm + (isTalking ? Math.sin(n.animT * 2.4) * 0.06 : 0),
+        poseSmooth
+      );
+      n.rig.chestPivot.rotation.z = lerp(n.rig.chestPivot.rotation.z, Math.sin(n.stridePhase) * 0.032 * speedNorm, poseSmooth);
+      n.rig.chestPivot.scale.y = 1 + breathWave * 0.010 * (1 - speedNorm);
+    } else {
+      n.rig.torso.rotation.x = lerp(n.rig.torso.rotation.x, 0.07 * speedNorm, poseSmooth);
+    }
+
+    // Polite head glance toward protagonist split naturally across neckPivot + head
     if (n.rig.head) {
       let headY = Math.sin(n.animT * 0.7) * 0.12;
       if (distP < 7.5) {
@@ -457,23 +490,28 @@ export function updateAmbientNpcs(dt, player) {
         while (hDiff < -Math.PI) hDiff += Math.PI * 2;
         headY = Math.max(-0.55, Math.min(0.55, hDiff));
       }
-      n.rig.head.rotation.y = lerp(n.rig.head.rotation.y, headY, 1 - Math.exp(-8 * dt));
-      n.rig.head.rotation.x = lerp(n.rig.head.rotation.x, isTalking ? Math.sin(n.animT * 4.4) * 0.08 : 0, 1 - Math.exp(-8 * dt));
+      const headX = isTalking ? Math.sin(n.animT * 4.4) * 0.08 : 0;
+      const headSmooth = 1 - Math.exp(-8 * dt);
+      if (n.rig.neckPivot) {
+        n.rig.neckPivot.rotation.y = lerp(n.rig.neckPivot.rotation.y, headY * 0.38, headSmooth);
+        n.rig.neckPivot.rotation.x = lerp(n.rig.neckPivot.rotation.x, headX * 0.35, headSmooth);
+        n.rig.head.rotation.y = lerp(n.rig.head.rotation.y, headY * 0.62, headSmooth);
+        n.rig.head.rotation.x = lerp(n.rig.head.rotation.x, headX * 0.65, headSmooth);
+      } else {
+        n.rig.head.rotation.y = lerp(n.rig.head.rotation.y, headY, headSmooth);
+        n.rig.head.rotation.x = lerp(n.rig.head.rotation.x, headX, headSmooth);
+      }
     }
     updateCharacterBlink(n.rig, dt);
 
-    // Flowing Hanbok coat tail, hair & Norigae motion
-    const breeze = Math.sin(n.animT * 1.8) * 0.045;
-    if (n.rig.coatTailBack) {
-      n.rig.coatTailBack.rotation.x = lerp(n.rig.coatTailBack.rotation.x, 0.16 * speedNorm + breeze, poseSmooth);
-    }
-    if (n.rig.hairTail) {
-      n.rig.hairTail.rotation.x = lerp(n.rig.hairTail.rotation.x, 0.22 * speedNorm + breeze * 1.3, poseSmooth);
-    }
-    if (n.rig.norigaePivot) {
-      n.rig.norigaePivot.rotation.x = lerp(n.rig.norigaePivot.rotation.x, -0.22 * speedNorm + Math.sin(n.stridePhase) * 0.12 * speedNorm, poseSmooth);
-      n.rig.norigaePivot.rotation.z = lerp(n.rig.norigaePivot.rotation.z, Math.sin(n.animT * 2.1) * 0.08, poseSmooth);
-    }
+    // Live GPU cloth ripples & multi-segment spring physics for every walking villager's Hanbok, hair & ribbons!
+    updateRigClothAndSprings(n.rig, dt, {
+      speed: speedNorm,
+      swirl: Math.max(-0.9, Math.min(0.9, -fDiff * 0.65)),
+      impulse: isTalking ? 0.16 : 0,
+      stridePhase: n.stridePhase,
+      time: n.animT
+    });
 
     // Periodic ambient overhead speech bubble when near player
     if (n.speechShowTimer > 0) {
