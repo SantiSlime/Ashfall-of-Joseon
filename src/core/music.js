@@ -44,6 +44,10 @@ const COMBAT_SCALE = [220.0, 261.63, 293.66, 329.63, 392.0, 440.0, 523.25]; // A
 let stepAccum = 0;
 let beatIdx = 0;
 let musicActive = false;
+let combatMix = 0;
+let regionFade = 1;
+let lastRegionId = 'miryang';
+let lastBeatDur = 0.68;
 
 export function startMusic() {
   musicActive = true;
@@ -55,6 +59,16 @@ export function getRegionMusicProfile(region = state.region) {
   if (r.includes('palace') || r.includes('gyeongbok')) return REGIONAL_PROFILES.palace;
   if (r.includes('kiln') || r.includes('sanctum') || r.includes('censer')) return REGIONAL_PROFILES.kilns;
   return REGIONAL_PROFILES.miryang;
+}
+
+export function getCombatBeatDuration(bossPhase = 0) {
+  if (bossPhase >= 3) return 0.27;
+  if (bossPhase >= 2) return 0.30;
+  return 0.34;
+}
+
+export function getMusicState() {
+  return { combatMix, regionFade, lastRegionId, lastBeatDur };
 }
 
 function playGayageum(ctx, freq, vol = 0.045, dur = 1.1) {
@@ -195,75 +209,150 @@ function playJanggu(ctx, isAccent, gainScale = 1.0) {
   }
 }
 
-export function updateMusic(dt, inCombat) {
+export function playTaepyeongsoFanfare() {
+  if (isMuted() || getMusicGain() <= 0.01) return false;
+  const ctx = ensureAudio();
+  if (!ctx || ctx.state !== 'running') return false;
+  const mv = getMusicGain();
+  const now = ctx.currentTime;
+  // Bright regal Joseon Taepyeongso (double-reed shawm) ascending pentatonic victory phrase
+  const notes = [
+    { f: 440.0, t: 0.0, d: 0.22 },
+    { f: 523.25, t: 0.18, d: 0.22 },
+    { f: 587.33, t: 0.36, d: 0.24 },
+    { f: 659.25, t: 0.56, d: 0.30 },
+    { f: 880.0, t: 0.82, d: 0.92 }
+  ];
+  for (const n of notes) {
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const vib = ctx.createOscillator();
+    const vibG = ctx.createGain();
+    const gain = ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(n.f, now + n.t);
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(n.f * 2.1, now + n.t);
+    filter.Q.setValueAtTime(2.6, now + n.t);
+
+    vib.frequency.setValueAtTime(5.8, now + n.t);
+    vibG.gain.setValueAtTime(n.f * 0.014, now + n.t);
+    vib.connect(vibG);
+    vibG.connect(osc.frequency);
+
+    const peak = Math.max(0.001, 0.052 * mv * 1.42);
+    gain.gain.setValueAtTime(0.0008, now + n.t);
+    gain.gain.linearRampToValueAtTime(peak, now + n.t + 0.035);
+    gain.gain.linearRampToValueAtTime(peak * 0.82, now + n.t + n.d * 0.72);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + n.t + n.d);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now + n.t);
+    vib.start(now + n.t);
+    osc.stop(now + n.t + n.d + 0.05);
+    vib.stop(now + n.t + n.d + 0.05);
+  }
+  // Crown the fanfare with a ceremonial Buk drum & shimmering Pyeonjong royal bell chord
+  playJanggu(ctx, true, 1.1);
+  playPyeonjongBell(ctx, 440.0, 0.038, 2.4);
+  playPyeonjongBell(ctx, 659.25, 0.030, 2.2);
+  return true;
+}
+
+export function updateMusic(dt, inCombat, bossPhase = 0) {
+  const combatMode = Boolean(inCombat || state.activeDungeon);
+  const profile = getRegionMusicProfile(state.region);
+  const safeDt = Math.max(0, Math.min(0.2, dt || 0));
+
+  // Smooth combat & region transitions (1.4s glide, zero harsh biome or battle cuts)
+  const targetMix = combatMode ? 1 : 0;
+  combatMix += (targetMix - combatMix) * Math.min(1, safeDt * 1.45);
+  if (profile.id !== lastRegionId) {
+    lastRegionId = profile.id;
+    regionFade = Math.min(regionFade, 0.22);
+  } else {
+    regionFade = Math.min(1, regionFade + safeDt * 0.85);
+  }
+
+  const targetBeat = combatMode ? getCombatBeatDuration(bossPhase) : profile.beatDur;
+  lastBeatDur = targetBeat;
+
   if (!musicActive || !state.started || isMuted() || getMusicGain() <= 0.01) return;
   const ctx = ensureAudio();
   if (!ctx || ctx.state !== 'running') return;
 
-  const combatMode = inCombat || Boolean(state.activeDungeon);
-  const profile = getRegionMusicProfile(state.region);
-  const beatDur = combatMode ? 0.34 : profile.beatDur;
-  stepAccum += dt;
-  if (stepAccum < beatDur) return;
-  stepAccum -= beatDur;
+  stepAccum += safeDt;
+  if (stepAccum < targetBeat) return;
+  stepAccum -= targetBeat;
 
-  if (combatMode) {
-    const pat = [1, 0, 2, 0, 1, 2, 1, 2][beatIdx % 8];
-    if (pat === 1) playJanggu(ctx, true);
-    else if (pat === 2) playJanggu(ctx, false);
+  if (combatMode || combatMix > 0.55) {
+    const dynGain = Math.max(0.28, combatMix) * (bossPhase >= 3 ? 1.18 : bossPhase >= 2 ? 1.08 : 1.0);
+    const pat =
+      bossPhase >= 2
+        ? [1, 2, 2, 1, 1, 2, 1, 2][beatIdx % 8]
+        : [1, 0, 2, 0, 1, 2, 1, 2][beatIdx % 8];
+    if (pat === 1) playJanggu(ctx, true, dynGain);
+    else if (pat === 2) playJanggu(ctx, false, dynGain);
 
     if (beatIdx % 2 === 0) {
       const n = COMBAT_SCALE[(beatIdx * 3 + Math.floor(beatIdx / 4)) % COMBAT_SCALE.length];
-      playGayageum(ctx, n, 0.042, 0.55);
+      playGayageum(ctx, n, 0.042 * dynGain, bossPhase >= 3 ? 0.44 : 0.55);
+      if (bossPhase >= 3 && beatIdx % 4 === 0) {
+        playGayageum(ctx, n * 0.5, 0.032 * dynGain, 0.48);
+      }
     }
-    if (beatIdx % 16 === 0) {
-      playDaegeum(ctx, COMBAT_SCALE[5], 0.028, 1.35);
+    if (beatIdx % (bossPhase >= 2 ? 12 : 16) === 0) {
+      playDaegeum(ctx, COMBAT_SCALE[bossPhase >= 3 ? 6 : 5], 0.028 * dynGain, 1.25);
     }
   } else {
+    const envGain = Math.max(0.22, (1 - combatMix * 0.75) * regionFade);
     const step = beatIdx % profile.phrase.length;
     const note = profile.scale[profile.phrase[step] % profile.scale.length];
 
     if (profile.id === 'bamboo') {
       // Breathy solo Daegeum bamboo flute melody + delicate mountain wind-chime harmonics
       if (beatIdx % 3 === 0) {
-        playDaegeum(ctx, note, 0.032, 2.1);
+        playDaegeum(ctx, note, 0.032 * envGain, 2.1);
       }
       if (beatIdx % 4 === 2) {
-        playWindChime(ctx, note, 0.016);
+        playWindChime(ctx, note, 0.016 * envGain);
       }
       if (beatIdx % 6 === 0) {
-        playGayageum(ctx, profile.scale[0] * 0.5, 0.022, 1.8);
+        playGayageum(ctx, profile.scale[0] * 0.5, 0.022 * envGain, 1.8);
       }
     } else if (profile.id === 'palace') {
       // Dignified Royal Aak Pyeonjong bronze bell chords + stately court strings
       if (beatIdx % 4 === 0) {
-        playPyeonjongBell(ctx, note, 0.03, 2.3);
+        playPyeonjongBell(ctx, note, 0.03 * envGain, 2.3);
       }
       if (step % 2 === 0) {
-        playGayageum(ctx, note, 0.028, 1.5);
+        playGayageum(ctx, note, 0.028 * envGain, 1.5);
       }
       if (beatIdx % 12 === 6) {
-        playDaegeum(ctx, profile.scale[4], 0.022, 2.4);
+        playDaegeum(ctx, profile.scale[4], 0.022 * envGain, 2.4);
       }
     } else if (profile.id === 'kilns') {
       // Brooding Gyemyeonjo low strings + distant muffled Buk war drum heartbeat
       if (beatIdx % 4 === 0) {
-        playJanggu(ctx, true, 0.52);
+        playJanggu(ctx, true, 0.52 * envGain);
       }
       if (step % 2 === 0 || step % 5 === 0) {
-        playGayageum(ctx, note, 0.034, 1.15);
+        playGayageum(ctx, note, 0.034 * envGain, 1.15);
       }
       if (beatIdx % 10 === 4) {
-        playDaegeum(ctx, profile.scale[5], 0.022, 1.8);
+        playDaegeum(ctx, profile.scale[5], 0.022 * envGain, 1.8);
       }
     } else {
       // Miryang Village: serene D Pyeongjo Gayageum arpeggio + drifting Daegeum melody
       if (step % 2 === 0 || Math.random() < 0.38) {
-        playGayageum(ctx, note, 0.036, 1.35);
+        playGayageum(ctx, note, 0.036 * envGain, 1.35);
       }
       if (beatIdx % 12 === 2) {
         const fluteNote = profile.scale[3 + ((beatIdx / 4) % 4 | 0)];
-        playDaegeum(ctx, fluteNote, 0.025, 2.2);
+        playDaegeum(ctx, fluteNote, 0.025 * envGain, 2.2);
       }
     }
   }

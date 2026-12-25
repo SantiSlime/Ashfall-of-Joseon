@@ -32,16 +32,33 @@ export function getGamepadName() {
   return padName;
 }
 
+export function getControlScheme() {
+  return state.settings?.controlScheme === 'souls' ? 'souls' : 'action';
+}
+
+export function syncGamepadGlyphs() {
+  if (typeof document === 'undefined') return;
+  const isSouls = getControlScheme() === 'souls';
+  const atkKey = document.querySelector('#btn-attack .pc-key');
+  const allyKey = document.querySelector('#btn-ally .pc-key');
+  const ultKey = document.querySelector('#btn-ult .pc-key');
+  if (atkKey) atkKey.setAttribute('data-gp-key', isSouls ? 'RB' : 'X');
+  if (allyKey) allyKey.setAttribute('data-gp-key', isSouls ? 'X' : 'RB');
+  if (ultKey) ultKey.setAttribute('data-gp-key', isSouls ? 'LT+RT' : 'LB+RB');
+}
+
 export function triggerGamepadRumble(strong = 0.45, weak = 0.25, durationMs = 120) {
   try {
+    const intensity = Math.max(0, Math.min(1, Number(state.settings?.rumbleIntensity ?? 1.0)));
+    if (intensity <= 0.01) return false;
     const pad = readActiveGamepad();
     const act = pad?.vibrationActuator;
     if (!act || typeof act.playEffect !== 'function') return false;
     const p = act.playEffect('dual-rumble', {
       startDelay: 0,
       duration: Math.max(20, Math.min(800, Math.round(durationMs))),
-      strongMagnitude: Math.max(0, Math.min(1, strong)),
-      weakMagnitude: Math.max(0, Math.min(1, weak))
+      strongMagnitude: Math.max(0, Math.min(1, strong * intensity)),
+      weakMagnitude: Math.max(0, Math.min(1, weak * intensity))
     });
     if (p && typeof p.catch === 'function') p.catch(() => {});
     return true;
@@ -347,11 +364,14 @@ export function updateGamepad(dt) {
   }
 
   // 2. PHOTO MODE CONTROLS (Orbit, Zoom, Exit)
+  const camSens = state.settings?.camSens ?? 1.0;
+  const ySign = state.settings?.invertY ? -1 : 1;
+
   if (state.photoMode) {
     gpMove.dx = 0;
     gpMove.dy = 0;
-    state.cam.yaw -= rs.x * 2.2 * dt;
-    state.cam.pitch = Math.max(0.18, Math.min(1.05, state.cam.pitch + rs.y * 1.45 * dt));
+    state.cam.yaw -= rs.x * 2.2 * camSens * dt;
+    state.cam.pitch = Math.max(0.18, Math.min(1.05, state.cam.pitch + rs.y * 1.45 * camSens * ySign * dt));
     const lt = getBtnValue(pad, 6);
     const rt = getBtnValue(pad, 7);
     if (lt > 0.1 || rt > 0.1) {
@@ -373,23 +393,29 @@ export function updateGamepad(dt) {
   gpMove.dx = ls.x;
   gpMove.dy = ls.y;
 
-  // Right Stick smooth camera orbit
+  // Right Stick smooth camera orbit (respects Camera Sensitivity & Invert Y)
   if (Math.abs(rs.x) > 0.01 || Math.abs(rs.y) > 0.01) {
-    state.cam.yaw -= rs.x * 2.6 * dt;
-    state.cam.pitch = Math.max(0.18, Math.min(1.05, state.cam.pitch + rs.y * 1.65 * dt));
+    state.cam.yaw -= rs.x * 2.6 * camSens * dt;
+    state.cam.pitch = Math.max(0.18, Math.min(1.05, state.cam.pitch + rs.y * 1.65 * camSens * ySign * dt));
   }
 
-  // Ultimate Chord: LB + RB (or LT + RT) unleashes 100% Qi Ohaeng Awakening!
-  const bumperChord = (curr[4] && curr[5]) && (justPressed[4] || justPressed[5]);
-  const triggerChord = (curr[6] && curr[7]) && (justPressed[6] || justPressed[7]);
+  const isSouls = getControlScheme() === 'souls';
+
+  // Ultimate Chord: Action-RPG uses LB+RB or LT+RT; Souls-like reserves LT+RT so LB parry + RB attack stay crisp
+  const bumperChord = !isSouls && curr[4] && curr[5] && (justPressed[4] || justPressed[5]);
+  const triggerChord = curr[6] && curr[7] && (justPressed[6] || justPressed[7]);
   if (bumperChord || triggerChord) {
     chordLockTimer = 0.25;
     h.doUltimate();
     return;
   }
 
-  // Primary Attack: X / Square (2) or RT (7)
-  if (justPressed[2] || (justPressed[7] && chordLockTimer <= 0)) {
+  // Primary Attack: Action-RPG -> X (2) or RT (7); Souls-like -> RB (5) or RT (7)
+  if (isSouls) {
+    if ((justPressed[5] || justPressed[7]) && chordLockTimer <= 0) {
+      h.doAttack();
+    }
+  } else if (justPressed[2] || (justPressed[7] && chordLockTimer <= 0)) {
     h.doAttack();
   }
   // Shadowstep Dodge: B / Circle (1)
@@ -408,8 +434,10 @@ export function updateGamepad(dt) {
   if (justPressed[4] && chordLockTimer <= 0) {
     h.doParry();
   }
-  // Inyeon Companion Assist: RB (5)
-  if (justPressed[5] && chordLockTimer <= 0) {
+  // Inyeon Companion Assist: Action-RPG -> RB (5); Souls-like -> X (2)
+  if (isSouls) {
+    if (justPressed[2]) h.doCompanionAssist();
+  } else if (justPressed[5] && chordLockTimer <= 0) {
     h.doCompanionAssist();
   }
   // Blue Dragon / White Tiger Stance Switch: LT (6)

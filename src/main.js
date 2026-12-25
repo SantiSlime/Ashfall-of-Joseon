@@ -31,6 +31,7 @@ import {
   doUltimate,
   getLockedEnemy,
   handleEnemyDeath,
+  getActiveBossPhase,
   isPlayerInCombat,
   registerBountyKillHook,
   registerEndingRunner,
@@ -349,7 +350,7 @@ function boot() {
 
     const p = state.player;
     if (state.started) {
-      updateMusic(dt, isPlayerInCombat());
+      updateMusic(dt, isPlayerInCombat(), getActiveBossPhase());
       updateAmbientAudio();
     }
 

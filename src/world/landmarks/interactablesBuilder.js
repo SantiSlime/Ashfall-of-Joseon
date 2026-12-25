@@ -219,6 +219,7 @@ export function buildWorldInteractables() {
       nodeGrp.add(r1, r2, bobberTop, bobberBot);
       nodeGrp.position.set(n.x, WATER_Y + 0.12, n.z);
     }
+    mergeStaticGroupByMaterial(nodeGrp);
     overworldGroup.add(nodeGrp);
     interactables.push({ type: 'gather', ...n, mesh: nodeGrp, cd: 0 });
   }
@@ -292,6 +293,7 @@ export function buildWorldInteractables() {
     waxSeal.position.set(0, -0.05, 0.02);
     const halo = makeGlowHalo(0xf6d58e, 1.85, 0.54);
     scrollGrp.add(sheet, waxSeal, halo);
+    mergeStaticGroupByMaterial(scrollGrp);
     scrollGrp.position.set(cl.x, cy + 1.4, cl.z);
     overworldGroup.add(scrollGrp);
     interactables.push({ type: 'clue', ...cl, mesh: scrollGrp, baseY: cy + 1.4 });

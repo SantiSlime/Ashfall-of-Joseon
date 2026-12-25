@@ -5,6 +5,7 @@ import { setActiveCompanion } from "../../combat/companionAssist.js";
 import { COMPANION_DEFS } from "../../quests/storyData.js";
 import { toast } from "../notifications.js";
 import { getPortraitSvg } from "../portraits.js";
+import { renderWeaponClassTag } from "./shared.js";
 
 export function renderMarketModal(body, title, seal, _subTab, ctx) {
   const { openModal } = ctx;

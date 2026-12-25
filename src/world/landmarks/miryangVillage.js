@@ -852,12 +852,11 @@ export function buildMiryangVillageLandmarks(isNightMarketOpen) {
     [5.6, 25.2]
   ]) {
     const vy = getGroundHeight(vx, vz);
-    const poleMat = new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.85 });
 
     // Vigil vermilion ash-ward hanging lantern on slim curved pole (Days 1–7 outbreak)
-    const vPost = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 3.05, 7), poleMat);
+    const vPost = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 3.05, 7), woodMat);
     vPost.position.set(vx, vy + 1.52, vz);
-    const vArm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.56, 6), poleMat);
+    const vArm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.56, 6), woodMat);
     vArm.rotation.z = Math.PI / 2;
     vArm.position.set(vx + (vx < 0 ? 0.24 : -0.24), vy + 3.02, vz);
     const vLantern = createHangingJoseonLantern(0xff7842, 0xff6a33, 0x991b1b);
@@ -1117,7 +1116,18 @@ export function buildMiryangVillageLandmarks(isNightMarketOpen) {
   landmarkRefs.mooredBoat.rotation.y = 0.28;
   overworldGroup.add(landmarkRefs.mooredBoat);
 
-  // Consolidate all static Miryang Village Hanoks, Well masonry, Forge, Market Stalls, Notice Board, Bridge & Dock by shared material
+  // Consolidate all static Miryang Village architecture AND static frames inside dynamic toggle groups (Night Market, 7-Day Lanterns/Wards, Sampan Boat)
   overworldGroup.add(villageStaticGroup);
   mergeStaticGroupByMaterial(villageStaticGroup);
+  for (const dynGrp of [
+    landmarkRefs.nightMarketGroup,
+    landmarkRefs.vigilLanternGroup,
+    landmarkRefs.festivalLanternGroup,
+    landmarkRefs.quarantineBlightGroup,
+    landmarkRefs.royalBannersGroup,
+    landmarkRefs.mooredBoat,
+    landmarkRefs.wellBucketPivot
+  ]) {
+    if (dynGrp) mergeStaticGroupByMaterial(dynGrp);
+  }
 }

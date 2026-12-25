@@ -3,8 +3,10 @@ import { applyAnimeStylize, attachInkOutline } from '../core/animeShader.js';
 import { applyClothFlow } from '../core/clothPhysics.js';
 import { MATS, RARITY, rollItemAffix } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
+import { playTaepyeongsoFanfare } from '../core/music.js';
 import { dungeonGroup, overworldGroup, setDungeonLighting } from '../core/scene.js';
 import { addCompanionBond, gainXp, notifyAppearanceUpdate, notifyHudUpdate, recordCompanionDeed, saveGame, state } from '../core/state.js';
+import { getActiveCinderVowCount } from '../quests/bestiary.js';
 import { showBanner, toast } from '../ui/notifications.js';
 import { clearDungeonCollision, setDungeonCollision } from '../world/collision.js';
 import { mergeStaticGroupByMaterial } from '../world/geoMerge.js';
@@ -736,15 +738,26 @@ export function onGauntletBossDefeated() {
     const isNewRecord = state.gauntletBestTime == null || clearTime < state.gauntletBestTime;
     if (isNewRecord) state.gauntletBestTime = clearTime;
 
+    const vows = getActiveCinderVowCount();
+    let vowMsg = '';
+    if (vows > 0) {
+      const bonusJade = vows * 2;
+      const bonusGold = vows * 150;
+      state.materials.jade = (state.materials.jade || 0) + bonusJade;
+      state.gold += bonusGold;
+      state.cinderVowBestCount = Math.max(state.cinderVowBestCount || 0, vows);
+      vowMsg = ` · ${vows} Cinder Vow Bonus (+${bonusJade} Jade, +${bonusGold} 냥)!`;
+    }
+
     if (!state.relicAura) {
       state.relicAura = true;
       notifyAppearanceUpdate();
       toast('Unlocked Cosmetic Relic: Eternal Celadon-Gold Aura surrounds your hero!', '#fbbf24');
     }
 
-    showBanner('HALL OF NINE CINDERS CONQUERED', `Clear Time: ${formatGauntletTime(clearTime)}`);
+    showBanner('HALL OF NINE CINDERS CONQUERED', `Clear Time: ${formatGauntletTime(clearTime)}${vows > 0 ? ` · ${vows}/3 VOWS` : ''}`);
     toast(
-      `Gauntlet Cleared in ${formatGauntletTime(clearTime)}${isNewRecord ? ' (NEW RECORD!)' : ''}! Claim the Relic Chest!`,
+      `Gauntlet Cleared in ${formatGauntletTime(clearTime)}${isNewRecord ? ' (NEW RECORD!)' : ''}${vowMsg} Claim the Relic Chest!`,
       '#fbbf24'
     );
     unlockDungeonChest();
@@ -792,6 +805,7 @@ export function exitDungeon() {
 export function unlockDungeonChest() {
   if (!state.activeDungeon || chestUnlocked) return;
   chestUnlocked = true;
+  playTaepyeongsoFanfare();
   if (chestRef && chestRef.seal) chestRef.seal.visible = true;
   if (chestRef && chestRef.halo) chestRef.halo.visible = true;
   const def = getActiveDungeonDef();

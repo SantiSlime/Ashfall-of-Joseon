@@ -1,13 +1,17 @@
 import { MATS, SHRINE_DEFS } from "../../core/constants.js";
-import { state } from "../../core/state.js";
+import { startNewGamePlus, state } from "../../core/state.js";
+import { BESTIARY_DEFS, getBestiaryProgress } from "../../quests/bestiary.js";
 import { acceptBounty, BOUNTY_DEFS, claimBounty } from "../../quests/bounties.js";
 import { canDeduceCase, DEDUCTION_CASES, performDeduction } from "../../quests/deduction.js";
 import { canCompleteSideQuest } from "../../quests/questSystem.js";
 import { LORE_SCROLLS, SIDE_QUESTS, STORY } from "../../quests/storyData.js";
+import { canTreatPatient, getCuredPatientCount, treatPatient, TRIAGE_PATIENTS } from "../../quests/triage.js";
+import { showBanner, toast } from "../notifications.js";
 
 export function renderJournalModal(body, title, seal, subTab, ctx) {
   const { openModal, closeModal, hooks } = ctx;
-  const tab = ['triage', 'deduction', 'bounties', 'lore'].includes(subTab) ? subTab : 'saga';
+  const tab = ['triage', 'deduction', 'bounties', 'bestiary', 'lore'].includes(subTab) ? subTab : 'saga';
+  const bestProg = getBestiaryProgress();
   title.textContent =
     tab === 'triage'
       ? 'MIRYANG CLINIC TRIAGE (의원)'
@@ -15,14 +19,18 @@ export function renderJournalModal(body, title, seal, subTab, ctx) {
         ? 'ROYAL INVESTIGATION BOARD (추리)'
         : tab === 'bounties'
           ? 'BOUNTIES & TOWNSFOLK'
-          : 'CHRONICLE & LORE';
-  seal.textContent = tab === 'triage' ? '의' : tab === 'deduction' ? '추' : tab === 'bounties' ? '현' : '록';
+          : tab === 'bestiary'
+            ? 'JOSEON BESTIARY CODEX (요괴 도감)'
+            : 'CHRONICLE & LORE';
+  seal.textContent =
+    tab === 'triage' ? '의' : tab === 'deduction' ? '추' : tab === 'bounties' ? '현' : tab === 'bestiary' ? '감' : '록';
 
   const tabsHtml = `<div class="modal-tabs">
     <button data-j-tab="saga" class="${tab === 'saga' ? 'vermilion-btn' : 'gilded-btn'} font-cinzel modal-tab">7-DAY SAGA</button>
     <button data-j-tab="triage" class="${tab === 'triage' ? 'vermilion-btn' : 'gilded-btn'} font-cinzel modal-tab">TRIAGE (${getCuredPatientCount()}/3)</button>
     <button data-j-tab="deduction" class="${tab === 'deduction' ? 'vermilion-btn' : 'gilded-btn'} font-cinzel modal-tab">DEDUCTION (${state.deductionsDone.length}/3)</button>
     <button data-j-tab="bounties" class="${tab === 'bounties' ? 'vermilion-btn' : 'gilded-btn'} font-cinzel modal-tab">BOUNTIES</button>
+    <button data-j-tab="bestiary" class="${tab === 'bestiary' ? 'vermilion-btn' : 'gilded-btn'} font-cinzel modal-tab">BESTIARY (${bestProg.discovered}/${bestProg.total})</button>
     <button data-j-tab="lore" class="${tab === 'lore' ? 'vermilion-btn' : 'gilded-btn'} font-cinzel modal-tab">LORE (${state.loreUnlocked.length}/${Object.keys(LORE_SCROLLS).length})</button>
   </div>`;
 
@@ -46,6 +54,7 @@ export function renderJournalModal(body, title, seal, subTab, ctx) {
       <span>Court Favor: <strong style="color:var(--gold-bright);">${state.standing.court}</strong></span>
       <span>Clinic Cured: <strong style="color:#6ee7b7;">${getCuredPatientCount()}/3</strong></span>
       <span>Deductions: <strong style="color:#fbbf24;">${state.deductionsDone.length}/3</strong></span>
+      <span>Bestiary: <strong style="color:#fbbf24;">${bestProg.discovered}/${bestProg.total}</strong></span>
       <span>Shrines: <strong style="color:#fbbf24;">${state.shrinesFound.length}/${SHRINE_DEFS.length}</strong></span>
     </div>`;
 
@@ -152,6 +161,27 @@ export function renderJournalModal(body, title, seal, subTab, ctx) {
         <div style="font-size:12.5px; color:var(--hanji-dim);">${sq.desc}</div>
       </div>`;
     });
+  } else if (tab === 'bestiary') {
+    html += `<div class="lacquer-panel" style="padding:10px 12px; border-radius:8px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12.5px;">
+      <span>Cataloged Joseon Foes &amp; Folklore: <strong style="color:#fbbf24;">${bestProg.discovered}/${bestProg.total}</strong></span>
+      <span>Total Vanquished: <strong style="color:var(--jade-bright);">${bestProg.totalKills}</strong></span>
+    </div>`;
+    for (const def of BESTIARY_DEFS) {
+      const kills = state.bestiaryKills?.[def.id] || 0;
+      const seen = kills > 0;
+      html += `<div class="lacquer-panel" style="padding:11px 12px; border-radius:8px; margin-bottom:8px; opacity:${seen ? 1 : 0.56}; border-color:${seen && def.category.includes('Boss') ? 'rgba(251,191,36,0.45)' : ''};">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="dojang-seal" style="padding:2px 6px; font-size:10px;">${seen ? def.seal : '?'}</span>
+            <strong class="font-cinzel" style="font-size:13.5px; color:${seen ? 'var(--gold-bright)' : 'var(--hanji-dim)'};">${seen ? def.name : 'Unrecorded Joseon Entity'}</strong>
+            <span class="font-kr" style="font-size:11px; color:var(--jade-bright);">${seen ? def.kr : '미확인'}</span>
+          </div>
+          <span class="font-cinzel" style="font-size:10px; color:${seen ? '#7ee0c3' : 'var(--hanji-dim)'};">${def.category} · ${seen ? `${kills}× Slain` : 'Undiscovered'}</span>
+        </div>
+        <div style="font-size:12.5px; color:var(--hanji-dim); margin-top:4px; line-height:1.42;">${seen ? def.lore : `Encountered in: ${def.region}. Defeat this foe to record its chronicle and combat counter.`}</div>
+        ${seen ? `<div style="font-size:12px; color:#fde68a; margin-top:5px;"><strong>Tactical Counter:</strong> ${def.weakness}</div>` : ''}
+      </div>`;
+    }
   } else {
     Object.entries(LORE_SCROLLS).forEach(([id, sc]) => {
       const has = state.loreUnlocked.includes(id);
@@ -179,7 +209,7 @@ export function renderJournalModal(body, title, seal, subTab, ctx) {
   if (ngBtn) {
     ngBtn.onclick = () => {
       const cycle = startNewGamePlus();
-      if (ngPlusHook) ngPlusHook();
+      if (hooks.ngPlusReset) hooks.ngPlusReset();
       closeModal();
       showBanner(`재의 윤회 · CYCLE ${cycle}`, 'New Game+ Begun!');
       toast(`New Game+ Cycle ${cycle} started! Kept all Gear, Skills & Dyes (+2 SP, +2 Pearls, +3 Jade)!`, '#fbbf24');

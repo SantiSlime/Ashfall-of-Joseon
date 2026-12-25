@@ -1,6 +1,7 @@
 import { rollItemAffix, STANCES } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
 import { triggerGamepadRumble } from '../core/gamepad.js';
+import { playTaepyeongsoFanfare } from '../core/music.js';
 import {
   emitPrologueEvent,
   gainXp,
@@ -15,6 +16,7 @@ import {
 import { checkBossPhaseTransition } from '../bosses/bossPhases.js';
 import { getDefenseBuffMultiplier } from '../crafting/buffs.js';
 import { exitDungeon, onGauntletBossDefeated, unlockDungeonChest } from '../dungeons/dungeonSystem.js';
+import { isCinderVowActive, recordBestiaryKill } from '../quests/bestiary.js';
 import { advanceStory, recordSideQuestKill } from '../quests/questSystem.js';
 import { popWorldText, showBanner, toast } from '../ui/notifications.js';
 import { resolveWorldCollision } from '../world/collision.js';
@@ -61,6 +63,18 @@ export function isPlayerInCombat() {
     }
   }
   return false;
+}
+
+export function getActiveBossPhase() {
+  const p = state.player;
+  let maxPhase = 0;
+  for (const e of getActiveEnemies()) {
+    if (e.dead || !e.isBoss) continue;
+    if (state.activeDungeon || e.aiState !== 'idle' || Math.hypot(e.x - p.x, e.z - p.z) < 34) {
+      maxPhase = Math.max(maxPhase, e.phase || 1);
+    }
+  }
+  return maxPhase;
 }
 
 export function getLockedEnemy() {
@@ -188,7 +202,7 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
       attacker.chainCount = (attacker.chainCount || 0) + 1;
       attacker.chainHitsLeft--;
       attacker.aiState = 'windup';
-      attacker.stateTimer = 0.48;
+      attacker.stateTimer = isCinderVowActive('swiftChains') ? 0.40 : 0.48;
       attacker.unblockable = false;
       p.parryCd = 0.14;
       triggerGamepadRumble(0.55, 0.72, 130);
@@ -237,7 +251,8 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
   const dmg = Math.max(6, Math.round((rawDmg * lvlMult - p.def * 0.52) * getDefenseBuffMultiplier()));
   p.hp = Math.max(0, p.hp - dmg);
   if (p.ashWardTimer <= 0 && attacker) {
-    p.ashHeat = Math.min(100, p.ashHeat + Math.round((attacker.isBoss ? 18 : 9) * (1 - p.ashResist)));
+    const vowMult = isCinderVowActive('doubleAshHeat') ? 2 : 1;
+    p.ashHeat = Math.min(100, p.ashHeat + Math.round((attacker.isBoss ? 18 : 9) * vowMult * (1 - p.ashResist)));
   }
   playSfx('hit');
   addCameraShake(0.28);
@@ -379,7 +394,8 @@ export function handleEnemyDeath(e) {
     });
   }
 
-  // Side-quest & Repeatable Bounty kill tracking
+  // Side-quest, Bestiary Codex & Repeatable Bounty kill tracking
+  recordBestiaryKill(e);
   recordSideQuestKill(e.tag);
   if (bountyKillHook) bountyKillHook(e.tag);
 
@@ -387,6 +403,8 @@ export function handleEnemyDeath(e) {
     onGauntletBossDefeated();
   } else if (e.isDungeon && e.isBoss) {
     unlockDungeonChest();
+  } else if (e.isBoss) {
+    playTaepyeongsoFanfare();
   }
 
   const storyKey = e.storyAlias || e.id;
@@ -1123,6 +1141,11 @@ export function doSkill(idx) {
 
 export function useElixir() {
   if (!state.started || state.paused || state.elixirs <= 0) return;
+  if (isCinderVowActive('noElixirs')) {
+    playSfx('hit');
+    toast('Vow of Fasting (금식 서약) active — Healing Elixirs are sealed in this Gauntlet!', '#ff6a33');
+    return;
+  }
   const p = state.player;
   if (p.hp >= p.maxHp && p.ashHeat <= 0) return;
   state.elixirs--;

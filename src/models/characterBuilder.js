@@ -4,6 +4,7 @@ import { applyClothFlow } from '../core/clothPhysics.js';
 import { HANBOK_DYES, RARITY, STANCES } from '../core/constants.js';
 import { scene } from '../core/scene.js';
 import { getEquippedWeaponClass, state } from '../core/state.js';
+import { mergeStaticGroupByMaterial } from '../world/geoMerge.js';
 import { TEX } from '../world/textures.js';
 
 let sharedContactShadowMat = null;
@@ -1237,6 +1238,74 @@ export function createJoseonCharacter(cfg) {
   }
 
   root.add(torso);
+
+  // Rigid intra-pivot mesh consolidation: protect all animated joints, cloth panels, blink, dyes & swappable weapons,
+  // then batch static sub-meshes inside each rigid segment (e.g. skull/hair/hat/brows/ears, eye layers, limbs & weapon hilts)
+  const dynPivots = [
+    torso,
+    chestPivot,
+    neckPivot,
+    head,
+    eyeBlinkGrp,
+    norigaePivot,
+    goreumPivot,
+    hairTail,
+    hairTailTip,
+    leftArm,
+    rightArm,
+    leftForearm,
+    rightForearm,
+    leftWrist,
+    rightWrist,
+    leftLeg,
+    rightLeg,
+    leftShin,
+    rightShin,
+    leftFoot,
+    rightFoot,
+    coatTailBack,
+    coatTailFront,
+    coatTailLeft,
+    coatTailRight,
+    chimaMesh,
+    handLantern,
+    armorPauldrons,
+    weaponMeshes?.hwandoGrp,
+    weaponMeshes?.spearGrp,
+    weaponMeshes?.bowGrp,
+    weaponMeshes?.quiver,
+    weaponMeshes?.scabbard
+  ];
+  for (const dp of dynPivots) {
+    if (dp) dp.userData.dynamic = true;
+  }
+  const rigidTargets = [
+    head,
+    eyeBlinkGrp,
+    torso,
+    chestPivot,
+    armorPauldrons,
+    leftArm,
+    rightArm,
+    leftForearm,
+    rightForearm,
+    leftWrist,
+    rightWrist,
+    leftLeg,
+    rightLeg,
+    leftShin,
+    rightShin,
+    leftFoot,
+    rightFoot,
+    weaponMeshes?.hwandoGrp,
+    weaponMeshes?.spearGrp,
+    weaponMeshes?.quiver,
+    weaponMeshes?.scabbard
+  ];
+  for (const rt of rigidTargets) {
+    if (rt) mergeStaticGroupByMaterial(rt, { disposeOriginals: false });
+  }
+
   return {
     root,
     torso,

@@ -1,6 +1,6 @@
 import { WEATHER_TYPES } from "../../core/constants.js";
 import { playSfx } from "../../core/audio.js";
-import { getGamepadName, isGamepadConnected } from "../../core/gamepad.js";
+import { getControlScheme, getGamepadName, isGamepadConnected, triggerGamepadRumble } from "../../core/gamepad.js";
 import { exportSaveJson, getActiveSaveSlot, getSaveSlotSummary, importSaveJson, loadGame, notifyAppearanceUpdate, notifyHudUpdate, notifySettingsApply, saveGame, setActiveSaveSlot, startNewGamePlus, state } from "../../core/state.js";
 import { setWeatherMode } from "../../world/weather.js";
 import { toast } from "../notifications.js";
@@ -16,6 +16,10 @@ export function renderSettingsModal(body, title, seal, _subTab, ctx) {
   const aaMode = s.antiAliasing || 'msaa_fxaa';
   const audio = Object.assign({ music: 0.7, sfx: 0.85, ambient: 0.7 }, s.audio || {});
   const textScale = s.textScale || 1.0;
+  const scheme = getControlScheme();
+  const camSens = Number(s.camSens ?? 1.0);
+  const invertY = Boolean(s.invertY);
+  const rumble = Number(s.rumbleIntensity ?? 1.0);
 
   let html = `<div class="lacquer-panel" style="padding:12px; border-radius:9px; margin-bottom:10px;">
     <div class="font-cinzel" style="font-size:12px; color:var(--gold-bright); margin-bottom:6px;">GRAPHICS QUALITY (iPhone 18 Pro Max &amp; PC)</div>
@@ -118,23 +122,45 @@ export function renderSettingsModal(body, title, seal, _subTab, ctx) {
     </div>
   </div>`;
 
-  // Full Controller / Gamepad Support Reference
+  // Full Controller / Gamepad Presets, Camera Sensitivity, Invert Y & Rumble
   const gpOk = isGamepadConnected();
+  const isSouls = scheme === 'souls';
   html += `<div class="lacquer-panel" style="padding:12px; border-radius:9px; border-color:${gpOk ? 'rgba(126,224,195,0.55)' : 'rgba(217,174,89,0.3)'};">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-      <span class="font-cinzel" style="font-size:12px; color:var(--gold-bright);">GAMEPAD / CONTROLLER SUPPORT</span>
+      <span class="font-cinzel" style="font-size:12px; color:var(--gold-bright);">GAMEPAD, CAMERA &amp; HAPTICS</span>
       <span class="font-cinzel" style="font-size:10px; color:${gpOk ? 'var(--jade-bright)' : 'var(--hanji-dim)'};">${gpOk ? `● CONNECTED: ${getGamepadName()}` : '○ Connect Xbox / DualSense / Backbone / MFi'}</span>
+    </div>
+    <div class="font-cinzel" style="font-size:10.5px; color:var(--jade-bright); margin-bottom:5px;">CONTROLLER PRESET</div>
+    <div style="display:flex; gap:7px; flex-wrap:wrap; margin-bottom:9px;">
+      <button data-set-scheme="action" class="${btnCls(!isSouls)}" style="padding:6px 12px; border-radius:7px; font-size:10.5px;">ACTION-RPG (X / RT ATTACK)</button>
+      <button data-set-scheme="souls" class="${btnCls(isSouls)}" style="padding:6px 12px; border-radius:7px; font-size:10.5px;">SOULS-LIKE (RB / RT ATTACK)</button>
+    </div>
+    <div class="font-cinzel" style="font-size:10.5px; color:var(--jade-bright); margin-bottom:5px;">CAMERA SENSITIVITY &amp; AXIS</div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:9px;">
+      ${[0.6, 1.0, 1.4, 1.8]
+        .map(
+          (val) =>
+            `<button data-set-camsens="${val}" class="${btnCls(Math.abs(camSens - val) < 0.05)}" style="padding:6px 10px; border-radius:7px; font-size:10.5px;">${val.toFixed(1)}×</button>`
+        )
+        .join('')}
+      <button id="btn-toggle-inverty" class="${btnCls(invertY)}" style="padding:6px 11px; border-radius:7px; font-size:10.5px;">INVERT Y: ${invertY ? 'ON' : 'OFF'}</button>
+    </div>
+    <div class="font-cinzel" style="font-size:10.5px; color:var(--jade-bright); margin-bottom:5px;">GAMEPAD DUAL-RUMBLE HAPTICS</div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+      <button data-set-rumble="0" class="${btnCls(rumble <= 0.05)}" style="padding:6px 11px; border-radius:7px; font-size:10.5px;">OFF</button>
+      <button data-set-rumble="0.5" class="${btnCls(rumble > 0.05 && rumble < 0.8)}" style="padding:6px 11px; border-radius:7px; font-size:10.5px;">50% (GENTLE)</button>
+      <button data-set-rumble="1" class="${btnCls(rumble >= 0.8)}" style="padding:6px 11px; border-radius:7px; font-size:10.5px;">100% (FULL)</button>
     </div>
     <div class="gp-bind-grid">
       <div><strong>L-Stick / R-Stick:</strong> Move / Orbit Cam</div>
-      <div><strong>X / Square or RT:</strong> Attack Combo</div>
+      <div><strong>${isSouls ? 'RB / R1 or RT' : 'X / Square or RT'}:</strong> Attack Combo</div>
       <div><strong>LB / L1:</strong> Deflect Parry</div>
       <div><strong>B / Circle:</strong> Shadowstep Dodge</div>
       <div><strong>A / Cross:</strong> Interact / Confirm</div>
       <div><strong>Y / Triangle:</strong> Weapon Hot-Swap</div>
       <div><strong>LT / L2:</strong> Dragon / Tiger Stance</div>
-      <div><strong>RB / R1:</strong> Companion Assist</div>
-      <div><strong>LB + RB:</strong> Ohaeng Ultimate (100% Qi)</div>
+      <div><strong>${isSouls ? 'X / Square' : 'RB / R1'}:</strong> Companion Assist</div>
+      <div><strong>${isSouls ? 'LT + RT' : 'LB + RB'}:</strong> Ohaeng Ultimate (100% Qi)</div>
       <div><strong>D-Pad ↑ / → / ←:</strong> Qi Skills 1 / 2 / 3</div>
       <div><strong>D-Pad ↓:</strong> Blight-Ward Elixir</div>
       <div><strong>L3 / R3:</strong> Guiding Wind / Lock-On</div>
@@ -298,4 +324,55 @@ export function renderSettingsModal(body, title, seal, _subTab, ctx) {
     notifyHudUpdate();
     saveGame();
   };
+  body.querySelectorAll('[data-set-scheme]').forEach((b) => {
+    b.onclick = () => {
+      state.settings.controlScheme = b.dataset.setScheme === 'souls' ? 'souls' : 'action';
+      notifySettingsApply();
+      saveGame();
+      playSfx('ui');
+      toast(
+        state.settings.controlScheme === 'souls'
+          ? 'Controller Preset: SOULS-LIKE (RB / RT Attack · X Assist · LT+RT Ultimate)'
+          : 'Controller Preset: ACTION-RPG (X / RT Attack · RB Assist · LB+RB Ultimate)',
+        '#7ee0c3'
+      );
+      openModal('settings');
+    };
+  });
+  body.querySelectorAll('[data-set-camsens]').forEach((b) => {
+    b.onclick = () => {
+      state.settings.camSens = parseFloat(b.dataset.setCamsens) || 1.0;
+      saveGame();
+      playSfx('ui');
+      toast(`Camera Sensitivity set to ${state.settings.camSens.toFixed(1)}×`, '#7ee0c3');
+      openModal('settings');
+    };
+  });
+  const invBtn = document.getElementById('btn-toggle-inverty');
+  if (invBtn) {
+    invBtn.onclick = () => {
+      state.settings.invertY = !state.settings.invertY;
+      saveGame();
+      playSfx('ui');
+      toast(`Camera Invert Y-Axis: ${state.settings.invertY ? 'ON' : 'OFF'}`, '#7ee0c3');
+      openModal('settings');
+    };
+  }
+  body.querySelectorAll('[data-set-rumble]').forEach((b) => {
+    b.onclick = () => {
+      state.settings.rumbleIntensity = parseFloat(b.dataset.setRumble);
+      saveGame();
+      playSfx('ui');
+      if (state.settings.rumbleIntensity > 0) {
+        triggerGamepadRumble(0.5, 0.4, 120);
+      }
+      toast(
+        state.settings.rumbleIntensity <= 0.01
+          ? 'Gamepad Dual-Rumble: OFF'
+          : `Gamepad Dual-Rumble set to ${Math.round(state.settings.rumbleIntensity * 100)}%`,
+        '#7ee0c3'
+      );
+      openModal('settings');
+    };
+  });
 }

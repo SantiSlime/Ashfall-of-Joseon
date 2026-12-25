@@ -36,6 +36,9 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
+      - name: Run headless Chromium WebGL2 smoke check
+        run: npm run smoke:browser
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 

@@ -44,8 +44,8 @@ export function mergeStaticGroupByMaterial(rootGroup, opts = {}) {
   let totalMeshesBefore = 0;
 
   function collect(node) {
-    if (!node || !node.visible) return;
-    if (node.userData?.dynamic) return;
+    if (!node) return;
+    if (node !== rootGroup && (!node.visible || node.userData?.dynamic)) return;
 
     if (node.isMesh) {
       totalMeshesBefore++;

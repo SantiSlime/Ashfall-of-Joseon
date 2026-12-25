@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { applyAnimeStylize, attachInkOutline } from '../core/animeShader.js';
 import { applyClothFlow } from '../core/clothPhysics.js';
+import { mergeStaticGroupByMaterial } from '../world/geoMerge.js';
 import { TEX } from '../world/textures.js';
 
 let enemyShadowMat = null;
@@ -1131,6 +1132,36 @@ export function createEnemyMesh(cfg) {
   g.add(auraRing);
 
   g.add(torso);
+
+  // Rigid intra-pivot mesh consolidation on enemy rigs (head/mask/helmet, armor torso, limbs, weapons & orbiting censers)
+  const dynEnemyPivots = [
+    torso,
+    chestPivot,
+    headGrp,
+    leftArm,
+    rightArm,
+    leftForearm,
+    rightForearm,
+    leftWrist,
+    rightWrist,
+    leftLeg,
+    rightLeg,
+    leftShin,
+    rightShin,
+    leftFoot,
+    rightFoot,
+    capePivot,
+    capeLowerPivot,
+    orbiters,
+    ...(tassetPivots || [])
+  ];
+  for (const dp of dynEnemyPivots) {
+    if (dp) dp.userData.dynamic = true;
+  }
+  for (const rt of [headGrp, chestPivot, torso, leftArm, rightArm, leftForearm, rightForearm, leftWrist, rightWrist, leftLeg, rightLeg, leftShin, rightShin, orbiters]) {
+    if (rt) mergeStaticGroupByMaterial(rt, { disposeOriginals: false });
+  }
+
   return {
     root: g,
     torso,

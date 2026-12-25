@@ -478,8 +478,9 @@ export function updateWildlife(dt) {
     c.leftOuter.rotation.z = outerLag;
     c.rightOuter.rotation.z = -outerLag;
 
-    // Articulated Crane neck stabilization & aerodynamic tail plumes (LOD skipped beyond 65m)
+    // Distance Visibility Culling (>82m) + Neck/Tail LOD (>65m)
     const distC = Math.hypot(p.x - x, p.z - z);
+    c.root.visible = distC <= 82;
     if (distC <= 65) {
       if (c.neckPivot) {
         c.neckPivot.rotation.x = THREE.MathUtils.lerp(
@@ -502,6 +503,11 @@ export function updateWildlife(dt) {
   for (const d of deerList) {
     d.animT += dt;
     const distP = Math.hypot(p.x - d.x, p.z - d.z);
+    if (distP > 64) {
+      d.root.visible = false;
+      continue;
+    }
+    d.root.visible = true;
     if (distP > 48) {
       // Distant LOD: coarse grazing patrol position only, skip fine leg/neck/ear micro-lerps
       const dx = d.tx - d.x;

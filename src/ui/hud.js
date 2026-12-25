@@ -21,6 +21,7 @@ import {
   updatePrologueCoachHud
 } from '../quests/prologue.js';
 import { STORY } from '../quests/storyData.js';
+import { syncGamepadGlyphs } from '../core/gamepad.js';
 import { WEAPON_ICONS } from './icons.js';
 import { toast } from './notifications.js';
 
@@ -39,6 +40,7 @@ export function applyMobileSettings() {
   };
   applyGraphicsQuality(s.quality, s.antiAliasing || 'msaa_fxaa');
   if (s.audio) setAudioVolumes(s.audio);
+  syncGamepadGlyphs();
   document.body.classList.toggle('left-handed', Boolean(s.leftHanded));
   document.documentElement.style.setProperty('--user-hud-scale', String(s.hudScale || 1.0));
   document.documentElement.style.setProperty('--dlg-font-scale', String(s.textScale || 1.0));

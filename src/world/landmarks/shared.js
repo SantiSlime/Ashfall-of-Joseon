@@ -3,6 +3,7 @@ import { applyAnimeStylize, attachInkOutline } from '../../core/animeShader.js';
 import { applyClothFlow } from '../../core/clothPhysics.js';
 import { nightLights, overworldGroup, windowMats } from '../../core/scene.js';
 import { addBoxCol, addCircleCol } from '../collision.js';
+import { mergeStaticGroupByMaterial } from '../geoMerge.js';
 import { TEX } from '../textures.js';
 import { BRIDGE_RX, BRIDGE_Z, getGroundHeight, getTerrainHeight } from '../topography.js';
 
@@ -127,6 +128,7 @@ export function createSculptedSpiritFlame(colorHex, scale = 1.0) {
     lick.rotation.set(Math.sin(a) * 0.24, 0, -Math.cos(a) * 0.24);
     grp.add(lick);
   }
+  mergeStaticGroupByMaterial(grp);
   grp.scale.setScalar(scale);
   registerAnimatedFlame(grp, scale);
   return grp;
@@ -158,6 +160,7 @@ export function createHangingJoseonLantern(silkHex, glowHex, tasselHex) {
   tassel.position.y = -0.34;
   const halo = makeGlowHalo(glowHex, 2.25, 0.56);
   grp.add(roof, collarTop, drum, collarBot, tassel, halo);
+  mergeStaticGroupByMaterial(grp);
   registerSwayingLantern(grp);
   return grp;
 }

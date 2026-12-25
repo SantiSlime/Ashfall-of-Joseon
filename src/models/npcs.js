@@ -202,19 +202,27 @@ export function updateNpcs(dt, player) {
 
   for (const n of npcs) {
     if (n.nightOnly) {
-      n.rig.root.visible = nightOpen;
-      if (!nightOpen) continue;
+      if (!nightOpen) {
+        n.rig.root.visible = false;
+        continue;
+      }
     } else if (n.isStory) {
       const hiddenByFollower = n.id === followingId;
-      n.rig.root.visible = !hiddenByFollower;
-      if (hiddenByFollower) continue;
+      if (hiddenByFollower) {
+        n.rig.root.visible = false;
+        continue;
+      }
     }
-    n.phase += dt * 1.95;
-    const t = n.phase;
-
     const dx = player.x - n.x;
     const dz = player.z - n.z;
     const d = Math.hypot(dx, dz);
+    if (d > 68) {
+      n.rig.root.visible = false;
+      continue;
+    }
+    n.rig.root.visible = true;
+    n.phase += dt * 1.95;
+    const t = n.phase;
     if (d > 44) continue;
     const angleToPlayer = Math.atan2(dx, dz);
 

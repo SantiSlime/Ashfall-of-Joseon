@@ -4,6 +4,7 @@ import { triggerGamepadRumble } from '../core/gamepad.js';
 import { effectsGroup } from '../core/scene.js';
 import { state } from '../core/state.js';
 import { addCameraShake, spawnBurstVfx, spawnSlashVfx } from '../combat/vfx.js';
+import { isCinderVowActive } from '../quests/bestiary.js';
 import { popWorldText } from '../ui/notifications.js';
 import { getTerrainHeight } from '../world/topography.js';
 
@@ -70,7 +71,8 @@ export function updateBossHazards(dt, onDamagePlayer) {
           popWorldText(p.x, p.y + 2.35, p.z, 'SHADOWSTEP!', '#7ee0c3', 19);
         } else {
           if (p.ashWardTimer <= 0) {
-            p.ashHeat = Math.min(100, p.ashHeat + Math.round(28 * (1 - p.ashResist)));
+            const vowMult = isCinderVowActive('doubleAshHeat') ? 2 : 1;
+            p.ashHeat = Math.min(100, p.ashHeat + Math.round(28 * vowMult * (1 - p.ashResist)));
           }
           onDamagePlayer(h.dmg, false);
         }

@@ -406,7 +406,12 @@ export function updateAmbientNpcs(dt, player) {
       n.stridePhase += dt * (4.8 + (n.curSpeed / Math.max(1, n.speed)) * 3.2);
     }
 
-    // Distance LOD (>44m): preserve smooth 24h patrol movement while skipping fine joint/blink/cloth springs
+    // Distance Visibility Culling (>68m) + Animation LOD (>44m): preserve 24h patrol while avoiding distant draw calls
+    if (distP > 68) {
+      n.rig.root.visible = false;
+      continue;
+    }
+    n.rig.root.visible = true;
     if (distP > 44) {
       n.y = getTerrainHeight(n.x, n.z);
       n.rig.root.position.set(n.x, n.y, n.z);

@@ -8,6 +8,7 @@ import { triggerBossAoePattern } from '../bosses/bossPhases.js';
 import { createEnemyMesh } from '../models/enemyBuilder.js';
 import { resolveWorldCollision } from '../world/collision.js';
 import { getTerrainHeight } from '../world/topography.js';
+import { isCinderVowActive } from '../quests/bestiary.js';
 import { popWorldText, showBanner, toast } from '../ui/notifications.js';
 import { isSparringTrialActive } from './sparringTrial.js';
 import { spawnBurstVfx, spawnEnemyProjectile, spawnSlashVfx } from './vfx.js';
@@ -358,6 +359,70 @@ export function syncDefeatedBosses() {
   }
 }
 
+const REMATCH_META = {
+  boss_guard: { minStoryStep: 6, approachX: -54, approachZ: -44 },
+  boss_kiln: { minStoryStep: 9, approachX: 62, approachZ: -32 },
+  boss_censer: { minStoryStep: 12, approachX: 0, approachZ: -108 }
+};
+
+export function getOverworldBossStatuses() {
+  return BOSS_DEFS.map((def) => {
+    const meta = REMATCH_META[def.id] || { minStoryStep: 12, approachX: def.x, approachZ: def.z + 12 };
+    const live = overworldEnemies.find((e) => e.id === def.id);
+    const unlocked = state.storyStep >= meta.minStoryStep || (state.ngPlus || 0) > 0;
+    const alive = Boolean(live && !live.dead);
+    return {
+      id: def.id,
+      name: def.name,
+      kr: def.kr,
+      lvl: def.lvl,
+      unlocked,
+      alive,
+      kills: state.bestiaryKills?.[def.id] || 0,
+      approachX: meta.approachX,
+      approachZ: meta.approachZ
+    };
+  });
+}
+
+export function respawnOverworldBoss(bossId) {
+  const meta = REMATCH_META[bossId];
+  const boss = overworldEnemies.find((e) => e.id === bossId && e.isBoss);
+  if (!meta || !boss) return { ok: false, msg: 'Unknown story boss.' };
+  if (state.storyStep < meta.minStoryStep && (state.ngPlus || 0) <= 0) {
+    return { ok: false, msg: `Defeat ${boss.name} in the main saga first to unlock rematches.` };
+  }
+  boss.dead = false;
+  boss.hp = boss.maxHp;
+  boss.posture = 0;
+  boss.phase = 1;
+  boss.chainHitsLeft = 0;
+  boss.chainCount = 0;
+  boss.chainTotal = 0;
+  boss.statusDragonTimer = 0;
+  boss.statusTigerTimer = 0;
+  boss.burnTick = 0;
+  boss.stunTimer = 0;
+  boss.unblockable = false;
+  boss.atkCd = 1.4;
+  boss.aoeCd = 4.5;
+  boss.aiState = 'idle';
+  boss.x = boss.spawnX;
+  boss.z = boss.spawnZ;
+  boss.y = getTerrainHeight(boss.x, boss.z);
+  boss.rig.root.position.set(boss.x, boss.y, boss.z);
+  boss.rig.root.rotation.x = 0;
+  boss.rig.root.visible = true;
+  if (boss.rig.auraRing) boss.rig.auraRing.visible = false;
+  return {
+    ok: true,
+    boss,
+    approachX: meta.approachX,
+    approachZ: meta.approachZ,
+    msg: `${boss.name} has been re-summoned for a Rematch!`
+  };
+}
+
 export function updateEnemies(dt, onDamagePlayer) {
   const p = state.player;
 
@@ -522,6 +587,13 @@ export function updateEnemies(dt, onDamagePlayer) {
     const dx = p.x - e.x;
     const dz = p.z - e.z;
     const dist = Math.hypot(dx, dz);
+    if (!e.isDungeon && !e.isBoss && !e.isDummy && !e.isBossUrn) {
+      if (dist > 68 && e.aiState === 'idle') {
+        e.rig.root.visible = false;
+        continue;
+      }
+      e.rig.root.visible = true;
+    }
     const angToPlayer = Math.atan2(dx, dz);
     const prevFacing = e.facing;
     const aggroR = e.isBoss ? 24 : e.isDungeon ? 18 : 16;
@@ -774,7 +846,7 @@ export function updateEnemies(dt, onDamagePlayer) {
           e.chainHitsLeft--;
           e.unblockable = false;
           e.aiState = 'windup';
-          e.stateTimer = 0.46;
+          e.stateTimer = isCinderVowActive('swiftChains') ? 0.40 : 0.46;
         } else {
           e.chainHitsLeft = 0;
           e.chainCount = 0;
@@ -875,9 +947,10 @@ export function updateEnemies(dt, onDamagePlayer) {
         e.unblockable =
           (isTiger && e.swingCount % 2 === 0) ||
           (e.isBoss && e.phase >= 2 && e.swingCount % 3 === 0);
-        // Phase II+ bosses initiate rhythmic 2–3 hit Parry Chains on 40% of parryable assaults!
-        if (e.isBoss && e.phase >= 2 && !e.unblockable && Math.random() < 0.42) {
-          e.chainHitsLeft = e.phase >= 3 ? 2 : 1;
+        // Phase II+ bosses initiate rhythmic 2–3 hit Parry Chains (guaranteed 3-hit under swiftChains Cinder Vow!)
+        const swiftVow = isCinderVowActive('swiftChains');
+        if (e.isBoss && !e.unblockable && (swiftVow || (e.phase >= 2 && Math.random() < 0.42))) {
+          e.chainHitsLeft = swiftVow || e.phase >= 3 ? 2 : 1;
           e.chainCount = 0;
           e.chainTotal = e.chainHitsLeft + 1;
         } else {

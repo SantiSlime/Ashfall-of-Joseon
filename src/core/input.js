@@ -146,8 +146,10 @@ export function initInput(canvas, handlers) {
 
   window.addEventListener('mousemove', (e) => {
     if (!midDrag) return;
-    state.cam.yaw -= (e.clientX - lastMX) * 0.0065;
-    state.cam.pitch = Math.max(0.18, Math.min(1.05, state.cam.pitch + (e.clientY - lastMY) * 0.005));
+    const sens = state.settings?.camSens ?? 1.0;
+    const ySign = state.settings?.invertY ? -1 : 1;
+    state.cam.yaw -= (e.clientX - lastMX) * 0.0065 * sens;
+    state.cam.pitch = Math.max(0.18, Math.min(1.05, state.cam.pitch + (e.clientY - lastMY) * 0.005 * sens * ySign));
     lastMX = e.clientX;
     lastMY = e.clientY;
   });
@@ -247,10 +249,12 @@ export function initInput(canvas, handlers) {
   canvas.addEventListener(
     'touchmove',
     (e) => {
+      const sens = state.settings?.camSens ?? 1.0;
+      const ySign = state.settings?.invertY ? -1 : 1;
       for (const t of e.changedTouches) {
         if (t.identifier === camTouch.id) {
-          state.cam.yaw -= (t.clientX - camTouch.x) * 0.007;
-          state.cam.pitch = Math.max(0.18, Math.min(1.05, state.cam.pitch + (t.clientY - camTouch.y) * 0.005));
+          state.cam.yaw -= (t.clientX - camTouch.x) * 0.007 * sens;
+          state.cam.pitch = Math.max(0.18, Math.min(1.05, state.cam.pitch + (t.clientY - camTouch.y) * 0.005 * sens * ySign));
           camTouch.x = t.clientX;
           camTouch.y = t.clientY;
         }

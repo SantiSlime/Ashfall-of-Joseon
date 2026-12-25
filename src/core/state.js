@@ -65,6 +65,9 @@ export const state = {
   shrinesFound: [],
   endingSeen: null,
   gauntletBestTime: null,
+  cinderVowBestCount: 0,
+  cinderVows: { noElixirs: false, doubleAshHeat: false, swiftChains: false },
+  bestiaryKills: {},
   relicAura: false,
   puzzles: { bamboo: [], palace: [] },
   sideQuests: {},
@@ -90,6 +93,10 @@ export const state = {
     hudScale: 1.0, // 0.85 | 1.0 | 1.15
     textScale: 1.0, // 1.0 | 1.15 | 1.3
     audio: { music: 0.7, sfx: 0.85, ambient: 0.7 },
+    controlScheme: 'action', // 'action' | 'souls'
+    camSens: 1.0, // 0.6 | 1.0 | 1.4 | 1.8
+    invertY: false,
+    rumbleIntensity: 1.0, // 0 | 0.5 | 1.0
     leftHanded: false,
     autoAim: true,
     minimapRotate: true,
@@ -685,6 +692,9 @@ function buildSaveSnapshot() {
     shrinesFound: state.shrinesFound,
     endingSeen: state.endingSeen,
     gauntletBestTime: state.gauntletBestTime,
+    cinderVowBestCount: state.cinderVowBestCount,
+    cinderVows: state.cinderVows,
+    bestiaryKills: state.bestiaryKills,
     relicAura: state.relicAura,
     puzzles: state.puzzles,
     sideQuests: state.sideQuests,
@@ -788,6 +798,9 @@ export function loadGame(slot = activeSaveSlot) {
     state.shrinesFound = d.shrinesFound || [];
     state.endingSeen = d.endingSeen || null;
     state.gauntletBestTime = d.gauntletBestTime ?? null;
+    state.cinderVowBestCount = d.cinderVowBestCount || 0;
+    state.cinderVows = Object.assign({ noElixirs: false, doubleAshHeat: false, swiftChains: false }, d.cinderVows || {});
+    state.bestiaryKills = d.bestiaryKills && typeof d.bestiaryKills === 'object' ? { ...d.bestiaryKills } : {};
     state.relicAura = Boolean(d.relicAura);
     state.puzzles = d.puzzles || { bamboo: [], palace: [] };
     state.sideQuests = d.sideQuests || {};

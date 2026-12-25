@@ -1,0 +1,400 @@
+import * as THREE from 'three';
+import { applyAnimeStylize } from '../../core/animeShader.js';
+import { SHRINE_DEFS, WATER_Y, WAYSTONES } from '../../core/constants.js';
+import { overworldGroup, scene, skyUniforms } from '../../core/scene.js';
+import { DUNGEON_DEFS } from '../../dungeons/dungeonDefs.js';
+import { TEX } from '../textures.js';
+import { getGroundHeight, riverCenterX } from '../topography.js';
+import { getWeatherBlend } from '../weather.js';
+
+export const windUniform = { value: 0 };
+
+let waterUniforms = null;
+let cobbleMatRef = null;
+let stoneSlabMatRef = null;
+
+const WATER_VERT = `
+varying vec3 vWorldPos;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorldPos = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const WATER_FRAG = `
+uniform float uTime;
+uniform vec3 uSkyColor;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uFogColor;
+uniform float uFogDensity;
+varying vec3 vWorldPos;
+
+float riverCenter(float z) {
+  return -34.5 + sin(z * 0.036) * 2.4 + cos(z * 0.018) * 0.8;
+}
+
+void main() {
+  // Dual-layer scrolling Joseon anime river ripples
+  vec2 p = vWorldPos.xz;
+  float w1 = sin(p.x * 1.45 + p.y * 0.85 + uTime * 2.1) * 0.5
+           + cos(p.y * 1.65 - uTime * 2.6 + sin(p.x * 0.7)) * 0.5;
+  float w2 = sin(p.x * 2.9 - p.y * 2.2 - uTime * 1.7) * 0.5
+           + cos(p.x * 2.1 + p.y * 2.5 + uTime * 2.9) * 0.5;
+  vec3 N = normalize(vec3((w1 + w2) * 0.088, 1.0, (w1 - w2) * 0.088));
+  vec3 V = normalize(cameraPosition - vWorldPos);
+
+  // Fresnel sky reflection blending deep jade riverbed with luminous cel-turquoise shallows
+  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+  vec3 deepCol = vec3(0.06, 0.30, 0.40);
+  vec3 shallowCol = vec3(0.16, 0.56, 0.54);
+  float bankDist = abs(vWorldPos.x - riverCenter(vWorldPos.z));
+  float shallowT = smoothstep(2.0, 5.4, bankDist);
+  vec3 waterBase = mix(deepCol, shallowCol, shallowT);
+
+  // Stylized Genshin/Ghibli anime caustic webbing shimmering beneath shallow river water (derivative-smoothed!)
+  float cA = sin(p.x * 2.8 + uTime * 1.5 + sin(p.y * 1.9 - uTime * 1.2));
+  float cB = cos(p.y * 3.1 - uTime * 1.8 + cos(p.x * 2.2 + uTime * 1.1));
+  float cProd = abs(cA * cB);
+  float cFW = clamp(fwidth(cProd) * 1.25, 0.02, 0.34);
+  float caustic = smoothstep(0.68 - cFW, 0.94 + cFW, cProd);
+  waterBase += vec3(0.18, 0.36, 0.34) * caustic * (0.38 + shallowT * 0.55);
+
+  vec3 col = mix(waterBase, uSkyColor * 1.12, clamp(fresnel * 0.76 + 0.10, 0.0, 0.86));
+
+  // Crisp anime cel-stepped diamond sun/moon specular sparkles (derivative-smoothed against camera-turn strobing!)
+  vec3 H = normalize(normalize(uSunDir) + V);
+  float specRaw = pow(max(dot(N, H), 0.0), 76.0);
+  float specFW = clamp(fwidth(specRaw) * 1.35, 0.04, 0.32);
+  float celGlint = smoothstep(0.28 - specFW, 0.52 + specFW, specRaw);
+  col += uSunColor * (specRaw * 0.88 + celGlint * 0.75);
+
+  // Crisp ink-brush animated riverbank foam ribbons
+  float foamNoise = 0.5 + 0.5 * sin(vWorldPos.z * 2.4 - uTime * 2.6 + bankDist * 3.4);
+  float foamFW = clamp(fwidth(foamNoise) * 1.2, 0.02, 0.24);
+  float foam = smoothstep(4.5, 5.6, bankDist) * smoothstep(0.32 - foamFW, 0.72 + foamFW, foamNoise);
+  col = mix(col, vec3(0.92, 0.98, 0.99), clamp(foam * 0.68, 0.0, 0.72));
+
+  // Match scene FogExp2 seamlessly
+  float dist = length(cameraPosition - vWorldPos);
+  float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
+  col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+
+  gl_FragColor = vec4(col, 0.90);
+}
+`;
+
+export function applyWindSway(mat, amp = 0.14, hanging = false) {
+  mat.userData = { ...(mat.userData || {}), _windSway: true };
+  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_wind1';
+  mat.customProgramCacheKey = () => mat.userData._shaderKeyTag;
+  const prevCompile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prevCompile) prevCompile(shader, renderer);
+    shader.uniforms.uWindTime = windUniform;
+    shader.uniforms.uWindAmp = { value: amp };
+    shader.uniforms.uWindHang = { value: hanging ? 1.0 : 0.0 };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;\nuniform float uWindAmp;\nuniform float uWindHang;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vec4 instOrigin = vec4(0.0, 0.0, 0.0, 1.0);
+         #ifdef USE_INSTANCING
+           instOrigin = instanceMatrix * instOrigin;
+         #endif
+         // Traveling diagonal valley wind gust wave + fine leaf flutter (Ghibli meadow nuance!)
+         float gustFront = sin(instOrigin.x * 0.085 + instOrigin.z * 0.068 - uWindTime * 1.45);
+         float gustBoost = 0.65 + 0.55 * smoothstep(-0.3, 0.85, gustFront);
+         float wPhase = uWindTime * 2.05 + instOrigin.x * 0.24 + instOrigin.z * 0.19;
+         float fineFlutter = sin(uWindTime * 4.4 + instOrigin.x * 0.9 + position.x * 2.0) * 0.16;
+         float sway = (sin(wPhase) * 0.85 + cos(wPhase * 0.55) * 0.35 + fineFlutter) * uWindAmp * gustBoost;
+         float hFactor = mix(max(0.0, position.y), max(0.0, -position.y), uWindHang);
+         transformed.x += sway * hFactor;
+         transformed.z += sway * 0.55 * hFactor;
+         transformed.y -= abs(sway) * 0.10 * hFactor;`
+      );
+  };
+}
+
+// Unified overworld clear-zone check preventing trees, bamboo, boulders, grass & wildflowers from overlapping roads, Hanoks, portals, shrines, waystones, or gather nodes
+export function isProtectedZone(x, z, pad = 0, includeVillageRing = false) {
+  // Miryang Square cobblestone circle & Village Hanok belt
+  if (Math.hypot(x, z - 22) < (includeVillageRing ? 25.5 : 13.8) + pad) return true;
+  // 4 Miryang Hanoks + Clinic Herb Rack + Master Jang's Forge
+  const villageSpots = [
+    [14.8, 15.6, 6.4],
+    [-15.5, 13.5, 6.4],
+    [15.5, 32.5, 6.0],
+    [-14.2, 32.5, 5.8],
+    [10.2, 10.6, 3.0],
+    [-9.4, 13.0, 3.0]
+  ];
+  for (const [vx, vz, r] of villageSpots) {
+    if (Math.hypot(x - vx, z - vz) < r + pad) return true;
+  }
+  // Gyeongbok Palace enclosed courtyard & outer flanking walls
+  if (Math.abs(x) < 28 + pad && z < -52 + pad && z > -108 - pad) return true;
+  // Sanctum of the Eternal Censer & Boss Rush portal apex
+  if (Math.hypot(x, z + 126) < 23 + pad) return true;
+  // Sunken Kiln Ruins compound
+  if (Math.hypot(x - 70, z + 30) < 23 + pad) return true;
+  // Bamboo Pagoda, Ohaeng Plinths & Scout Jin-ho / Bae clearing
+  if (Math.hypot(x + 64, z + 20) < 15.5 + pad) return true;
+  // North Ambush, Shattered Royal Carriage & Seokjin
+  if (Math.hypot(x + 54, z + 53) < 13.5 + pad) return true;
+  // North–South Royal Road & East–West Hongyegyo Bridge Road
+  if (Math.abs(x) < 6.0 + pad && z < 36 && z > -110) return true;
+  if (Math.abs(z + 2) < 5.6 + pad && x > -74 && x < 74) return true;
+  // Miryang River channel & River Dock ramp approach
+  if (z > -82 && z < 115 && Math.abs(x - riverCenterX(z)) < 7.6 + pad) return true;
+  if (Math.hypot(x + 28.8, z - 6) < 9.2 + pad) return true;
+  // All 4 Dungeon Portals, 4 Hidden Shrines & 4 Waystones read directly from canonical definitions
+  for (const dg of DUNGEON_DEFS) {
+    if (Math.hypot(x - dg.portalPos.x, z - dg.portalPos.z) < 5.4 + pad) return true;
+  }
+  for (const sh of SHRINE_DEFS) {
+    if (Math.hypot(x - sh.x, z - sh.z) < 4.4 + pad) return true;
+  }
+  for (const ws of WAYSTONES) {
+    if (Math.hypot(x - ws.x, z - ws.z) < 4.4 + pad) return true;
+  }
+  // All 10 Land Gather Nodes & Outdoor NPCs
+  const poiSpots = [
+    [-10, 38, 3.0],
+    [18, 4, 3.0],
+    [-52, -12, 3.0],
+    [-74, -34, 3.0],
+    [24, -10, 3.0],
+    [-17, 24, 3.0],
+    [22, 20, 3.0],
+    [46, -14, 3.0],
+    [-58, -38, 3.0],
+    [52, -36, 3.0],
+    [-64, -10, 3.2],
+    [-48, -44, 3.2]
+  ];
+  for (const [px, pz, r] of poiSpots) {
+    if (Math.hypot(x - px, z - pz) < r + pad) return true;
+  }
+  return false;
+}
+
+export function buildTerrain() {
+  const seg = 96;
+  const geo = new THREE.PlaneGeometry(320, 320, seg, seg);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const col = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const y = getGroundHeight(x, z);
+    pos.setY(i, y);
+
+    const n = (Math.sin(x * 0.17) * Math.cos(z * 0.17) + Math.sin((x + z) * 0.09) + 2) * 0.25;
+    if (y < WATER_Y + 0.5) col.setHex(0x695f4a);
+    else if (z < -104) col.setHex(n > 0.5 ? 0x4b4043 : 0x3a3135);
+    else if (z < -56 && Math.abs(x) < 34) col.setHex(n > 0.5 ? 0xa99f8e : 0x958c7d);
+    else if (x > 36 && z < 6) col.setHex(n > 0.5 ? 0x5c4c40 : 0x493d35);
+    else if (x < -38 && z < 14) col.setHex(n > 0.5 ? 0x3c6940 : 0x2c5233);
+    else {
+      const onRoad =
+        (Math.abs(x) < 4.5 && z < 35 && z > -106) || (Math.abs(z + 2) < 4.2 && x > -68 && x < 68);
+      if (onRoad) col.setHex(n > 0.5 ? 0xa38d69 : 0x8f7a59);
+      else col.setHex(n > 0.58 ? 0x628546 : n > 0.34 ? 0x4e703b : 0x436032);
+    }
+    colors[i * 3] = col.r;
+    colors[i * 3 + 1] = col.g;
+    colors[i * 3 + 2] = col.b;
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const terrain = new THREE.Mesh(
+    geo,
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: TEX.terrainDetail,
+        normalMap: TEX.terrainNormal,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughnessMap: TEX.terrainRough,
+        roughness: 0.92,
+        metalness: 0.02
+      }),
+      { rimStrength: 0.14, celBlend: 0.34, shadowLift: 0.14 }
+    )
+  );
+  terrain.receiveShadow = true;
+  overworldGroup.add(terrain);
+
+  // Hand-laid Bakseok Flagstone Miryang Village Square + Carved Granite Curb Ring (rain-reactive PBR!)
+  const cobbleMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      map: TEX.cobble,
+      normalMap: TEX.cobbleNormal,
+      normalScale: new THREE.Vector2(1.05, 1.05),
+      roughnessMap: TEX.cobbleRough,
+      roughness: 0.86,
+      metalness: 0.06
+    }),
+    { rimStrength: 0.14, celBlend: 0.32 }
+  );
+  cobbleMatRef = cobbleMat;
+  const plazaY = getGroundHeight(0, 22);
+  const squarePlaza = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 11.9, 0.14, 40), cobbleMat);
+  squarePlaza.position.set(0, plazaY + 0.03, 22);
+  squarePlaza.receiveShadow = true;
+  overworldGroup.add(squarePlaza);
+
+  const stoneSlabMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      map: TEX.stone,
+      normalMap: TEX.stoneNormal,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughnessMap: TEX.stoneRough,
+      roughness: 0.84,
+      metalness: 0.05
+    }),
+    { rimStrength: 0.16, celBlend: 0.32 }
+  );
+  stoneSlabMatRef = stoneSlabMat;
+
+  // Carved Granite Curb Rim edging Miryang Town Circle cleanly into the turf
+  const plazaCurb = new THREE.Mesh(new THREE.TorusGeometry(11.65, 0.24, 8, 48), stoneSlabMat);
+  plazaCurb.rotation.x = Math.PI / 2;
+  plazaCurb.scale.set(1, 1, 0.45);
+  plazaCurb.position.set(0, plazaY + 0.08, 22);
+  plazaCurb.receiveShadow = true;
+  overworldGroup.add(plazaCurb);
+
+  // Stepping-Stone Walkway north from Miryang Plaza (Instanced!)
+  const slabDummy = new THREE.Object3D();
+  const slabInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.65, 0.1, 1.48), stoneSlabMat, 22);
+  let sli = 0;
+  for (let z = 10; z >= -52 && sli < 22; z -= 3.2) {
+    const sy = getGroundHeight(0, z);
+    slabDummy.position.set(Math.sin(z * 0.2) * 0.22, sy + 0.04, z);
+    slabDummy.rotation.set(0, Math.sin(z * 0.45) * 0.06, 0);
+    slabDummy.updateMatrix();
+    slabInst.setMatrixAt(sli++, slabDummy.matrix);
+  }
+  slabInst.count = sli;
+  slabInst.receiveShadow = true;
+  overworldGroup.add(slabInst);
+
+  // Gyeongbok Palace Ceremonial Stone Courtyard & Royal Eodo Walkway
+  const palFloor = new THREE.Mesh(new THREE.BoxGeometry(34, 0.14, 34), cobbleMat);
+  palFloor.position.set(0, getGroundHeight(0, -78) + 0.03, -78);
+  palFloor.receiveShadow = true;
+  overworldGroup.add(palFloor);
+
+  const eodo = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.18, 32), stoneSlabMat);
+  eodo.position.set(0, getGroundHeight(0, -76) + 0.05, -76);
+  eodo.receiveShadow = true;
+  overworldGroup.add(eodo);
+
+  // Custom GLSL Miryang River Water Plane (Fresnel reflection, anime caustics, ripples, foam & sun glints)
+  waterUniforms = {
+    uTime: { value: 0 },
+    uSkyColor: { value: new THREE.Color(0x9fc8de) },
+    uSunDir: { value: new THREE.Vector3(0.4, 0.7, -0.3).normalize() },
+    uSunColor: { value: new THREE.Color(0xffe9b5) },
+    uFogColor: { value: new THREE.Color(0x8faec0) },
+    uFogDensity: { value: 0.0068 }
+  };
+  const water = new THREE.Mesh(
+    new THREE.PlaneGeometry(52, 320, 12, 36),
+    new THREE.ShaderMaterial({
+      uniforms: waterUniforms,
+      vertexShader: WATER_VERT,
+      fragmentShader: WATER_FRAG,
+      transparent: true,
+      depthWrite: false
+    })
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(-34.5, WATER_Y, 0);
+  overworldGroup.add(water);
+
+  // Sculpted Continuous Multi-Ridged Joseon Sansuhwa Mountain Ranges
+  function buildMountainRing(innerR, outerR, baseH, maxH, segsA, segsR, lowHex, midHex, peakHex, seed) {
+    const geoM = new THREE.PlaneGeometry(1, 1, segsA, segsR);
+    const pM = geoM.attributes.position;
+    const cols = new Float32Array(pM.count * 3);
+    const cLow = new THREE.Color(lowHex);
+    const cMid = new THREE.Color(midHex);
+    const cPeak = new THREE.Color(peakHex);
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < pM.count; i++) {
+      const u = pM.getX(i) + 0.5;
+      const v = pM.getY(i) + 0.5;
+      const ang = u * Math.PI * 2;
+      const rad = THREE.MathUtils.lerp(innerR, outerR, v);
+      const ridgeEnv = Math.sin(v * Math.PI);
+      const sharpEnv = Math.pow(ridgeEnv, 0.85);
+      const w1 = Math.sin(ang * 5 + seed) * 0.42 + Math.cos(ang * 9 - seed * 1.4) * 0.28;
+      const w2 = Math.sin(ang * 17 + seed * 2.1 + v * 3.5) * 0.19 + Math.cos(ang * 29 - v * 5.2) * 0.11;
+      const crag = Math.abs(Math.sin(ang * 11 + seed * 0.7)) * 0.35;
+      const hNorm = Math.max(0, 0.34 + w1 * 0.48 + w2 * 0.38 + crag * 0.35);
+      const y = -5 + sharpEnv * (baseH + hNorm * maxH);
+      const jitterR = rad + Math.sin(ang * 13 + seed) * 5.5 * ridgeEnv;
+
+      pM.setXYZ(i, Math.cos(ang) * jitterR, y, Math.sin(ang) * jitterR);
+
+      const tH = Math.max(0, Math.min(1, (y + 3) / (baseH + maxH * 0.9)));
+      if (tH < 0.52) tmp.copy(cLow).lerp(cMid, tH / 0.52);
+      else tmp.copy(cMid).lerp(cPeak, (tH - 0.52) / 0.48);
+      cols[i * 3] = tmp.r;
+      cols[i * 3 + 1] = tmp.g;
+      cols[i * 3 + 2] = tmp.b;
+    }
+    geoM.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geoM.computeVertexNormals();
+    const matM = applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.92,
+        metalness: 0.02,
+        side: THREE.DoubleSide
+      }),
+      { rimStrength: 0.24, celBlend: 0.36, shadowLift: 0.22 }
+    );
+    return new THREE.Mesh(geoM, matM);
+  }
+
+  const innerMountains = buildMountainRing(142, 186, 12, 34, 96, 7, 0x2e4f3e, 0x45605b, 0x869ba3, 1.3);
+  const outerMountains = buildMountainRing(178, 232, 22, 54, 96, 7, 0x263d50, 0x425b74, 0x9cb5cc, 4.7);
+  overworldGroup.add(innerMountains, outerMountains);
+}
+
+export function updateGroundAndWater(dt) {
+  const wb = getWeatherBlend();
+  const stormBlend = Math.min(1, wb.rain + wb.ashstorm);
+  windUniform.value += dt * (1.0 + stormBlend * 0.85);
+
+  if (waterUniforms) {
+    waterUniforms.uTime.value += dt;
+    if (skyUniforms) {
+      waterUniforms.uSkyColor.value.copy(skyUniforms.uHorizon.value);
+      waterUniforms.uSunDir.value.copy(skyUniforms.uSunDir.value);
+      waterUniforms.uSunColor.value.copy(skyUniforms.uSunColor.value);
+    }
+    if (scene?.fog) {
+      waterUniforms.uFogColor.value.copy(scene.fog.color);
+      waterUniforms.uFogDensity.value = scene.fog.density;
+    }
+  }
+
+  const targetRough = 0.86 - wb.rainWetness * 0.58;
+  if (cobbleMatRef) cobbleMatRef.roughness += (targetRough - cobbleMatRef.roughness) * Math.min(1, dt * 1.8);
+  if (stoneSlabMatRef) stoneSlabMatRef.roughness += (targetRough - stoneSlabMatRef.roughness) * Math.min(1, dt * 1.8);
+
+  TEX.water.offset.y -= dt * 0.14;
+  TEX.waterBump.offset.y -= dt * 0.14;
+}

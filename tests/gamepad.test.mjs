@@ -125,3 +125,75 @@ test('Gamepad connection, analog deadzone, edge-triggered combat actions, Ultima
   assert.equal(gpMove.dx, 0);
   assert.equal(gpMove.dy, 0);
 });
+
+test('Souls-like preset remaps RB/X/LT+RT, applies camSens & invertY, and scales rumbleIntensity', () => {
+  const calls = [];
+  const rumbleCalls = [];
+  initGamepad({
+    doAttack: () => calls.push('attack'),
+    doDodge: () => calls.push('dodge'),
+    doParry: () => calls.push('parry'),
+    doUltimate: () => calls.push('ultimate'),
+    doCompanionAssist: () => calls.push('ally'),
+    doSkill: () => {},
+    useElixir: () => {},
+    swapWeapons: () => {},
+    toggleStance: () => {},
+    toggleLockOn: () => {},
+    triggerInteraction: () => {},
+    triggerGuidingWind: () => {},
+    openModal: () => {},
+    closeModal: () => {},
+    closeDialogue: () => {},
+    togglePhotoMode: () => {},
+    stopFishing: () => {}
+  });
+
+  state.started = true;
+  state.paused = false;
+  state.photoMode = false;
+  state.settings.controlScheme = 'souls';
+  state.settings.camSens = 1.8;
+  state.settings.invertY = true;
+  state.settings.rumbleIntensity = 0.5;
+  state.cam.yaw = 0;
+  state.cam.pitch = 0.55;
+
+  // Connect cleanly on idle frame (clears any chordLockTimer from prior test)
+  mockPad = makePad([], [0, 0, 0, 0], rumbleCalls);
+  updateGamepad(0.3);
+
+  // Souls-like: RB (5) attacks, X (2) summons Companion Assist, right stick Y=+1 decreases pitch when invertY=true
+  mockPad = makePad([2, 5], [0, 0, 1.0, 1.0], rumbleCalls);
+  updateGamepad(0.1);
+  assert.deepEqual(calls, ['attack', 'ally']);
+  assert.ok(state.cam.yaw < -0.30, `Expected faster yaw with 1.8x camSens (got ${state.cam.yaw})`);
+  assert.ok(state.cam.pitch < 0.55, `Expected inverted Y pitch to decrease on positive RS-Y (got ${state.cam.pitch})`);
+
+  // LT+RT (6+7) unleashes Ultimate in Souls-like
+  calls.length = 0;
+  mockPad = makePad([], [0, 0, 0, 0], rumbleCalls);
+  updateGamepad(0.3);
+  mockPad = makePad([6, 7], [0, 0, 0, 0], rumbleCalls);
+  updateGamepad(0.016);
+  assert.deepEqual(calls, ['ultimate']);
+
+  // Rumble scales by 50% and turns completely off at 0%
+  assert.equal(triggerGamepadRumble(0.8, 0.4, 100), true);
+  assert.equal(rumbleCalls.length, 1);
+  assert.ok(Math.abs(rumbleCalls[0].params.strongMagnitude - 0.4) < 1e-6);
+  assert.ok(Math.abs(rumbleCalls[0].params.weakMagnitude - 0.2) < 1e-6);
+
+  state.settings.rumbleIntensity = 0;
+  assert.equal(triggerGamepadRumble(1.0, 1.0, 100), false);
+  assert.equal(rumbleCalls.length, 1);
+
+  // Restore defaults
+  state.settings.controlScheme = 'action';
+  state.settings.camSens = 1.0;
+  state.settings.invertY = false;
+  state.settings.rumbleIntensity = 1.0;
+  mockPad = null;
+  updateGamepad(0.016);
+});
+
