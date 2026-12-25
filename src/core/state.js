@@ -96,6 +96,15 @@ export const state = {
   activeDungeon: null,
   dungeonReturn: { x: 0, z: 26 },
   bonds: { seoyeon: 20, jang: 15, jinho: 15, yihwan: 10, yoon: 15 },
+  greetedVillagers: [],
+  rapport: {
+    giftedDay: {},
+    lastGiftMat: {},
+    counseledDay: {},
+    assistDay: {},
+    knownTastes: {},
+    deeds: { seoyeon: 0, jang: 0, jinho: 0, yoon: 0, yihwan: 0 }
+  },
   standing: { village: 10, court: 0 },
   skillPoints: 1,
   skillsUnlocked: {},
@@ -197,6 +206,10 @@ export const state = {
     combo: 0,
     comboTimer: 0,
     atkCd: 0,
+    atkDur: 0.34,
+    atkKind: null,
+    atkSpin: 0,
+    atkHop: 0,
     bowAnim: 0,
     dodgeTimer: 0,
     dodgeCd: 0,
@@ -211,7 +224,7 @@ export const state = {
     animTime: 0,
     moving: false
   },
-  cam: { yaw: 0.0, pitch: 0.42, dist: 11.2, shake: 0, zoomPulse: 0 },
+  cam: { yaw: 0.0, pitch: 0.42, dist: 11.2, shake: 0, zoomPulse: 0, fovPunch: 0 },
   cinematicCam: null,
   region: 'Miryang Village'
 };
@@ -227,6 +240,86 @@ export function getBondTier(affinity = 0) {
   if (affinity >= 45) return { tier: 3, label: 'Trusted Ally', kr: '신뢰' };
   if (affinity >= 20) return { tier: 2, label: 'Acquaintance', kr: '안면' };
   return { tier: 1, label: 'Stranger', kr: '초면' };
+}
+
+// Current Joseon in-game day counter (resets daily gift/counsel limits genuinely as 24h elapse!)
+export function getInGameDayIndex() {
+  return Math.floor(((state.totalHoursElapsed || 0) + 8.5) / 24);
+}
+
+export function ensureRapportState() {
+  if (!state.rapport) {
+    state.rapport = {
+      giftedDay: {},
+      lastGiftMat: {},
+      counseledDay: {},
+      assistDay: {},
+      knownTastes: {},
+      deeds: { seoyeon: 0, jang: 0, jinho: 0, yoon: 0, yihwan: 0 }
+    };
+  }
+  state.rapport.giftedDay = state.rapport.giftedDay || {};
+  state.rapport.lastGiftMat = state.rapport.lastGiftMat || {};
+  state.rapport.counseledDay = state.rapport.counseledDay || {};
+  state.rapport.assistDay = state.rapport.assistDay || {};
+  state.rapport.knownTastes = state.rapport.knownTastes || {};
+  state.rapport.deeds = Object.assign({ seoyeon: 0, jang: 0, jinho: 0, yoon: 0, yihwan: 0 }, state.rapport.deeds || {});
+  if (!Array.isArray(state.greetedVillagers)) state.greetedVillagers = [];
+  return state.rapport;
+}
+
+export function recordCompanionDeed(compId, count = 1) {
+  const rap = ensureRapportState();
+  rap.deeds[compId] = (rap.deeds[compId] || 0) + count;
+  return rap.deeds[compId];
+}
+
+// Trust Gate invariant: idle gifting or flattery alone can NEVER max out a companion — players must earn Inyeon Events & Deeds!
+export function getCompanionGateInfo(compId) {
+  const rap = ensureRapportState();
+  const deeds = rap.deeds[compId] || 0;
+  const ev1Done = state.bondEventsDone.includes(`${compId}_30`);
+  const ev2Done = state.bondEventsDone.includes(`${compId}_60`);
+
+  if (!ev1Done || deeds < 1) {
+    const reqs = [];
+    if (!ev1Done) reqs.push('1st Inyeon Event (at 30)');
+    if (deeds < 1) reqs.push('1 Companion Deed');
+    return { cap: 44, lockedTier: 'Trusted Ally (45)', reqText: reqs.join(' + '), deeds, nextDeeds: 1 };
+  }
+  if (!ev2Done || deeds < 2) {
+    const reqs = [];
+    if (!ev2Done) reqs.push('2nd Inyeon Event (at 60)');
+    if (deeds < 2) reqs.push(`2 Companion Deeds (${deeds}/2)`);
+    return { cap: 69, lockedTier: 'Sworn Confidant (70)', reqText: reqs.join(' + '), deeds, nextDeeds: 2 };
+  }
+  if (deeds < 3) {
+    return { cap: 99, lockedTier: 'Soulbound Inyeon (100)', reqText: `3 Companion Deeds (${deeds}/3)`, deeds, nextDeeds: 3 };
+  }
+  return { cap: 100, lockedTier: null, reqText: null, deeds, nextDeeds: 3 };
+}
+
+export function addCompanionBond(compId, rawDelta, source = 'general') {
+  ensureRapportState();
+  const cur = state.bonds[compId] || 0;
+  if (rawDelta < 0) {
+    const next = Math.max(0, cur + rawDelta);
+    state.bonds[compId] = next;
+    recalcStats();
+    return { applied: next - cur, cappedReason: null, newAff: next };
+  }
+  const gate = getCompanionGateInfo(compId);
+  const maxAllowed = Math.max(cur, gate.cap);
+  const next = Math.min(maxAllowed, cur + rawDelta);
+  state.bonds[compId] = next;
+  recalcStats();
+  const wasCapped = cur + rawDelta > maxAllowed && gate.cap < 100;
+  return {
+    applied: next - cur,
+    cappedReason: wasCapped ? `Trust capped at ${gate.cap} — fulfill ${gate.reqText} to reach ${gate.lockedTier}!` : null,
+    newAff: next,
+    source
+  };
 }
 
 export function getActiveSetBonuses() {
@@ -494,6 +587,8 @@ export function saveGame() {
       waystones: state.waystones,
       dungeonsCleared: state.dungeonsCleared,
       bonds: state.bonds,
+      greetedVillagers: state.greetedVillagers,
+      rapport: state.rapport,
       standing: state.standing,
       skillPoints: state.skillPoints,
       skillsUnlocked: state.skillsUnlocked,
@@ -555,6 +650,15 @@ export function loadGame() {
     state.waystones = d.waystones || { ws_miryang: true };
     state.dungeonsCleared = d.dungeonsCleared || {};
     state.bonds = Object.assign({ seoyeon: 20, jang: 15, jinho: 15, yihwan: 10, yoon: 15 }, d.bonds || {});
+    state.greetedVillagers = Array.isArray(d.greetedVillagers) ? d.greetedVillagers : [];
+    state.rapport = {
+      giftedDay: d.rapport?.giftedDay || {},
+      lastGiftMat: d.rapport?.lastGiftMat || {},
+      counseledDay: d.rapport?.counseledDay || {},
+      assistDay: d.rapport?.assistDay || {},
+      knownTastes: d.rapport?.knownTastes || {},
+      deeds: Object.assign({ seoyeon: 0, jang: 0, jinho: 0, yoon: 0, yihwan: 0 }, d.rapport?.deeds || {})
+    };
     state.standing = Object.assign({ village: 10, court: 0 }, d.standing || {});
     state.skillPoints = d.skillPoints ?? 1;
     state.skillsUnlocked = d.skillsUnlocked || {};

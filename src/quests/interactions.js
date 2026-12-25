@@ -138,19 +138,22 @@ export function triggerInteraction() {
     npc.waitTimer = 5.0;
     const focus = { x: npc.x, y: (npc.y || 0) + 1.45, z: npc.z, facing: npc.facing };
     const text = getAmbientNpcDialogueText(npc);
+    const alreadyGreeted = Array.isArray(state.greetedVillagers) && state.greetedVillagers.includes(npc.id);
     const greetAction = {
-      label: npc.greeted ? 'SHARE A WARM NOD' : 'OFFER KIND WORDS',
+      label: alreadyGreeted ? 'SHARE A WARM NOD' : 'OFFER KIND WORDS',
       primary: true,
       fn: () => {
         playSfx('chime');
-        if (!npc.greeted) {
+        if (!Array.isArray(state.greetedVillagers)) state.greetedVillagers = [];
+        if (!state.greetedVillagers.includes(npc.id)) {
+          state.greetedVillagers.push(npc.id);
           npc.greeted = true;
           state.standing.village += 1;
-          toast(`${npc.name} smiles warmly. (+1 Miryang Village Trust)`, '#7ee0c3');
+          toast(`${npc.name} remembers your kindness. (+1 Miryang Village Trust · ${state.greetedVillagers.length}/10 townsfolk met)`, '#7ee0c3');
           notifyHudUpdate();
           saveGame();
         } else {
-          toast(`${npc.name} bows cheerfully in return.`, '#7ee0c3');
+          toast(`${npc.name} bows cheerfully in return. (Earn more trust via Clinic Triage, Bounties & Requests!)`, '#c9b898');
         }
         closeDialogue();
       }

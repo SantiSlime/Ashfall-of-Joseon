@@ -1,6 +1,6 @@
 import { MATS } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
-import { gainXp, notifyHudUpdate, saveGame, state } from '../core/state.js';
+import { addCompanionBond, gainXp, notifyHudUpdate, recordCompanionDeed, saveGame, state } from '../core/state.js';
 import { toast } from '../ui/notifications.js';
 
 export const BOUNTY_DEFS = [
@@ -78,6 +78,8 @@ export function claimBounty(bountyId) {
   const goldGain = Math.round(def.reward.gold * ngBonus);
   state.gold += goldGain;
   state.standing.village += 4;
+  recordCompanionDeed('jinho', 1);
+  const bondRes = addCompanionBond('jinho', 6, 'deed');
   Object.entries(def.reward.mats || {}).forEach(([k, v]) => {
     state.materials[k] = (state.materials[k] || 0) + v;
   });
@@ -87,7 +89,8 @@ export function claimBounty(bountyId) {
   const matSummary = Object.entries(def.reward.mats || {})
     .map(([k, v]) => `${MATS[k].icon}+${v}`)
     .join(' ');
-  toast(`Bounty Claimed: +${goldGain} 냥 · ${matSummary}`, '#fbbf24');
+  toast(`Bounty Claimed: +${goldGain} 냥 · ${matSummary} · +${bondRes.applied} Jin-ho Bond`, '#fbbf24');
+  if (bondRes.cappedReason) toast(bondRes.cappedReason, '#fbbf24');
   notifyHudUpdate();
   saveGame();
   return true;

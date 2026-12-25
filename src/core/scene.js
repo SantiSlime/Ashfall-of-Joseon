@@ -599,6 +599,13 @@ export function handleResize() {
   }
 }
 
+const _tmpLerpColor = new THREE.Color();
+let _timeTextEl = null;
+let _timePhaseEl = null;
+let _timeIconEl = null;
+let _lastTimeText = '';
+let _lastTimePhase = '';
+
 export function updateDayNight(dt) {
   cloudTime += dt;
   if (skyUniforms) skyUniforms.uTime.value = cloudTime;
@@ -631,12 +638,23 @@ export function updateDayNight(dt) {
     iconKey = 'dusk';
   }
   const activeKey = state.activeDungeon ? 'vault' : iconKey;
+  const timeStr = `${hh}:${mm}`;
+  const phaseStr = state.activeDungeon ? 'Vault' : phase;
 
-  document.getElementById('time-text').textContent = `${hh}:${mm}`;
-  document.getElementById('time-phase').textContent = state.activeDungeon ? 'Vault' : phase;
-  const tiEl = document.getElementById('time-icon');
-  if (tiEl && tiEl.dataset.iconKey !== activeKey) {
-    tiEl.dataset.iconKey = activeKey;
+  if (!_timeTextEl) _timeTextEl = document.getElementById('time-text');
+  if (!_timePhaseEl) _timePhaseEl = document.getElementById('time-phase');
+  if (!_timeIconEl) _timeIconEl = document.getElementById('time-icon');
+
+  if (_timeTextEl && _lastTimeText !== timeStr) {
+    _lastTimeText = timeStr;
+    _timeTextEl.textContent = timeStr;
+  }
+  if (_timePhaseEl && _lastTimePhase !== phaseStr) {
+    _lastTimePhase = phaseStr;
+    _timePhaseEl.textContent = phaseStr;
+  }
+  if (_timeIconEl && _timeIconEl.dataset.iconKey !== activeKey) {
+    _timeIconEl.dataset.iconKey = activeKey;
     const svgs = {
       day: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f6d58e" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4.5" fill="#f6d58e" fill-opacity="0.38"/><path d="M12 2.5V5M12 19V21.5M2.5 12H5M19 12H21.5M5.3 5.3L7.1 7.1M16.9 16.9L18.7 18.7M18.7 5.3L16.9 7.1M7.1 16.9L5.3 18.7"/></svg>',
       dawn: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f7b28b" stroke-width="1.9" stroke-linecap="round"><path d="M4 17H20"/><path d="M7.5 17A4.5 4.5 0 0 1 16.5 17" fill="#f7b28b" fill-opacity="0.35"/><path d="M12 6.5V9M6.2 10.2L7.8 11.8M17.8 10.2L16.2 11.8"/></svg>',
@@ -644,7 +662,7 @@ export function updateDayNight(dt) {
       night: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c8dcff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 13.8A7.5 7.5 0 1 1 10.2 4.5a6 6 0 0 0 9.3 9.3z" fill="#c8dcff" fill-opacity="0.28"/><circle cx="17.5" cy="6.5" r="1" fill="#fff4cf" stroke="none"/></svg>',
       vault: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7H20M6 10.5H18M8 7V20M16 7V20M12 7V10.5"/></svg>'
     };
-    tiEl.innerHTML = svgs[activeKey] || svgs.day;
+    _timeIconEl.innerHTML = svgs[activeKey] || svgs.day;
   }
 
   // Texel-snap shadow frustum center to eliminate shadow-edge shimmer while moving or orbiting
@@ -739,13 +757,13 @@ export function updateDayNight(dt) {
   skyUniforms.uNight.value = THREE.MathUtils.lerp(skyUniforms.uNight.value, nightFactor, 0.04);
 
   animeLightUniforms.uAnimeSunDir.value.copy(skyUniforms.uSunDir.value);
-  animeLightUniforms.uAnimeRimTint.value.lerp(new THREE.Color(rimHex), 0.05);
-  animeLightUniforms.uAnimeShadowTint.value.lerp(new THREE.Color(shadowHex), 0.05);
+  animeLightUniforms.uAnimeRimTint.value.lerp(_tmpLerpColor.setHex(rimHex), 0.05);
+  animeLightUniforms.uAnimeShadowTint.value.lerp(_tmpLerpColor.setHex(shadowHex), 0.05);
 
   if (sunbeamUniforms && sunbeamGroup) {
     const rainDim = state.weather === 'rain' || state.weather === 'ashstorm' ? 0.2 : 1.0;
     sunbeamUniforms.uOpacity.value = THREE.MathUtils.lerp(sunbeamUniforms.uOpacity.value, beamOpacity * rainDim, 0.05);
-    sunbeamUniforms.uColor.value.lerp(new THREE.Color(beamHex), 0.05);
+    sunbeamUniforms.uColor.value.lerp(_tmpLerpColor.setHex(beamHex), 0.05);
     sunbeamGroup.visible = sunbeamUniforms.uOpacity.value > 0.008;
   }
 

@@ -7,11 +7,19 @@ import { triggerBossAoePattern } from '../bosses/bossPhases.js';
 import { createEnemyMesh } from '../models/enemyBuilder.js';
 import { resolveWorldCollision } from '../world/collision.js';
 import { getTerrainHeight } from '../world/topography.js';
-import { updateBossHud, updateParryAlert } from '../ui/hud.js';
 import { spawnEnemyProjectile, spawnSlashVfx } from './vfx.js';
 
 export const overworldEnemies = [];
 export const dungeonEnemies = [];
+
+let enemyHudHooks = {
+  updateBossHud: null,
+  updateParryAlert: null
+};
+
+export function registerEnemyHudHooks(hooks) {
+  enemyHudHooks = { ...enemyHudHooks, ...hooks };
+}
 
 export function getActiveEnemies() {
   return state.activeDungeon ? dungeonEnemies : overworldEnemies;
@@ -75,10 +83,21 @@ export function spawnDungeonEnemies(mobs, boss) {
 }
 
 export function clearDungeonEnemies() {
+  const geos = new Set();
+  const mats = new Set();
   while (dungeonEnemies.length) {
     const e = dungeonEnemies.pop();
-    dungeonGroup.remove(e.rig.root);
+    if (e.rig?.root) {
+      e.rig.root.traverse((obj) => {
+        if (obj.geometry && !obj.geometry.userData?._shared) geos.add(obj.geometry);
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m && !m.userData?._shared && mats.add(m));
+        else if (obj.material && !obj.material.userData?._shared) mats.add(obj.material);
+      });
+      dungeonGroup.remove(e.rig.root);
+    }
   }
+  geos.forEach((g) => g.dispose());
+  mats.forEach((m) => m.dispose());
 }
 
 let prologueDummy = null;
@@ -271,7 +290,6 @@ export function syncDefeatedBosses() {
       e.rig.root.visible = false;
     } else if (e.isBoss && state.storyStep === 0) {
       // Restore bosses cleanly on New Game+ cycle reset
-      const ngMult = 1 + (state.ngPlus || 0) * 0.48;
       e.dead = false;
       e.maxHp = Math.round(e.maxHp * (state.ngPlus > 0 ? 1.15 : 1));
       e.hp = e.maxHp;
@@ -281,7 +299,6 @@ export function syncDefeatedBosses() {
       e.rig.root.rotation.x = 0;
       e.rig.root.visible = true;
       e.aiState = 'idle';
-      void ngMult;
     }
   }
 }
@@ -806,6 +823,6 @@ export function updateEnemies(dt, onDamagePlayer) {
     e.rig.root.rotation.y = e.facing;
   }
 
-  updateParryAlert(anyParryAlert);
-  updateBossHud(activeBoss);
+  if (enemyHudHooks.updateParryAlert) enemyHudHooks.updateParryAlert(anyParryAlert);
+  if (enemyHudHooks.updateBossHud) enemyHudHooks.updateBossHud(activeBoss);
 }

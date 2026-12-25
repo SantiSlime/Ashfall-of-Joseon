@@ -1,10 +1,16 @@
 import * as THREE from 'three';
-import { camera } from '../core/scene.js';
 
 let bannerTimer = null;
+let notifCamera = null;
+const _popVec = new THREE.Vector3();
+
+export function registerNotificationCamera(cam) {
+  notifCamera = cam;
+}
 
 export function toast(msg, color = '#f0e2c8') {
   const wrap = document.getElementById('toast-wrap');
+  if (!wrap) return;
   const d = document.createElement('div');
   d.className = 'lacquer-panel';
   d.style.cssText = `padding:7px 14px; border-radius:8px; font-size:13px; color:${color}; text-align:center;`;
@@ -14,17 +20,22 @@ export function toast(msg, color = '#f0e2c8') {
 }
 
 export function showBanner(kr, en) {
-  document.getElementById('rb-kr').textContent = kr;
-  document.getElementById('rb-en').textContent = en;
+  const krEl = document.getElementById('rb-kr');
+  const enEl = document.getElementById('rb-en');
   const b = document.getElementById('region-banner');
+  if (!b) return;
+  if (krEl) krEl.textContent = kr;
+  if (enEl) enEl.textContent = en;
   b.classList.add('show');
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => b.classList.remove('show'), 3200);
 }
 
 export function popWorldText(x, y, z, text, color = '#fff', size = 16) {
+  if (!notifCamera) return;
   const labelLayer = document.getElementById('world-labels');
-  const v = new THREE.Vector3(x, y, z).project(camera);
+  if (!labelLayer) return;
+  const v = _popVec.set(x, y, z).project(notifCamera);
   if (v.z > 1) return;
   const el = document.createElement('div');
   el.className = 'dmg-pop';

@@ -1,11 +1,13 @@
 import { RARITY, rollItemAffix } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
 import {
+  addCompanionBond,
   emitPrologueEvent,
   gainXp,
   notifyAppearanceUpdate,
   notifyHudUpdate,
   recalcStats,
+  recordCompanionDeed,
   saveGame,
   state
 } from '../core/state.js';
@@ -79,13 +81,18 @@ export function craftRecipe(index, minigameBonus = 0, bonusMasteryXp = 0) {
       affix: rollItemAffix(rarity)
     };
     state.inventory.push(item);
+    recordCompanionDeed('jang', 1);
+    const jBond = addCompanionBond('jang', isMasterworkProc ? 6 : 4, 'deed');
     if ((r.id === 'r_hwando' || r.id === 'r_spear_iron' || r.id === 'r_bow_pine') && state.storyStep === 2) {
       advanceStory(3, `${r.name} forged! The Hongyegyo Bridge seal dissolves.`);
     }
     toast(
-      isMasterworkProc ? `Masterwork Craft! Forged ${item.name} (+22% stats)!` : `Crafted ${item.name}!`,
+      isMasterworkProc
+        ? `Masterwork Craft! Forged ${item.name} (+22% stats · +${jBond.applied} Jang Bond)!`
+        : `Crafted ${item.name}! (+${jBond.applied} Jang Bond)`,
       RARITY[item.rarity].color
     );
+    if (jBond.cappedReason) toast(jBond.cappedReason, '#fbbf24');
   }
 
   const masteryXp =

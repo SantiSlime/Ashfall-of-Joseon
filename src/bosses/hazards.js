@@ -9,10 +9,17 @@ import { getTerrainHeight } from '../world/topography.js';
 // Expanding crimson/ember ground AoE danger zones
 export const bossHazards = [];
 
+function disposeHazard(h) {
+  effectsGroup.remove(h.outer, h.fill);
+  h.outer.geometry?.dispose();
+  h.outer.material?.dispose();
+  h.fill.geometry?.dispose();
+  h.fill.material?.dispose();
+}
+
 export function clearBossHazards() {
   while (bossHazards.length) {
-    const h = bossHazards.pop();
-    effectsGroup.remove(h.outer, h.fill);
+    disposeHazard(bossHazards.pop());
   }
 }
 
@@ -66,7 +73,7 @@ export function updateBossHazards(dt, onDamagePlayer) {
         }
       }
       spawnSlashVfx(h.x, hy + 0.4, h.z, 0, h.radius, h.color);
-      effectsGroup.remove(h.outer, h.fill);
+      disposeHazard(h);
       bossHazards.splice(i, 1);
     }
   }

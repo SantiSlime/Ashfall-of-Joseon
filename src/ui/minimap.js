@@ -177,6 +177,8 @@ export function drawMinimap() {
   const ctx = getMinimapCtx();
   if (!ctx) return;
 
+  const canvasW = ctx.canvas.width || 312;
+  const dprScale = canvasW / 208;
   const W = 208;
   const cx = W / 2;
   const cy = W / 2;
@@ -189,6 +191,8 @@ export function drawMinimap() {
   const mapRot = rotateMap ? state.cam.yaw : 0;
   const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
 
+  ctx.save();
+  ctx.setTransform(dprScale, 0, 0, dprScale, 0, 0);
   ctx.clearRect(0, 0, W, W);
 
   // Clip everything inside circular lens
@@ -207,7 +211,7 @@ export function drawMinimap() {
 
   if (dg) {
     // Detailed Subterranean Dungeon Vault Schematic
-    const scale = 2.6;
+    const scale = 3.0;
     const rx = (dg.bounds.minX - p.x) * scale;
     const rz = (dg.bounds.minZ - p.z) * scale;
     const rw = (dg.bounds.maxX - dg.bounds.minX) * scale;
@@ -242,7 +246,7 @@ export function drawMinimap() {
     ctx.strokeStyle = 'rgba(246, 213, 142, 0.45)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(-p.x * scale, (daisZ - p.z) * scale, 6.5 * scale, 0, Math.PI * 2);
+    ctx.arc(-p.x * scale, (daisZ - p.z) * scale, 5.8 * scale, 0, Math.PI * 2);
     ctx.stroke();
 
     // Reliquary Chest (Gold Star Diamond)
@@ -271,11 +275,20 @@ export function drawMinimap() {
     }
   } else {
     // Detailed Overworld Pre-Baked Ink-Wash Base Layer
-    const scale = 1.45; // px per world meter on minimap
+    const scale = 1.62; // px per world meter on minimap (crisp glanceable local detail!)
     const base = ensureBaseMap();
     const [pbx, pbz] = worldToBase(p.x, p.z);
     const ratio = scale / BASE_PPM;
     ctx.drawImage(base, -pbx * ratio, -pbz * ratio, BASE_SIZE * ratio, BASE_SIZE * ratio);
+
+    // Subtle concentric Joseon tactical distance rings (25m & 50m)
+    ctx.strokeStyle = 'rgba(246, 213, 142, 0.11)';
+    ctx.lineWidth = 0.85;
+    for (const meters of [25, 50]) {
+      ctx.beginPath();
+      ctx.arc(0, 0, meters * scale, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Active Locked Story Talisman Barriers (dashed vermilion lines)
     ctx.save();
@@ -599,4 +612,5 @@ export function drawMinimap() {
       pill.textContent = `${reg.en} · ${distM}m`;
     }
   }
+  ctx.restore();
 }

@@ -236,3 +236,27 @@
     margin-bottom: 6px;
   }
 }
+
+/* Gamepad / Controller UI Focus Highlight */
+.gp-focus {
+  outline: 2.5px solid #fbbf24 !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.34), 0 0 18px rgba(126, 224, 195, 0.42) !important;
+  transform: scale(1.03);
+  transition: transform 0.1s ease, box-shadow 0.12s ease;
+  z-index: 4;
+}
+
+.gp-bind-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 5px 12px;
+  font-size: 11.5px;
+  color: var(--hanji-dim);
+}
+
+.gp-bind-grid strong {
+  color: var(--gold-bright);
+  font-family: 'Cinzel', serif;
+  font-size: 10.5px;
+}

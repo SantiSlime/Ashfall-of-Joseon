@@ -4,6 +4,7 @@ import './styles/main.css';
 import { startAmbientAudio, updateAmbientAudio } from './core/ambientAudio.js';
 import { playSfx } from './core/audio.js';
 import { updateGlobalClothWind, updateRigClothAndSprings } from './core/clothPhysics.js';
+import { gpMove, initGamepad, updateGamepad } from './core/gamepad.js';
 import { initInput, joy, keys } from './core/input.js';
 import { startMusic, updateMusic } from './core/music.js';
 import { camera, initScene, renderFrame, updateDayNight } from './core/scene.js';
@@ -42,6 +43,7 @@ import {
   buildEnemies,
   clearDungeonEnemies,
   getActiveEnemies,
+  registerEnemyHudHooks,
   spawnDungeonEnemies,
   syncDefeatedBosses,
   syncPrologueDummy,
@@ -83,6 +85,7 @@ import { syncFoundClues } from './quests/questSystem.js';
 import { STORY } from './quests/storyData.js';
 import {
   closeDialogue,
+  openCompanionCounsel,
   openDialogue,
   openEndingModal,
   registerNgPlusResetHook,
@@ -93,20 +96,23 @@ import {
   setupTitleScreen,
   showGameHud,
   togglePhotoMode,
+  updateBossHud,
   updateCombatContextHud,
   updateHud,
-  updateInteractButton
+  updateInteractButton,
+  updateParryAlert
 } from './ui/hud.js';
 import { drawMinimap } from './ui/minimap.js';
 import {
   closeModal,
   openModal,
   registerBondEventRunner,
+  registerCounselRunner,
   registerEndingModalOpener,
   registerModalNgPlusHook,
   registerPhotoModeHook
 } from './ui/modals.js';
-import { showBanner, toast } from './ui/notifications.js';
+import { registerNotificationCamera, showBanner, toast } from './ui/notifications.js';
 import { updateWorldTags } from './ui/worldLabels.js';
 import { buildAtmosphere, updateAtmosphere } from './world/atmosphere.js';
 import { resolveWorldCollision } from './world/collision.js';
@@ -122,6 +128,8 @@ import { buildWildlife, updateWildlife } from './world/wildlife.js';
 
 const smoothCamPos = new THREE.Vector3();
 const smoothCamLook = new THREE.Vector3();
+const _camGoalPos = new THREE.Vector3();
+const _camGoalLook = new THREE.Vector3();
 let camInit = false;
 let footstepTimer = 0;
 let prologueWalkDist = 0;
@@ -154,12 +162,14 @@ function boot() {
     updateHud
   });
   registerBondEventRunner(triggerBondEvent);
+  registerCounselRunner(openCompanionCounsel);
   registerEndingRunner(openEndingModal);
   registerEndingModalOpener(openEndingModal);
   registerPhotoModeHook(togglePhotoMode);
   registerBountyKillHook(recordBountyKill);
   registerNgPlusResetHook(resetWorldForNgPlus);
   registerModalNgPlusHook(resetWorldForNgPlus);
+  registerEnemyHudHooks({ updateBossHud, updateParryAlert });
   registerDungeonHooks({
     spawnDungeonEnemies,
     clearDungeonEnemies,
@@ -170,6 +180,7 @@ function boot() {
   });
 
   const { canvas } = initScene();
+  registerNotificationCamera(camera);
 
   buildTerrain();
   buildFoliageAndNature();
@@ -216,7 +227,7 @@ function boot() {
     });
   }
 
-  initInput(canvas, {
+  const inputHandlers = {
     doAttack,
     doDodge,
     doParry,
@@ -237,7 +248,9 @@ function boot() {
     closeDialogue,
     stopFishing,
     isMinigameActive: isFishingActive
-  });
+  };
+  initInput(canvas, inputHandlers);
+  initGamepad(inputHandlers);
 
   function launchGameplay(bannerKr, bannerEn, autoWind = false) {
     recalcStats();
@@ -303,6 +316,8 @@ function boot() {
     const dt = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
 
+    // Poll W3C Gamepad API every frame so Title, Intro, Dialogue, Modals, Mini-games & Combat all respond natively!
+    updateGamepad(dt);
     updateFishing(dt);
     updateDayNight(dt);
     updateAtmosphere(dt, now * 0.001);
@@ -355,8 +370,8 @@ function boot() {
       updateAshHeat(dt);
 
       // Camera-relative movement with fluid momentum & shortest-arc turning (+Z facing)
-      let ix = joy.dx;
-      let iz = joy.dy;
+      let ix = joy.dx + gpMove.dx;
+      let iz = joy.dy + gpMove.dy;
       if (keys.KeyW || keys.ArrowUp) iz -= 1;
       if (keys.KeyS || keys.ArrowDown) iz += 1;
       if (keys.KeyA || keys.ArrowLeft) ix -= 1;
@@ -496,28 +511,53 @@ function boot() {
       let rWristX = 0.06, rWristZ = 0;
       let bowYaw = 0, bowRoll = -0.06, bowPitchOffset = 0.16;
       let bowPull = 0, bowShowArrow = false;
+      let atkVisualHop = 0;
+      let atkVisualSpin = 0;
       const wm = playerRig.weaponMeshes;
 
-      if (p.bowAnim > 0 && wClass === 'gakgung') {
-        // Authentic Joseon Gungdo Archery Draw Stance: Coiled hips + sideways chest, VERTICAL horn bow & crisp release recoil!
-        const drawT = Math.min(1, p.bowAnim / 0.36);
+      // Compute normalized attack progress across any combo/skill/ultimate duration
+      const atkDur = Math.max(0.18, p.atkDur || 0.34);
+      const rawAtkT = p.atkCd > 0 ? Math.max(0, Math.min(1, 1 - p.atkCd / atkDur)) : 0;
+      const tAtk = rawAtkT < 0.15 ? (rawAtkT / 0.15) * 0.06 : 0.06 + (1 - Math.pow(1 - (rawAtkT - 0.15) / 0.85, 3.0)) * 0.94;
+      if (p.atkCd > 0.01) {
+        if (p.atkHop > 0) atkVisualHop = Math.sin(rawAtkT * Math.PI) * p.atkHop;
+        if (p.atkSpin) atkVisualSpin = tAtk * p.atkSpin;
+      }
+
+      if (p.atkCd > 0.02 && p.atkKind === 'skill_lotus') {
+        // Hovering Joseon Lotus Purification Mudra — serene levitation + outward blooming palms!
+        const bloom = Math.sin(rawAtkT * Math.PI);
+        hipRotX = -0.08 * bloom;
+        chestRotX = -0.14 * bloom;
+        chestRotY = Math.sin(rawAtkT * Math.PI * 2) * 0.12;
+        lArmX = -1.25 - bloom * 0.38; lArmY = 0.35 + bloom * 0.45; lArmZ = 0.42 + bloom * 0.55;
+        lForeX = -0.62 + bloom * 0.42;
+        rArmX = -1.25 - bloom * 0.38; rArmY = -0.35 - bloom * 0.45; rArmZ = -0.42 - bloom * 0.55;
+        rForeX = -0.62 + bloom * 0.42;
+        headRotX = -0.18 * bloom;
+      } else if (p.bowAnim > 0 && wClass === 'gakgung') {
+        // Authentic Joseon Gungdo Archery Draw Stance + Dramatic Vaulting Finisher / Rain of Nine Arrows Zenith Pose!
+        const bowMax = p.atkKind === 'ult_bow' ? 0.62 : p.atkKind === 'bow_fin' ? 0.46 : 0.34;
+        const drawT = Math.min(1, p.bowAnim / bowMax);
         const snapDraw = 1 - Math.pow(1 - drawT, 2.4);
-        hipRotY = -0.14;
+        const isVault = p.atkKind === 'bow_fin' || p.atkKind === 'ult_bow';
+        hipRotY = -0.16;
+        hipRotX = isVault ? -0.14 * Math.sin(rawAtkT * Math.PI) : 0;
         hipRotZ = 0;
-        chestRotY = -0.28;
-        chestRotX = -0.02;
+        chestRotY = -0.32;
+        chestRotX = isVault ? -0.22 * Math.sin(rawAtkT * Math.PI) : -0.02;
         chestRotZ = 0;
-        headRotY = 0.42;
-        lArmX = -1.52; lArmY = 0.28; lArmZ = 0.04;
+        headRotY = 0.44;
+        lArmX = isVault ? -1.78 : -1.52; lArmY = 0.28; lArmZ = 0.04;
         lForeX = -0.04;
-        rArmX = -1.32; rArmY = -0.34; rArmZ = -0.22;
-        rForeX = -0.70 - snapDraw * 0.62; rForeZ = -0.34;
-        rWristX = -0.14;
-        bowPitchOffset = 0;
+        rArmX = isVault ? -1.48 : -1.32; rArmY = -0.36; rArmZ = -0.24;
+        rForeX = -0.70 - snapDraw * 0.68; rForeZ = -0.34;
+        rWristX = -0.16;
+        bowPitchOffset = isVault ? -0.14 : 0;
         bowYaw = -0.28;
         bowRoll = -0.06;
-        bowPull = drawT > 0.32 ? (drawT - 0.32) * 0.56 : 0;
-        bowShowArrow = drawT > 0.4;
+        bowPull = drawT > 0.28 ? (drawT - 0.28) * 0.62 : 0;
+        bowShowArrow = drawT > 0.34;
       } else if (p.parryTimer > 0) {
         // Diagonal Chyeonaegi Defensive Guard Pose with coiled hips, braced ribcage & angled wrist
         hipRotY = 0.10;
@@ -534,53 +574,77 @@ function boot() {
         lForeX = -0.58;
         bowPitchOffset = 0;
         bowRoll = -0.12;
-      } else if (p.atkCd > 0.04 && wClass !== 'gakgung') {
-        // Non-linear Anime Strike Curve: hip coil -> explosive spine whip -> snapping wrist Zanshin follow-through!
-        const rawT = Math.max(0, Math.min(1, 1 - p.atkCd / 0.34));
-        const tAtk = rawT < 0.16 ? (rawT / 0.16) * 0.06 : 0.06 + (1 - Math.pow(1 - (rawT - 0.16) / 0.84, 3.0)) * 0.94;
+      } else if (p.atkCd > 0.03 && wClass !== 'gakgung') {
         hipRotZ = 0;
         chestRotZ = 0;
-        if (wClass === 'jangchang') {
-          // Explosive Two-Hand Jangchang War Spear Forward Lunge with full hip-to-shoulder snap
-          const totalYaw = -0.42 + tAtk * 0.84;
-          hipRotY = totalYaw * 0.36;
-          chestRotY = totalYaw * 0.64;
-          hipRotX = 0.04;
-          chestRotX = 0.06 + Math.sin(tAtk * Math.PI) * 0.16;
-          headRotY = -totalYaw * 0.72;
-          rArmX = -1.44; rArmY = 0; rArmZ = -0.08;
-          rForeX = -0.78 + tAtk * 0.76;
-          rWristX = -0.14 + tAtk * 0.22;
-          lArmX = -1.16; lArmY = 0.44; lArmZ = 0.24;
-          lForeX = -0.36;
-        } else {
-          // 3-Step Expressive Joseon Hwando Saber Choreography (Diagonal Slash -> Reverse Rising Cut -> Overhead Moon Cleave)
-          const step = p.combo % 3;
-          let totalYaw = 0;
-          if (step === 0) {
-            totalYaw = -0.58 + tAtk * 1.24;
-            chestRotX = 0.06 + Math.sin(tAtk * Math.PI) * 0.12;
-            rArmX = -1.78 + tAtk * 2.24; rArmY = -0.38 + tAtk * 0.96; rArmZ = -0.46 + tAtk * 0.70;
-            rWristX = -0.34 + tAtk * 0.72; rWristZ = -0.18 + tAtk * 0.36;
-          } else if (step === 1) {
-            totalYaw = 0.58 - tAtk * 1.22;
-            chestRotX = 0.08 + Math.sin(tAtk * Math.PI) * 0.10;
-            rArmX = -0.68 - tAtk * 1.04; rArmY = 0.46 - tAtk * 0.98; rArmZ = 0.38 - tAtk * 0.66;
-            rWristX = 0.24 - tAtk * 0.64; rWristZ = 0.20 - tAtk * 0.38;
+        const kind = p.atkKind || '';
+        if (kind === 'ult_hwando' || kind === 'slash3' || kind === 'skill_dash') {
+          // Explosive 360° Dragon Whirlwind / Tempest Spinning Cut — arms flared horizontally for dramatic rotational silhouette!
+          const flare = Math.sin(rawAtkT * Math.PI);
+          hipRotX = 0.14 * flare;
+          chestRotX = 0.22 * flare;
+          hipRotY = 0.25;
+          chestRotY = 0.48;
+          headRotY = -0.5;
+          rArmX = -1.18; rArmY = -0.82 + tAtk * 1.45; rArmZ = -1.05;
+          rForeX = -0.16;
+          rWristX = -0.18; rWristZ = -0.35;
+          lArmX = -0.78; lArmY = 0.68; lArmZ = 0.82;
+          lForeX = -0.38;
+        } else if (wClass === 'jangchang') {
+          if (kind === 'spear_sweep') {
+            // Wide 220° Two-Handed Halberd Crescent Sweep
+            const totalYaw = 0.72 - tAtk * 1.54;
+            hipRotY = totalYaw * 0.38;
+            chestRotY = totalYaw * 0.62;
+            chestRotX = 0.12 + Math.sin(tAtk * Math.PI) * 0.16;
+            headRotY = -totalYaw * 0.7;
+            rArmX = -1.36; rArmY = 0.56 - tAtk * 1.24; rArmZ = -0.36;
+            rForeX = -0.22;
+            lArmX = -1.24; lArmY = 0.72 - tAtk * 0.92; lArmZ = 0.34;
+            lForeX = -0.32;
           } else {
-            totalYaw = -0.22 + tAtk * 0.44;
-            hipRotX = -0.05 + tAtk * 0.14;
-            chestRotX = -0.16 + tAtk * 0.44;
-            rArmX = -2.42 + tAtk * 2.88; rArmY = 0; rArmZ = 0.14;
-            rWristX = -0.42 + tAtk * 0.88;
+            // Explosive Dragon-Lance Forward Lunge (enhanced snap on spear_fin / ult_spear!)
+            const heavyBoost = kind === 'ult_spear' || kind === 'spear_fin' ? 1.25 : 1.0;
+            const totalYaw = (-0.44 + tAtk * 0.90) * heavyBoost;
+            hipRotY = totalYaw * 0.36;
+            chestRotY = totalYaw * 0.64;
+            hipRotX = 0.06;
+            chestRotX = 0.08 + Math.sin(tAtk * Math.PI) * 0.22 * heavyBoost;
+            headRotY = -totalYaw * 0.72;
+            rArmX = -1.52; rArmY = 0; rArmZ = -0.08;
+            rForeX = -0.86 + tAtk * 0.84;
+            rWristX = -0.16 + tAtk * 0.26;
+            lArmX = -1.18; lArmY = 0.44; lArmZ = 0.24;
+            lForeX = -0.34;
+          }
+        } else {
+          // Expressive Joseon Hwando Saber Choreography (slash1 Rising Diagonal -> slash2 Reverse Backhand -> slash_fin / skill_cleave Leaping Moon Cleave)
+          let totalYaw = 0;
+          if (kind === 'slash_fin' || kind === 'skill_cleave') {
+            totalYaw = -0.28 + tAtk * 0.56;
+            hipRotX = -0.10 + tAtk * 0.28;
+            chestRotX = -0.28 + tAtk * 0.64;
+            rArmX = -2.68 + tAtk * 3.24; rArmY = -0.12 + tAtk * 0.26; rArmZ = 0.16;
+            rWristX = -0.48 + tAtk * 0.98;
+          } else if (kind === 'slash2') {
+            totalYaw = 0.64 - tAtk * 1.32;
+            chestRotX = 0.09 + Math.sin(tAtk * Math.PI) * 0.14;
+            rArmX = -0.64 - tAtk * 1.14; rArmY = 0.52 - tAtk * 1.08; rArmZ = 0.42 - tAtk * 0.74;
+            rWristX = 0.28 - tAtk * 0.72; rWristZ = 0.22 - tAtk * 0.44;
+          } else {
+            totalYaw = -0.62 + tAtk * 1.32;
+            chestRotX = 0.08 + Math.sin(tAtk * Math.PI) * 0.14;
+            rArmX = -1.86 + tAtk * 2.38; rArmY = -0.42 + tAtk * 1.04; rArmZ = -0.50 + tAtk * 0.78;
+            rWristX = -0.38 + tAtk * 0.80; rWristZ = -0.20 + tAtk * 0.42;
           }
           hipRotY = totalYaw * 0.34;
           chestRotY = totalYaw * 0.66;
           headRotY = -totalYaw * 0.68;
-          rForeX = -0.24 - Math.sin(tAtk * Math.PI) * 0.20;
-          lArmX = -0.48; lArmY = 0.26; lArmZ = 0.26;
-          lForeX = -0.58;
-          lWristX = 0.14;
+          rForeX = -0.24 - Math.sin(tAtk * Math.PI) * 0.22;
+          lArmX = -0.54; lArmY = 0.28; lArmZ = 0.30;
+          lForeX = -0.62;
+          lWristX = 0.16;
         }
       } else {
         // Natural Idle & Running Stance with Smooth Breathing, Bent Elbows, Relaxed Wrists & Upright Bow Carry
@@ -655,10 +719,10 @@ function boot() {
 
       // Live GPU-rippling Hanbok cloth + multi-segment spring physics for Dopo coat tails, ribbons, hair tail & Norigae!
       const combatImpulse =
-        p.dodgeTimer > 0 ? 1.25 : p.atkCd > 0.12 ? 0.95 : p.parryTimer > 0 ? 0.55 : p.bowAnim > 0 ? 0.35 : 0;
+        p.dodgeTimer > 0 ? 1.35 : p.atkCd > 0.08 ? (p.atkSpin ? 1.55 : 1.08) : p.parryTimer > 0 ? 0.55 : p.bowAnim > 0 ? 0.45 : 0;
       updateRigClothAndSprings(playerRig, dt, {
         speed: speedNorm,
-        swirl: THREE.MathUtils.clamp(-turnDelta * 0.85 + (isCombatPose ? -chestRotY * 0.45 : 0), -1.1, 1.1),
+        swirl: THREE.MathUtils.clamp(-turnDelta * 0.85 + (p.atkSpin ? 1.1 : isCombatPose ? -chestRotY * 0.5 : 0), -1.15, 1.15),
         impulse: combatImpulse,
         stridePhase: p.stridePhase,
         time: p.animTime
@@ -672,6 +736,10 @@ function boot() {
       if (playerRig.relicAuraGroup && playerRig.relicAuraGroup.visible) {
         playerRig.relicAuraGroup.rotation.y += dt * 1.45;
       }
+
+      // Save transient combat leap/spin offsets for visual root placement below
+      p._visualHop = atkVisualHop;
+      p._visualSpin = atkVisualSpin;
 
       // Region transition banner
       const reg = getRegionAt(p.x, p.z);
@@ -708,10 +776,20 @@ function boot() {
     }
     updateSlashVfx(dt);
 
-    // Position player & third-person / cinematic dialogue camera
+    // Position player (with combat leap/360° spin flourish) & third-person / cinematic dialogue camera
     p.y = getTerrainHeight(p.x, p.z);
-    playerRig.root.position.set(p.x, p.y, p.z);
-    playerRig.root.rotation.y = p.facing;
+    playerRig.root.position.set(p.x, p.y + (p._visualHop || 0), p.z);
+    playerRig.root.rotation.y = p.facing + (p._visualSpin || 0);
+
+    // Smooth impact FOV punch decay (only updates projection matrix when active!)
+    if ((state.cam.fovPunch || 0) > 0.01 || Math.abs(camera.fov - 46) > 0.02) {
+      state.cam.fovPunch = Math.max(0, (state.cam.fovPunch || 0) - dt * 14);
+      const targetFov = 46 + (state.cam.fovPunch || 0);
+      if (Math.abs(camera.fov - targetFov) > 0.01) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 18));
+        camera.updateProjectionMatrix();
+      }
+    }
 
     if (!state.started) {
       const t = now * 0.00024;
@@ -724,8 +802,10 @@ function boot() {
       const goalX = c.x + Math.sin(ang) * 4.4;
       const goalZ = c.z + Math.cos(ang) * 4.4;
       const goalY = Math.max(getTerrainHeight(goalX, goalZ) + 1.4, c.y + 0.65);
-      smoothCamPos.lerp(new THREE.Vector3(goalX, goalY, goalZ), Math.min(1, dt * 6));
-      smoothCamLook.lerp(new THREE.Vector3(c.x, c.y, c.z), Math.min(1, dt * 7));
+      _camGoalPos.set(goalX, goalY, goalZ);
+      _camGoalLook.set(c.x, c.y, c.z);
+      smoothCamPos.lerp(_camGoalPos, Math.min(1, dt * 6));
+      smoothCamLook.lerp(_camGoalLook, Math.min(1, dt * 7));
       camera.position.copy(smoothCamPos);
       camera.lookAt(smoothCamLook);
     } else {
@@ -745,15 +825,15 @@ function boot() {
         cy = Math.min(6.7, cy);
       }
       const minCamY = dgDef ? 1.6 : getTerrainHeight(cx, cz) + 1.2;
-      const goalPos = new THREE.Vector3(cx, Math.max(minCamY, cy), cz);
-      const goalLook = new THREE.Vector3(p.x, p.y + 1.5, p.z);
+      _camGoalPos.set(cx, Math.max(minCamY, cy), cz);
+      _camGoalLook.set(p.x, p.y + 1.5, p.z);
       if (!camInit) {
-        smoothCamPos.copy(goalPos);
-        smoothCamLook.copy(goalLook);
+        smoothCamPos.copy(_camGoalPos);
+        smoothCamLook.copy(_camGoalLook);
         camInit = true;
       } else {
-        smoothCamPos.lerp(goalPos, Math.min(1, dt * 14));
-        smoothCamLook.lerp(goalLook, Math.min(1, dt * 16));
+        smoothCamPos.lerp(_camGoalPos, Math.min(1, dt * 14));
+        smoothCamLook.lerp(_camGoalLook, Math.min(1, dt * 16));
       }
       camera.position.copy(smoothCamPos);
       camera.lookAt(smoothCamLook);

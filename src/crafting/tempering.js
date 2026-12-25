@@ -1,6 +1,6 @@
 import { MATS, RARITY, rollItemAffix } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
-import { emitPrologueEvent, gainXp, notifyHudUpdate, recalcStats, saveGame, state } from '../core/state.js';
+import { addCompanionBond, emitPrologueEvent, gainXp, notifyHudUpdate, recalcStats, recordCompanionDeed, saveGame, state } from '../core/state.js';
 import { toast } from '../ui/notifications.js';
 import { gainMasteryXp, rollBonusYield, rollMasterworkCraft } from './mastery.js';
 
@@ -115,7 +115,8 @@ export function temperGear(item, minigameBonus = 0, bonusSmithXp = 0) {
   item.def = (item.def || 0) + dDef;
   item.hp = (item.hp || 0) + dHp;
 
-  recalcStats();
+  recordCompanionDeed('jang', 1);
+  const jBond = addCompanionBond('jang', masterworkSurge ? 5 : 3, 'deed');
   gainXp(20 + next * 10);
   const smithXp = Math.round((25 + next * 12) * (atForge ? 1.25 : 1)) + bonusSmithXp;
   gainMasteryXp('smithing', smithXp);
@@ -124,10 +125,11 @@ export function temperGear(item, minigameBonus = 0, bonusSmithXp = 0) {
   playSfx('chime');
   toast(
     masterworkSurge
-      ? `Masterwork Temper Surge! ${formatGearName(item)} (+${dAtk} ATK, +${dDef} DEF, +${dHp} HP)`
-      : `Tempered ${formatGearName(item)} (+${dAtk} ATK, +${dDef} DEF, +${dHp} HP)`,
+      ? `Masterwork Temper Surge! ${formatGearName(item)} (+${dAtk} ATK, +${dDef} DEF, +${dHp} HP · +${jBond.applied} Jang Bond)`
+      : `Tempered ${formatGearName(item)} (+${dAtk} ATK, +${dDef} DEF, +${dHp} HP · +${jBond.applied} Jang Bond)`,
     masterworkSurge ? '#c084fc' : RARITY[item.rarity].color
   );
+  if (jBond.cappedReason) toast(jBond.cappedReason, '#fbbf24');
   emitPrologueEvent('craft_or_temper');
   notifyHudUpdate();
   saveGame();

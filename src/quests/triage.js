@@ -1,5 +1,5 @@
 import { playSfx } from '../core/audio.js';
-import { gainXp, notifyHudUpdate, recalcStats, saveGame, state } from '../core/state.js';
+import { addCompanionBond, gainXp, notifyHudUpdate, recordCompanionDeed, saveGame, state } from '../core/state.js';
 import { gainMasteryXp } from '../crafting/mastery.js';
 import { showBanner, toast } from '../ui/notifications.js';
 
@@ -71,16 +71,16 @@ export function treatPatient(patientId) {
 
   st.treats = (st.treats || 0) + 1;
   state.standing.village += 8;
-  state.bonds.seoyeon = (state.bonds.seoyeon || 0) + 6;
+  recordCompanionDeed('seoyeon', 1);
+  const bondRes = addCompanionBond('seoyeon', 7, 'deed');
   state.gold += 35;
   gainMasteryXp('herbalism', 30);
   gainXp(45);
-  recalcStats();
   playSfx('chime');
 
   if (st.treats >= pt.reqTreats) {
     st.cured = true;
-    toast(`${pt.name} is CURED! (+8 Village Trust · +6 Seo-yeon Affinity · +35 냥)`, '#6ee7b7');
+    toast(`${pt.name} is CURED! (+8 Village Trust · +${bondRes.applied} Seo-yeon Affinity · +35 냥)`, '#6ee7b7');
     if (getCuredPatientCount() === TRIAGE_PATIENTS.length) {
       state.skillPoints = (state.skillPoints || 0) + 1;
       state.standing.village += 20;
@@ -89,8 +89,9 @@ export function treatPatient(patientId) {
       toast('All 3 Miryang Clinic patients cured! +1 Martial Skill Point & Special Epilogue Tribute unlocked!', '#fbbf24');
     }
   } else {
-    toast(`Administered ${pt.remedyLabel} to ${pt.name} (${st.treats}/${pt.reqTreats} stabilized).`, '#7ee0c3');
+    toast(`Administered ${pt.remedyLabel} to ${pt.name} (${st.treats}/${pt.reqTreats} · +${bondRes.applied} Seo-yeon Bond).`, '#7ee0c3');
   }
+  if (bondRes.cappedReason) toast(bondRes.cappedReason, '#fbbf24');
 
   notifyHudUpdate();
   saveGame();

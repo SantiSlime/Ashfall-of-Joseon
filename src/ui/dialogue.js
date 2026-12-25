@@ -1,5 +1,15 @@
 import { playSfx } from '../core/audio.js';
-import { emitPrologueEvent, notifyHudUpdate, recalcStats, saveGame, startNewGamePlus, state } from '../core/state.js';
+import {
+  addCompanionBond,
+  emitPrologueEvent,
+  ensureRapportState,
+  getInGameDayIndex,
+  notifyHudUpdate,
+  recalcStats,
+  saveGame,
+  startNewGamePlus,
+  state
+} from '../core/state.js';
 import { isPrologueActive, triggerOutbreakClimax } from '../quests/prologue.js';
 import {
   acceptSideQuest,
@@ -105,6 +115,76 @@ export function getAvailableBondEvent(compId) {
   return comp.events.find((ev) => aff >= ev.req && !state.bondEventsDone.includes(ev.id)) || null;
 }
 
+// Once-per-in-game-day Joseon ethical counsel conversation — genuine reading of each companion's values (+6 / +1 / -4)
+export function openCompanionCounsel(compId, focusTarget = null) {
+  const comp = COMPANION_DEFS.find((c) => c.id === compId);
+  if (!comp || !comp.counselPrompts?.length) return;
+  const rap = ensureRapportState();
+  const dayIdx = getInGameDayIndex();
+  const alreadyDone = rap.counseledDay[compId] === dayIdx;
+  const prompt = comp.counselPrompts[dayIdx % comp.counselPrompts.length];
+
+  if (alreadyDone) {
+    openDialogue(
+      comp.name,
+      `${comp.role} · Daily Counsel Complete`,
+      comp.seal,
+      `We have already shared counsel today. Return after the next dawn—or prove your bond through deeds: ${comp.deedDesc}.`,
+      [{ label: 'RETURN', primary: true, fn: closeDialogue }],
+      compId,
+      focusTarget
+    );
+    return;
+  }
+
+  // Deterministically rotate choice presentation by day so players read values instead of always clicking button #1!
+  const offset = (dayIdx + comp.id.length) % prompt.choices.length;
+  const ordered = prompt.choices.map((_, idx) => prompt.choices[(idx + offset) % prompt.choices.length]);
+
+  const actions = ordered.map((ch) => ({
+    label: ch.label,
+    primary: false,
+    fn: () => {
+      rap.counseledDay[compId] = dayIdx;
+      const res = addCompanionBond(compId, ch.bond || 0, 'counsel');
+      if (ch.village) state.standing.village = Math.max(0, state.standing.village + ch.village);
+      if (ch.court) state.standing.court = Math.max(0, state.standing.court + ch.court);
+      playSfx(ch.bond < 0 ? 'hit' : 'chime');
+
+      if (res.cappedReason) {
+        toast(res.cappedReason, '#fbbf24');
+      } else if (res.applied > 0) {
+        toast(`${comp.name}: Resonant Counsel! (+${res.applied} Affinity)`, '#7ee0c3');
+      } else if (res.applied < 0) {
+        toast(`${comp.name} disapproved of your counsel! (${res.applied} Affinity)`, '#f27268');
+      } else {
+        toast(`${comp.name} listened politely. (+0 Affinity)`, '#c9b898');
+      }
+      notifyHudUpdate();
+      saveGame();
+      openDialogue(
+        comp.name,
+        `${comp.role} · Counsel`,
+        comp.seal,
+        ch.reply + (res.cappedReason ? `\n\n(${res.cappedReason})` : ''),
+        [{ label: 'CONTINUE', primary: true, fn: closeDialogue }],
+        compId,
+        focusTarget
+      );
+    }
+  }));
+
+  openDialogue(
+    comp.name,
+    `Daily Counsel · ${comp.role}`,
+    comp.seal,
+    `${prompt.q}\n\n(Choose carefully—your words shape ${comp.name}’s trust once per Joseon day.)`,
+    actions,
+    compId,
+    focusTarget
+  );
+}
+
 export function triggerBondEvent(compId, eventObj) {
   const comp = COMPANION_DEFS.find((c) => c.id === compId);
   if (!comp || !eventObj) return;
@@ -116,9 +196,9 @@ export function triggerBondEvent(compId, eventObj) {
       if (!state.bondEventsDone.includes(eventObj.id)) {
         state.bondEventsDone.push(eventObj.id);
       }
-      if (ch.bond) state.bonds[compId] = (state.bonds[compId] || 0) + ch.bond;
-      if (ch.village) state.standing.village += ch.village;
-      if (ch.court) state.standing.court += ch.court;
+      const res = ch.bond ? addCompanionBond(compId, ch.bond, 'event') : { applied: 0, cappedReason: null };
+      if (ch.village) state.standing.village = Math.max(0, state.standing.village + ch.village);
+      if (ch.court) state.standing.court = Math.max(0, state.standing.court + ch.court);
       if (ch.gold) state.gold += ch.gold;
       if (ch.elixirs) state.elixirs += ch.elixirs;
       if (ch.mat) {
@@ -130,15 +210,17 @@ export function triggerBondEvent(compId, eventObj) {
         state.loreUnlocked.push(ch.loreId);
       }
       recalcStats();
-      playSfx('chime');
-      toast(`Inyeon Event Completed: ${eventObj.title}! (+${ch.bond || 0} Affinity)`, '#7ee0c3');
+      playSfx(res.applied < 0 ? 'hit' : 'chime');
+      const deltaTxt = res.applied >= 0 ? `+${res.applied}` : `${res.applied}`;
+      toast(`Inyeon Event Completed: ${eventObj.title}! (${deltaTxt} Affinity)`, res.applied < 0 ? '#f27268' : '#7ee0c3');
+      if (res.cappedReason) toast(res.cappedReason, '#fbbf24');
       notifyHudUpdate();
       saveGame();
       openDialogue(
         comp.name,
         `${comp.role} · Inyeon`,
         comp.seal,
-        ch.reply,
+        ch.reply + (res.cappedReason ? `\n\n(${res.cappedReason})` : ''),
         [{ label: 'CONTINUE', primary: true, fn: closeDialogue }],
         compId
       );
@@ -258,6 +340,17 @@ export function openNpcDialogue(npc) {
     });
   }
 
+  const isCompanion = COMPANION_DEFS.some((c) => c.id === npc.id);
+  if (isCompanion && !isPrologueActive()) {
+    const rap = ensureRapportState();
+    const dayIdx = getInGameDayIndex();
+    const doneToday = rap.counseledDay[npc.id] === dayIdx;
+    actions.push({
+      label: doneToday ? 'COUNSEL (DONE TODAY)' : 'SEEK COUNSEL (1/DAY)',
+      fn: () => openCompanionCounsel(npc.id, focus)
+    });
+  }
+
   if (npc.id === 'seoyeon') {
     if (state.storyStep === 0) {
       text =
@@ -266,9 +359,8 @@ export function openNpcDialogue(npc) {
         label: 'VOW TO SAVE MIRYANG (BEGIN INVESTIGATION)',
         primary: true,
         fn: () => {
-          state.bonds.seoyeon += 5;
+          addCompanionBond('seoyeon', 5, 'story');
           state.standing.village += 6;
-          recalcStats();
           closeDialogue();
           advanceStory(1, 'Inspect the Miryang Village Well and uncover the Cinder Catacombs below!');
         }
@@ -381,9 +473,8 @@ export function openNpcDialogue(npc) {
         label: 'PRESENT KILN LEDGER & DEMAND SANCTUM SEAL',
         primary: true,
         fn: () => {
-          state.bonds.yihwan += deduced ? 16 : 10;
+          addCompanionBond('yihwan', deduced ? 16 : 10, 'story');
           state.standing.court += deduced ? 22 : 15;
-          recalcStats();
           closeDialogue();
           advanceStory(10, 'Light the 3 Palace Braziers: JADE → GOLD → VERMILION, and raid the Forbidden Archive!');
         }
@@ -391,9 +482,8 @@ export function openNpcDialogue(npc) {
       actions.push({
         label: 'PLEAD FOR MIRYANG’S VILLAGERS FIRST',
         fn: () => {
-          state.bonds.yihwan += 12;
+          addCompanionBond('yihwan', 12, 'story');
           state.standing.village += 18;
-          recalcStats();
           closeDialogue();
           advanceStory(10, 'Prince Yi Hwan dispatches royal healers to Miryang! Light the 3 Braziers: JADE → GOLD → VERMILION.');
         }

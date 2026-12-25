@@ -12,16 +12,20 @@ import { SIDE_QUESTS } from '../quests/storyData.js';
 import { interactables, isNightMarketOpen } from '../world/landmarks.js';
 
 const tagPool = new Map();
+const _projVec = new THREE.Vector3();
+let _labelLayer = null;
 
 export function updateWorldTags() {
-  const labelLayer = document.getElementById('world-labels');
+  if (!_labelLayer) _labelLayer = document.getElementById('world-labels');
+  const labelLayer = _labelLayer;
+  if (!labelLayer) return;
   const p = state.player;
   const activeKeys = new Set();
 
   const drawTag = (key, x, y, z, html, maxDist = 24) => {
     const d = Math.hypot(x - p.x, z - p.z);
     if (d > maxDist) return;
-    const v = new THREE.Vector3(x, y, z).project(camera);
+    const v = _projVec.set(x, y, z).project(camera);
     if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) return;
     activeKeys.add(key);
     let el = tagPool.get(key);

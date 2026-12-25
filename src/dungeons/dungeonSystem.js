@@ -4,7 +4,7 @@ import { applyClothFlow } from '../core/clothPhysics.js';
 import { MATS, RARITY, rollItemAffix } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
 import { dungeonGroup, overworldGroup, setDungeonLighting } from '../core/scene.js';
-import { gainXp, notifyAppearanceUpdate, notifyHudUpdate, saveGame, state } from '../core/state.js';
+import { addCompanionBond, gainXp, notifyAppearanceUpdate, notifyHudUpdate, recordCompanionDeed, saveGame, state } from '../core/state.js';
 import { showBanner, toast } from '../ui/notifications.js';
 import { clearDungeonCollision, setDungeonCollision } from '../world/collision.js';
 import { TEX } from '../world/textures.js';
@@ -56,9 +56,22 @@ export function formatGauntletTime(secs) {
 }
 
 function clearGroupChildren(grp) {
+  const geos = new Set();
+  const mats = new Set();
   while (grp.children.length > 0) {
-    grp.remove(grp.children[0]);
+    const child = grp.children[0];
+    child.traverse((obj) => {
+      if (obj.geometry && !obj.geometry.userData?._shared) geos.add(obj.geometry);
+      if (Array.isArray(obj.material)) {
+        obj.material.forEach((m) => m && !m.userData?._shared && mats.add(m));
+      } else if (obj.material && !obj.material.userData?._shared) {
+        mats.add(obj.material);
+      }
+    });
+    grp.remove(child);
   }
+  geos.forEach((g) => g.dispose());
+  mats.forEach((m) => m.dispose());
 }
 
 function makeGlowHalo(hexColor, scale = 2.0, opacity = 0.62) {
@@ -784,7 +797,10 @@ export function unlockDungeonChest() {
     }
     state.standing.village += 8;
     state.standing.court += 8;
-    toast(`${def.name} Cleared! Open the glowing Reliquary Chest at the altar!`, '#fbbf24');
+    recordCompanionDeed('yihwan', 1);
+    const yBond = addCompanionBond('yihwan', 7, 'deed');
+    toast(`${def.name} Cleared! (+${yBond.applied} Prince Yi Hwan Bond) Open the glowing Reliquary Chest!`, '#fbbf24');
+    if (yBond.cappedReason) toast(yBond.cappedReason, '#fbbf24');
   }
   saveGame();
 }

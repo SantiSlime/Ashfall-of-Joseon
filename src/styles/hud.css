@@ -419,16 +419,16 @@
 }
 
 .minimap-frame {
-  width: 104px;
-  height: 104px;
+  width: 156px;
+  height: 156px;
   border-radius: 50%;
-  padding: 4px;
+  padding: 5px;
   background: radial-gradient(circle at 30% 25%, #3d2e1e, #120d0a 78%);
-  border: 2px solid var(--gold-bright);
+  border: 2.5px solid var(--gold-bright);
   box-shadow:
-    0 8px 26px rgba(0, 0, 0, 0.8),
-    0 0 14px rgba(217, 174, 89, 0.25),
-    inset 0 0 12px rgba(246, 213, 142, 0.28);
+    0 10px 30px rgba(0, 0, 0, 0.84),
+    0 0 18px rgba(217, 174, 89, 0.3),
+    inset 0 0 14px rgba(246, 213, 142, 0.3);
   position: relative;
   cursor: pointer;
 }
@@ -441,13 +441,13 @@
 }
 
 .minimap-region-pill {
-  padding: 2px 8px;
+  padding: 2.5px 9px;
   border-radius: 999px;
-  font-size: 8.5px;
+  font-size: 9.5px;
   font-weight: 700;
   color: var(--gold-bright);
   letter-spacing: 0.04em;
-  max-width: 132px;
+  max-width: 168px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -997,15 +997,16 @@ body.left-handed #combat-cluster {
   }
 
   .minimap-frame {
-    width: 64px;
-    height: 64px;
-    padding: 2.5px;
+    width: 112px;
+    height: 112px;
+    padding: 3.5px;
+    border-width: 2px;
   }
 
   .minimap-region-pill {
-    font-size: 7.5px;
-    padding: 1px 6px;
-    max-width: 114px;
+    font-size: 8px;
+    padding: 1.5px 7px;
+    max-width: 132px;
   }
 
   .time-dial {
@@ -1107,7 +1108,7 @@ body.left-handed #combat-cluster {
 
 /* =====================================================================
    MOBILE PORTRAIT (e.g. iPhone 18 Pro Max 440x956)
-   2-Row Top Grid (Zero Horizontal Overlap) + Comfortable Scaled Bottom Controls
+   2-Row Top Grid (Zero Horizontal Overlap) + Generous 120px Minimap + Scaled Bottom Controls
    ===================================================================== */
 @media (max-width: 680px) and (orientation: portrait) {
   :root {
@@ -1131,6 +1132,11 @@ body.left-handed #combat-cluster {
     grid-column: 2;
     grid-row: 1;
     gap: 5px;
+  }
+
+  .minimap-frame {
+    width: 120px;
+    height: 120px;
   }
 
   .top-center-col {
@@ -1201,7 +1207,7 @@ body.left-handed #combat-cluster {
 
 /* =====================================================================
    MOBILE LANDSCAPE (e.g. iPhone 18 Pro Max 956x440)
-   Side-by-Side Top-Right Bar (82px Tall) + Ergonomic 0.80 Cluster (Zero Collision!)
+   Side-by-Side Top-Right Bar with 108px Glanceable Minimap + Ergonomic 0.80 Cluster (Zero Collision!)
    ===================================================================== */
 @media (max-height: 540px) and (orientation: landscape) {
   :root {
@@ -1217,8 +1223,8 @@ body.left-handed #combat-cluster {
   }
 
   .top-center-col {
-    flex: 0 1 340px;
-    max-width: min(340px, 38dvw);
+    flex: 0 1 310px;
+    max-width: min(310px, 34dvw);
   }
 
   .coach-how,
@@ -1231,7 +1237,7 @@ body.left-handed #combat-cluster {
     width: min(260px, 32dvw);
   }
 
-  /* Place 4 compact menu icons beside the 64px minimap instead of stacking below it */
+  /* Place 4 compact menu icons beside the enlarged 108px minimap instead of stacking below it */
   .top-right-wrap {
     flex-direction: row-reverse;
     align-items: flex-start;
@@ -1244,6 +1250,11 @@ body.left-handed #combat-cluster {
     align-items: flex-start;
   }
 
+  .minimap-frame {
+    width: 108px;
+    height: 108px;
+  }
+
   .icon-bar {
     margin-top: 2px;
   }
@@ -1251,7 +1262,7 @@ body.left-handed #combat-cluster {
   .hud-drawer {
     position: absolute;
     top: 46px;
-    right: 72px;
+    right: 162px;
     z-index: 25;
   }
 

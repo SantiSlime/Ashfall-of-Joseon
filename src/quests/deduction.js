@@ -1,5 +1,5 @@
 import { playSfx } from '../core/audio.js';
-import { gainXp, notifyHudUpdate, saveGame, state } from '../core/state.js';
+import { addCompanionBond, gainXp, notifyHudUpdate, recordCompanionDeed, saveGame, state } from '../core/state.js';
 import { showBanner, toast } from '../ui/notifications.js';
 
 export const DEDUCTION_CASES = [
@@ -58,12 +58,15 @@ export function performDeduction(dedId) {
   if (rw.pearl) state.materials.pearl = (state.materials.pearl || 0) + rw.pearl;
   if (rw.skillPoint) state.skillPoints = (state.skillPoints || 0) + rw.skillPoint;
   if (rw.loreId && !state.loreUnlocked.includes(rw.loreId)) state.loreUnlocked.push(rw.loreId);
+  recordCompanionDeed('yoon', 1);
+  const bondRes = addCompanionBond('yoon', 9, 'deed');
   if (rw.xp) gainXp(rw.xp);
 
   playSfx('shrine');
   playSfx('chime');
   showBanner('진실 규명 · ROYAL DEDUCTION', ded.title);
-  toast(`Conspiracy Deduced: ${ded.title}! (${ded.rewardText})`, '#fbbf24');
+  toast(`Conspiracy Deduced: ${ded.title}! (${ded.rewardText} · +${bondRes.applied} Lady Yoon Bond)`, '#fbbf24');
+  if (bondRes.cappedReason) toast(bondRes.cappedReason, '#fbbf24');
   notifyHudUpdate();
   saveGame();
   return true;

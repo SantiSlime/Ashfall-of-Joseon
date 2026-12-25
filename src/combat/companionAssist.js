@@ -1,6 +1,15 @@
 import { ASSIST_DEFS } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
-import { emitPrologueEvent, notifyHudUpdate, recalcStats, saveGame, state } from '../core/state.js';
+import {
+  addCompanionBond,
+  emitPrologueEvent,
+  ensureRapportState,
+  getInGameDayIndex,
+  notifyHudUpdate,
+  recalcStats,
+  saveGame,
+  state
+} from '../core/state.js';
 import { popWorldText, showBanner, toast } from '../ui/notifications.js';
 import { getActiveEnemies } from './enemies.js';
 import {
@@ -113,6 +122,21 @@ export function triggerCompanionAssist(onDamageEnemy) {
       );
     }
     popWorldText(p.x, p.y + 2.5, p.z, 'ROYAL BARRAGE! +20% ATK/DEF', '#fbbf24', 20);
+  }
+
+  // Genuine battlefield camaraderie: fighting beside your sworn ally near real foes yields +2 Affinity (max 1/day per companion!)
+  const inRealFight = getActiveEnemies().some((e) => !e.dead && !e.isDummy && Math.hypot(e.x - p.x, e.z - p.z) < 18);
+  if (inRealFight) {
+    const rap = ensureRapportState();
+    const today = getInGameDayIndex();
+    if (rap.assistDay[def.id] !== today) {
+      rap.assistDay[def.id] = today;
+      const bRes = addCompanionBond(def.id, 2, 'assist');
+      if (bRes.applied > 0) {
+        toast(`Battlefield Camaraderie with ${def.name}! (+${bRes.applied} Affinity)`, '#7ee0c3');
+      }
+      saveGame();
+    }
   }
 
   emitPrologueEvent('use_ally');

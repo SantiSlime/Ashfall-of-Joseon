@@ -1,5 +1,5 @@
 import { playSfx } from '../core/audio.js';
-import { gainXp, notifyHudUpdate, recalcStats, saveGame, state } from '../core/state.js';
+import { gainXp, recalcStats, saveGame, state } from '../core/state.js';
 import { addCameraShake, flashScreen } from '../combat/vfx.js';
 import { showBanner, toast } from '../ui/notifications.js';
 import { getPortraitSvg } from '../ui/portraits.js';

@@ -248,7 +248,7 @@ export const LORE_SCROLLS = {
   }
 };
 
-// 5 Inyeon (인연) Narrative Companions with Loved/Liked Gifts, Gameplay Perks & Heart-to-Heart Events
+// 5 Inyeon (인연) Narrative Companions with Taste Discovery, Deeds, Daily Counsel Dilemmas & Heart-to-Heart Events
 export const COMPANION_DEFS = [
   {
     id: 'seoyeon',
@@ -257,7 +257,30 @@ export const COMPANION_DEFS = [
     seal: '의',
     likedGift: 'ginseng',
     lovedGift: 'mugwort',
+    dislikedGift: 'coal',
+    giftOptions: ['ginseng', 'coal', 'mugwort', 'koi'],
+    giftHint: 'Treasures pure mountain herbs for poultices; despises kiln soot near her ward.',
+    dislikedReply: 'Seo-yeon recoils slightly from the soot. "Please keep kiln-coal far from my fever ward—its fumes choke the patients!"',
+    deedDesc: 'Treat infected villagers in Miryang Clinic Triage (Journal → Triage)',
     perk: '+Max HP & stronger Blight-Ward Elixir healing',
+    counselPrompts: [
+      {
+        q: '"Supplies run low before dusk. Should I reserve our rarest Ash-Bloom infusion for the village elder or split weak doses across every bed?"',
+        choices: [
+          { label: '"Stabilize the worst-stricken children first, then brew more at dawn."', bond: 6, village: 3, reply: '"Practical compassion—that is true physician’s wisdom. My resolve feels steadier."', outcome: 'resonant' },
+          { label: '"You are the physician—follow the royal clinic manual."', bond: 1, reply: '"The old texts never foresaw a seven-day ash plague, but I appreciate your respect."', outcome: 'neutral' },
+          { label: '"Save only the nobles who can fund the clinic."', bond: -4, village: -2, reply: 'Her gaze turns ice-cold. "I was exiled from court precisely because I refused such cruelty."', outcome: 'misstep' }
+        ]
+      },
+      {
+        q: '"Some villagers whisper that your immunity is unnatural—that we should hide you until Gyeongbok sends troops. What do you answer?"',
+        choices: [
+          { label: '"Let them see me walk beside you in the ward—courage cures panic faster than secrecy."', bond: 6, village: 3, reply: 'She smiles warmly. "Seeing you unafraid gives every frightened family strength."', outcome: 'resonant' },
+          { label: '"I will keep my distance until the cure is ready."', bond: 1, reply: '"Cautious, perhaps—though Miryang longs for hope."', outcome: 'neutral' },
+          { label: '"Let them gossip; peasants never understand alchemy anyway."', bond: -4, village: -2, reply: '"Never sneer at frightened neighbors! Fear is a symptom of this plague too."', outcome: 'misstep' }
+        ]
+      }
+    ],
     events: [
       {
         id: 'seoyeon_30',
@@ -265,8 +288,9 @@ export const COMPANION_DEFS = [
         title: 'Midnight Poultice',
         text: 'Seo-yeon pauses beside a lantern-lit cot. "Three children slept without fever tonight thanks to your courage. Tell me—when you look at the ember-marks, do you ever feel afraid?"',
         choices: [
-          { label: '"Only of failing Miryang before Day 7."', bond: 10, village: 8, reply: 'Her eyes soften. "Then we will carry this vigil together. Take these freshly brewed elixirs."', elixirs: 2 },
-          { label: '"My immunity must mean something—I’ll end the source."', bond: 10, court: 6, reply: '"A steady blade and a clear heart. Joseon needs both."', elixirs: 2 }
+          { label: '"Only of failing Miryang before Day 7."', bond: 12, village: 8, reply: 'Her eyes soften. "Then we will carry this vigil together. Take these freshly brewed elixirs."', elixirs: 2 },
+          { label: '"My immunity must mean something—I’ll end the source."', bond: 8, court: 6, reply: '"A steady blade and a clear heart. Joseon needs both."', elixirs: 2 },
+          { label: '"Fear is for the weak; I only care about glory."', bond: -4, reply: 'She quietly closes her medicine box. "A healer hopes for gentler steel than that... take these elixirs anyway."', elixirs: 1 }
         ]
       },
       {
@@ -275,7 +299,8 @@ export const COMPANION_DEFS = [
         title: 'Oath of the Royal Clinic',
         text: '"Before I was exiled to Miryang, I saw Chief Minister Cho confiscate ancient medicine scrolls at the palace. Whatever awaits in Gyeongbok, promise you’ll return alive."',
         choices: [
-          { label: '"I swear it—Miryang will see clear dawn again."', bond: 15, village: 12, loreId: 'lore_bureau', reply: 'Seo-yeon presses a rare Moon-Root pouch into your hand. Your vitality surges!', mat: { mugwort: 2, ginseng: 2 } }
+          { label: '"I swear it—Miryang will see clear dawn again."', bond: 15, village: 12, loreId: 'lore_bureau', reply: 'Seo-yeon presses a rare Moon-Root pouch into your hand. Your vitality surges!', mat: { mugwort: 2, ginseng: 2 } },
+          { label: '"If I fall, burn the clinic records so Cho cannot trace you."', bond: 7, court: 5, loreId: 'lore_bureau', reply: '"Do not speak of falling—fight to live! Take these herbs and guard yourself."', mat: { mugwort: 1, ginseng: 2 } }
         ]
       }
     ]
@@ -287,7 +312,30 @@ export const COMPANION_DEFS = [
     seal: '장',
     likedGift: 'iron',
     lovedGift: 'jade',
+    dislikedGift: 'mugwort',
+    giftOptions: ['iron', 'mugwort', 'jade', 'coal'],
+    giftHint: 'Loves crisp ore and celadon quenching stones; scoffs at bitter apothecary weeds.',
+    dislikedReply: 'Master Jang wrinkles his nose. "Bitter dried mugwort at my forge? Bring honest iron or jade, not apothecary tea leaves!"',
+    deedDesc: 'Forge weapons/armor or Temper gear at Master Jang’s anvil (Craft → Forge / Temper)',
     perk: '+Attack Power & higher Forge Masterwork chance',
+    counselPrompts: [
+      {
+        q: '"An apprentice cracked a Hwando blade on its final quench because he rushed before the steel sang crimson. How should I discipline him?"',
+        choices: [
+          { label: '"Have him re-smelt the iron himself—respect for steel is learned at the bellows, not the cane."', bond: 6, village: 3, reply: '"Hah! Spoken like a master artisan. Fire teaches patience better than anger."', outcome: 'resonant' },
+          { label: '"Dock his wages until he replaces the charcoal."', bond: 1, reply: '"Fair enough by guild rule, though coin alone never tempers character."', outcome: 'neutral' },
+          { label: '"Throw him out—broken steel means a worthless smith."', bond: -4, reply: 'Master Jang slams his tongs down. "Every great smith broke ten blades before folding one true edge!"', outcome: 'misstep' }
+        ]
+      },
+      {
+        q: '"Palace inspectors offered double silver if I stamp Lord Cho’s crest on my ironwork again. What say you?"',
+        choices: [
+          { label: '"Keep your anvil free—a blade forged under tyranny turns brittle in honest hands."', bond: 6, village: 3, reply: '"By the mountain spirits, that rings truer than celadon steel!"', outcome: 'resonant' },
+          { label: '"Take their silver secretly and fund Miryang."', bond: 1, reply: '"Clever—but once a smith sells his mark, his name is never clean again."', outcome: 'neutral' },
+          { label: '"Silver is silver—why turn down royal patronage?"', bond: -4, court: 2, reply: '"I shattered my royal seal for a reason! Do not insult this hearth."', outcome: 'misstep' }
+        ]
+      }
+    ],
     events: [
       {
         id: 'jang_30',
@@ -295,8 +343,9 @@ export const COMPANION_DEFS = [
         title: 'Sparks of Old Steel',
         text: 'Master Jang wipes soot from his brow. "I once forged ceremonial sabers for the Royal Guard—until Lord Cho ordered me to smelt cinnabar alloys. I broke my royal seal and fled south."',
         choices: [
-          { label: '"Your hammer serves Joseon’s people now."', bond: 10, village: 8, reply: '"Hah! Spoken like a true warrior. Here—take my finest kiln coal for tempering."', mat: { coal: 2, iron: 2 } },
-          { label: '"Teach me how to fold steel that shatters palace armor."', bond: 12, court: 4, reply: '"Watch the glow, strike on the golden flash! Take this ore and temper your blade!"', mat: { coal: 2, iron: 2 } }
+          { label: '"Your hammer serves Joseon’s people now."', bond: 12, village: 8, reply: '"Hah! Spoken like a true warrior. Here—take my finest kiln coal for tempering."', mat: { coal: 2, iron: 2 } },
+          { label: '"Teach me how to fold steel that shatters palace armor."', bond: 9, court: 4, reply: '"Watch the glow, strike on the golden flash! Take this ore and temper your blade!"', mat: { coal: 2, iron: 2 } },
+          { label: '"You should have obeyed the minister and kept your rank."', bond: -4, reply: 'Master Jang glares over the embers. "If you think rank outweighs honor, you know nothing of steel."', mat: { iron: 1 } }
         ]
       },
       {
@@ -305,7 +354,8 @@ export const COMPANION_DEFS = [
         title: 'Secret of the Dragon Fold',
         text: '"You’ve earned the trust of my anvil. True Masterwork Joseon steel isn’t just iron—it’s Celadon Jade quenched in river water. Take this uncut jade."',
         choices: [
-          { label: '"I will forge a blade worthy of your craft."', bond: 15, village: 10, reply: 'Master Jang grins proudly and hands you gleaming Celadon Jade.', mat: { jade: 2, coal: 2 } }
+          { label: '"I will forge a blade worthy of your craft."', bond: 15, village: 10, reply: 'Master Jang grins proudly and hands you gleaming Celadon Jade.', mat: { jade: 2, coal: 2 } },
+          { label: '"I will wield it to shatter Cho’s cinnabar kilns."', bond: 11, village: 6, reply: '"Good! Melt their cursed furnaces back into slag!"', mat: { jade: 2, coal: 1 } }
         ]
       }
     ]
@@ -317,7 +367,30 @@ export const COMPANION_DEFS = [
     seal: '정',
     likedGift: 'coal',
     lovedGift: 'koi',
+    dislikedGift: 'pearl',
+    giftOptions: ['coal', 'pearl', 'koi', 'ginseng'],
+    giftHint: 'Craves fresh river fare & watch-fire fuel; distrusts flashy palace jewels on patrol.',
+    dislikedReply: 'Jin-ho shakes his head wryly. "A shiny palace pearl? That only glints in moonlight and gives away a scout’s hiding spot!"',
+    deedDesc: 'Hunt folklore threats via Miryang Bounty Board (Journal → Bounties)',
     perk: '+Crit Chance & +Move Speed',
+    counselPrompts: [
+      {
+        q: '"Two young watchmen froze when a Dokkaebi lantern burst over Hongyegyo Bridge last night. How do I steady their nerve?"',
+        choices: [
+          { label: '"Walk the night patrol beside them and drill deflect timing until reflex replaces fear."', bond: 6, village: 3, reply: '"Exactly my style! Lead from the front and drill the footwork."', outcome: 'resonant' },
+          { label: '"Reassign them to daytime market duty."', bond: 1, reply: '"Safe enough, though sooner or later every scout must face the dark."', outcome: 'neutral' },
+          { label: '"Threaten court-martial if they flinch again."', bond: -4, reply: '"Barking threats like a palace magistrate just gets scouts killed in the fog."', outcome: 'misstep' }
+        ]
+      },
+      {
+        q: '"When an armored Royal Halberdier raises his Bangpae shield, what’s the smartest opening?"',
+        choices: [
+          { label: '"Swap to a Jangchang war spear, slip behind with Shadowstep, or deflect his strike to shatter Posture!"', bond: 6, reply: '"Ha! Now THAT’S a warrior who reads the field instead of hammering a wall!"', outcome: 'resonant' },
+          { label: '"Keep slashing until the shield cracks."', bond: 1, reply: '"You’ll blunt your saber long before that ironwood gives way."', outcome: 'neutral' },
+          { label: '"Ignore footwork—just trade blows head-on."', bond: -4, reply: '"Reckless! That’s how braggarts end up on Healer Seo-yeon’s cots."', outcome: 'misstep' }
+        ]
+      }
+    ],
     events: [
       {
         id: 'jinho_30',
@@ -325,7 +398,8 @@ export const COMPANION_DEFS = [
         title: 'Tracks in the Mist',
         text: 'Jin-ho unfolds a charcoal sketch of the Bamboo Woods. "I spotted masked court riders crossing Hongyegyo at midnight. Keep light on your feet—Blue Dragon stance lets you slip right behind them."',
         choices: [
-          { label: '"Show me their ambush routes."', bond: 12, village: 6, reply: '"Watch the western pagoda and the broken carriage road. Stay sharp!"', gold: 65 }
+          { label: '"Show me their ambush routes—we’ll flank them together."', bond: 12, village: 6, reply: '"Watch the western pagoda and the broken carriage road. Stay sharp!"', gold: 65 },
+          { label: '"I’ll march straight down the main road and dare them to strike."', bond: 4, reply: '"Bold—maybe too bold! Still, take this scout purse for supplies."', gold: 45 }
         ]
       },
       {
@@ -334,7 +408,8 @@ export const COMPANION_DEFS = [
         title: 'Brotherhood of the Watch',
         text: '"Half the provincial garrison deserted when the ash-fever spread, yet you walked straight into the storm. If you challenge the Palace, Miryang’s scouts have your back."',
         choices: [
-          { label: '"Stand watch over Miryang while I face the throne."', bond: 15, village: 12, reply: 'Jin-ho salutes crisply and shares his emergency war purse.', gold: 120, mat: { koi: 1 } }
+          { label: '"Stand watch over Miryang while I face the throne."', bond: 15, village: 12, reply: 'Jin-ho salutes crisply and shares his emergency war purse.', gold: 120, mat: { koi: 1 } },
+          { label: '"Stay hidden until the dust settles—no heroics."', bond: 7, reply: '"Heh, you worry too much. We’ll hold the bridge either way."', gold: 90 }
         ]
       }
     ]
@@ -346,7 +421,30 @@ export const COMPANION_DEFS = [
     seal: '서',
     likedGift: 'ginseng',
     lovedGift: 'pearl',
+    dislikedGift: 'iron',
+    giftOptions: ['ginseng', 'iron', 'pearl', 'jade'],
+    giftHint: 'Delights in luminous scholarly relics & soothing tea roots; dislikes raw heavy iron.',
+    dislikedReply: 'Lady Yoon folds her sleeves neatly. "Raw forge-iron stains mulberry scrolls with rust. Master Jang would value this far more than an archivist."',
+    deedDesc: 'Solve conspiracy links on the Royal Deduction Board (Journal → Deduction)',
     perk: '+XP Gain & +Qi On Hit (decodes court lore)',
+    counselPrompts: [
+      {
+        q: '"If the Veritable Records expose a Chief State Councilor’s crime, some scholars argue we should soften the entry to spare the court’s dignity. Do you agree?"',
+        choices: [
+          { label: '"Never—history exists so future Joseon sees the unvarnished truth, no matter how high the culprit."', bond: 6, court: 4, reply: 'Her eyes brighten behind her silk veil. "That is the sacred oath of every Joseon historian."', outcome: 'resonant' },
+          { label: '"Record the facts, but seal them until the king passes."', bond: 1, reply: '"A cautious compromise, though justice delayed often rots on the shelf."', outcome: 'neutral' },
+          { label: '"Burn whatever embarrasses the palace—order matters more than truth."', bond: -4, reply: '"That is the exact tyranny Lord Cho uses to silence Miryang! I expected better of you."', outcome: 'misstep' }
+        ]
+      },
+      {
+        q: '"We have rumors from three villages, yet only one royal seal fragment. How should we present our case to Prince Yi Hwan?"',
+        choices: [
+          { label: '"Corroborate physical clues—well water, dispatches, and ledgers—until no minister can deny the chain."', bond: 6, court: 4, reply: '"Precisely! Evidence bound by logic cuts deeper than any rumor."', outcome: 'resonant' },
+          { label: '"Deliver the rumors immediately and hope the Prince believes us."', bond: 1, reply: '"Lord Cho would dismiss unverified whispers in a heartbeat."', outcome: 'neutral' },
+          { label: '"Forge a second seal so the Prince acts faster."', bond: -4, reply: '"Never! Once we stoop to forgery, our chronicle becomes no better than Cho’s lies."', outcome: 'misstep' }
+        ]
+      }
+    ],
     events: [
       {
         id: 'yoon_30',
@@ -354,8 +452,8 @@ export const COMPANION_DEFS = [
         title: 'Ink of the Forbidden Vault',
         text: 'Lady Yoon lowers her voice beneath the blossoms. "I smuggled half a chronicle out of Gyeongbok before Lord Cho sealed the Archive. Your immunity isn’t luck—your Qi resonates like pure celadon."',
         choices: [
-          { label: '"Who really runs the Sunken Kiln?"', bond: 12, court: 10, loreId: 'lore_minister', reply: '"Chief State Councilor Cho himself. Bring proof from the Kilns so Crown Prince Yi Hwan can strip him of command."', mat: { pearl: 1 } },
-          { label: '"Decode every clue I bring you."', bond: 12, village: 6, loreId: 'lore_minister', reply: '"With pleasure. Knowledge cuts deeper than any blade."', mat: { pearl: 1 } }
+          { label: '"Let us trace every clue together so the Prince can strip Cho of command."', bond: 12, court: 10, loreId: 'lore_minister', reply: '"With pleasure. Truth and steel together will unseat him."', mat: { pearl: 1 } },
+          { label: '"Just give me the culprit’s name—skip the history lesson."', bond: 4, reply: '"Haste blinds the sharpest blade... still, read this sealed ledger carefully."', mat: { pearl: 1 } }
         ]
       },
       {
@@ -364,7 +462,8 @@ export const COMPANION_DEFS = [
         title: 'The Forgotten Child of Gyeongbok',
         text: '"I finished translating the sealed birth register... Twenty winters ago, a court physician hid a surviving child in Miryang after Lord Cho’s first alchemy rite failed. That child was you."',
         choices: [
-          { label: '"Then I will finish what they started—for Joseon."', bond: 15, court: 14, loreId: 'lore_archive', reply: 'Lady Yoon bows deeply, entrusting you with a Moonlight Pearl.', mat: { pearl: 1, jade: 1 } }
+          { label: '"Then I will honor those who saved me—for all of Joseon."', bond: 15, court: 14, loreId: 'lore_archive', reply: 'Lady Yoon bows deeply, entrusting you with a Moonlight Pearl.', mat: { pearl: 1, jade: 1 } },
+          { label: '"Bloodlines mean nothing—my choices define who I am."', bond: 11, village: 10, loreId: 'lore_archive', reply: '"A noble answer worthy of the chronicles. Take this celadon charm."', mat: { jade: 1 } }
         ]
       }
     ]
@@ -376,7 +475,30 @@ export const COMPANION_DEFS = [
     seal: '왕',
     likedGift: 'jade',
     lovedGift: 'pearl',
+    dislikedGift: 'coal',
+    giftOptions: ['jade', 'coal', 'pearl', 'mugwort'],
+    giftHint: 'Values imperial celadon jade & luminous pearls; detests cinder-coal linked to the kilns.',
+    dislikedReply: 'Prince Yi Hwan frowns darkly. "Cinder-coal? That black dust reeks of Lord Cho’s cursed kilns—remove it from the courtyard."',
+    deedDesc: 'Clear Joseon Vaults & conquer the Boss Rush (Map → Vaults)',
     perk: '+Defense & +Gold Rewards (Royal Favor)',
+    counselPrompts: [
+      {
+        q: '"My court councilors urge sealing Gyeongbok’s gates and abandoning the southern provinces until the Ash Blight burns out. What is a sovereign’s true duty?"',
+        choices: [
+          { label: '"A crown exists to shield the humblest cottage—open the royal granaries and march on the plague’s root!"', bond: 6, village: 4, court: 4, reply: 'Yi Hwan straightens with quiet fire. "Yes... a throne behind locked gates is no throne at all."', outcome: 'resonant' },
+          { label: '"Hold the capital steady first, then dispatch scouts south."', bond: 1, court: 2, reply: '"Prudent statecraft, though every hour we wait costs lives in Miryang."', outcome: 'neutral' },
+          { label: '"Sacrifice the villages—only the dynasty’s survival matters."', bond: -4, village: -4, reply: '"Never speak Lord Cho’s poison in my presence! Without the people, there is no Joseon!"', outcome: 'misstep' }
+        ]
+      },
+      {
+        q: '"If Chief Minister Cho’s faction fractures once he falls, should I execute every loyalist clerk or offer amnesty to those who testify?"',
+        choices: [
+          { label: '"Punish the architects harshly, but spare coerced clerks who bring truth to light."', bond: 6, court: 5, reply: '"Firm justice tempered by wisdom—you think like a statesman, my friend."', outcome: 'resonant' },
+          { label: '"Let the Royal Tribunal decide after Day 7."', bond: 1, reply: '"Law must have its course, provided Cho’s spies do not sway the judges."', outcome: 'neutral' },
+          { label: '"Purge the entire ministry—leave no witness alive."', bond: -4, reply: '"Bloodshed without discernment only breeds a new tyrant. I will not become another Cho."', outcome: 'misstep' }
+        ]
+      }
+    ],
     events: [
       {
         id: 'yihwan_30',
@@ -385,7 +507,8 @@ export const COMPANION_DEFS = [
         text: 'Prince Yi Hwan gazes across Gyeongbok’s stone courtyard. "My ministers counsel quarantine—to burn Miryang to spare the capital. Tell me honestly: would a righteous king ever sacrifice a single village?"',
         choices: [
           { label: '"A king protects every hearth, from Miryang to the palace."', bond: 14, village: 12, court: 10, reply: '"You speak with the courage my court lacks. Take this royal stipend for your campaign."', gold: 140 },
-          { label: '"Only exposing Lord Cho will save both village and crown."', bond: 14, court: 14, reply: '"Then my seal stands behind your steel. Bring down the Eternal Censer."', gold: 140 }
+          { label: '"Only exposing Lord Cho will save both village and crown."', bond: 12, court: 14, reply: '"Then my seal stands behind your steel. Bring down the Eternal Censer."', gold: 140 },
+          { label: '"Burn Miryang if it keeps your throne secure."', bond: -5, village: -6, reply: 'The Crown Prince turns away in bitter disappointment. "I mistook your mettle... take this travel coin and leave me to think."', gold: 50 }
         ]
       },
       {
@@ -394,7 +517,8 @@ export const COMPANION_DEFS = [
         title: 'Royal Mandate of Dawn',
         text: '"Should we survive Day 7, I name you Protector of the Provinces. Take these imperial materials—forge a Relic worthy of Joseon’s new dawn."',
         choices: [
-          { label: '"For Miryang and for Joseon!"', bond: 18, court: 18, village: 12, reply: 'The Crown Prince grants you imperial jade and pearls from the treasury.', mat: { jade: 2, pearl: 1 } }
+          { label: '"For Miryang and for Joseon!"', bond: 18, court: 18, village: 12, reply: 'The Crown Prince grants you imperial jade and pearls from the treasury.', mat: { jade: 2, pearl: 1 } },
+          { label: '"Keep the title—simply pledge royal healers to every village."', bond: 16, village: 18, reply: '"Selfless to the very end! I swear that charter upon the Dragon Seal."', mat: { jade: 2, pearl: 1 } }
         ]
       }
     ]

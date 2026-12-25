@@ -20,10 +20,16 @@ import { triggerCompanionAssist } from './companionAssist.js';
 import { getActiveEnemies } from './enemies.js';
 import {
   addCameraShake,
+  addFovPunch,
   flashScreen,
   spawnAfterimageVfx,
+  spawnBowReleaseVfx,
   spawnBurstVfx,
+  spawnCycloneVfx,
+  spawnGroundSlamVfx,
+  spawnImpactCrossVfx,
   spawnLootDrop,
+  spawnLotusDomeVfx,
   spawnParryFlashVfx,
   spawnPlayerArrow,
   spawnShockwaveVfx,
@@ -158,6 +164,7 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
   if (parryable && p.parryTimer > 0) {
     playSfx('parry');
     addCameraShake(0.28);
+    addFovPunch(2.4);
     p.hitstop = Math.max(p.hitstop || 0, 0.055);
     if (navigator.vibrate) navigator.vibrate(18);
     p.parryTimer = 0;
@@ -375,7 +382,7 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
   dmg = Math.max(2, Math.round(dmg - e.def * 0.65 + (Math.random() * 4 - 2)));
 
   e.hp -= dmg;
-  e.hitFlash = 0.12;
+  e.hitFlash = 0.14;
   const postureGain = Math.round((shieldBlocked ? 4 : 15) * mult * st.postureMult * p.postureBonus);
   e.posture = Math.min(e.maxPosture, e.posture + postureGain);
 
@@ -393,6 +400,8 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
     e.aiState = 'staggered';
     e.stateTimer = 2.8;
     p.hitstop = Math.max(p.hitstop || 0, 0.055);
+    addFovPunch(2.6);
+    spawnParryFlashVfx(e.x, e.y + 1.4, e.z, 0xfbbf24);
     if (navigator.vibrate) navigator.vibrate(22);
     popWorldText(e.x, e.y + 2.75, e.z, 'POSTURE BROKEN!', '#fbbf24', 18);
   } else if (!isStaggered && !hasHyperArmor && !shieldBlocked) {
@@ -401,14 +410,25 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
   }
 
   if (didExecute) {
-    p.hitstop = Math.max(p.hitstop || 0, 0.068);
+    p.hitstop = Math.max(p.hitstop || 0, 0.072);
+    addFovPunch(3.4);
+    flashScreen('rgba(251,191,36,0.30)', 0.30);
     if (navigator.vibrate) navigator.vibrate(26);
   } else if (didCrit && !shieldBlocked) {
-    p.hitstop = Math.max(p.hitstop || 0, 0.036);
+    p.hitstop = Math.max(p.hitstop || 0, 0.038);
+    addFovPunch(1.5);
     if (navigator.vibrate) navigator.vibrate(10);
   }
 
-  spawnBurstVfx(e.x, e.y + 1.25, e.z, shieldBlocked ? 0xf6d58e : isStaggered ? 0xfbbf24 : color, isStaggered ? 14 : 6);
+  // Crisp anime X-Slash impact flash on EVERY strike (scales dramatically for Crits & Executions!)
+  spawnImpactCrossVfx(
+    e.x,
+    e.y + 1.25,
+    e.z,
+    shieldBlocked ? 0xf6d58e : isStaggered ? 0xfbbf24 : color,
+    didExecute ? 1.58 : didCrit ? 1.28 : shieldBlocked ? 0.85 : 0.96
+  );
+  spawnBurstVfx(e.x, e.y + 1.25, e.z, shieldBlocked ? 0xf6d58e : isStaggered ? 0xfbbf24 : color, isStaggered ? 16 : didCrit ? 10 : 7);
   popWorldText(
     e.x,
     e.y + 2.2,
@@ -442,7 +462,7 @@ export function hitEnemiesInCone(range, halfAngleRad, mult, color, useThrust = f
   const fx = Math.sin(p.facing);
   const fz = Math.cos(p.facing);
   if (useThrust) {
-    spawnThrustVfx(p.x + fx * 0.5, p.y + 1.2, p.z + fz * 0.5, p.facing, range, color);
+    spawnThrustVfx(p.x + fx * 0.5, p.y + 1.2, p.z + fz * 0.5, p.facing, range, color, Boolean(slashOpts?.heavy));
   } else {
     spawnSlashVfx(
       p.x + fx * 0.65,
@@ -452,7 +472,8 @@ export function hitEnemiesInCone(range, halfAngleRad, mult, color, useThrust = f
       range,
       color,
       slashOpts?.tiltZ ?? 0,
-      Boolean(slashOpts?.reverse)
+      Boolean(slashOpts?.reverse),
+      slashOpts || null
     );
   }
   let hitAny = false;
@@ -505,6 +526,15 @@ export function softFaceTarget(maxRange = 5.6) {
   if (best) p.facing = Math.atan2(best.x - p.x, best.z - p.z);
 }
 
+function setAttackAnim(kind, cd, spin = 0, hop = 0) {
+  const p = state.player;
+  p.atkKind = kind;
+  p.atkCd = cd;
+  p.atkDur = cd;
+  p.atkSpin = spin;
+  p.atkHop = hop;
+}
+
 export function doAttack() {
   if (!state.started || state.paused) return;
   const p = state.player;
@@ -520,115 +550,162 @@ export function doAttack() {
   p.stRegenDelay = 0.52;
 
   const st = STANCES[p.stance] || STANCES.dragon;
+  const isTiger = p.stance === 'tiger';
+  const accentCol = isTiger ? 0xfbbf24 : 0x38bdf8;
   softFaceTarget(wClass.ranged ? 17.5 : wClass.id === 'jangchang' ? 6.8 : 5.6);
 
   const maxCombo = p.stance === 'dragon' ? 4 : 3;
   p.combo = (p.combo % maxCombo) + 1;
-  p.comboTimer = 0.9;
+  p.comboTimer = 0.95;
   const isFinisher = p.combo === maxCombo;
+  const fx = Math.sin(p.facing);
+  const fz = Math.cos(p.facing);
 
-  // Class 3: Gakgung Composite Horn Bow
+  // Class 3: Gakgung Composite Horn Bow — crisp bowstring halo, rapid shots & 3-Arrow Vaulting Golden Fan Finisher!
   if (wClass.ranged) {
-    p.atkCd = (isFinisher ? 0.5 : 0.36) / st.speedMult;
-    p.bowAnim = 0.36;
+    const cd = (isFinisher ? 0.48 : 0.34) / st.speedMult;
+    setAttackAnim(isFinisher ? 'bow_fin' : 'bow_shot', cd, 0, isFinisher ? 0.42 : 0);
+    p.bowAnim = isFinisher ? 0.44 : 0.34;
     playSfx('bow');
-    const spd = 25.0;
+    const spd = isFinisher ? 27.5 : 25.5;
     const col = isFinisher ? 0xf6d58e : st.hex;
+    spawnBowReleaseVfx(p.x + fx * 0.85, p.y + 1.34, p.z + fz * 0.85, p.facing, col, isFinisher);
     if (isFinisher) {
-      for (const angOff of [-0.1, 0.1]) {
+      for (const angOff of [-0.14, 0, 0.14]) {
         const ang = p.facing + angOff;
         spawnPlayerArrow(
-          p.x + Math.sin(ang) * 0.7,
-          p.y + 1.32,
-          p.z + Math.cos(ang) * 0.7,
+          p.x + Math.sin(ang) * 0.72,
+          p.y + 1.34,
+          p.z + Math.cos(ang) * 0.72,
           Math.sin(ang) * spd,
           Math.cos(ang) * spd,
-          1.12,
+          angOff === 0 ? 1.24 : 1.0,
           col,
           true
         );
       }
-      spawnParryFlashVfx(p.x + Math.sin(p.facing) * 0.85, p.y + 1.34, p.z + Math.cos(p.facing) * 0.85, col);
+      addCameraShake(0.18);
+      addFovPunch(2.4);
+      spawnParryFlashVfx(p.x + fx * 0.9, p.y + 1.35, p.z + fz * 0.9, col);
     } else {
       spawnPlayerArrow(
-        p.x + Math.sin(p.facing) * 0.7,
+        p.x + fx * 0.7,
         p.y + 1.32,
-        p.z + Math.cos(p.facing) * 0.7,
-        Math.sin(p.facing) * spd,
-        Math.cos(p.facing) * spd,
+        p.z + fz * 0.7,
+        fx * spd,
+        fz * spd,
         1.0,
         col,
         false
       );
     }
-    spawnBurstVfx(p.x + Math.sin(p.facing) * 0.8, p.y + 1.3, p.z + Math.cos(p.facing) * 0.8, col, 4);
+    spawnBurstVfx(p.x + fx * 0.85, p.y + 1.32, p.z + fz * 0.85, col, isFinisher ? 8 : 5);
     emitPrologueEvent('shoot_bow');
     return;
   }
 
-  // Class 2: Jangchang War Spear (Pierces Bangpae shields!)
+  // Class 2: Jangchang War Spear — Thrust -> Sweeping Halberd Crescent -> Rising Dragon-Coil Triple-Lance & Ground Fissure!
   if (wClass.id === 'jangchang') {
-    p.atkCd = (isFinisher ? 0.48 : 0.33) / st.speedMult;
-    const lunge = isFinisher ? 1.15 : 0.75;
-    p.x += Math.sin(p.facing) * lunge;
-    p.z += Math.cos(p.facing) * lunge;
+    const cd = (isFinisher ? 0.48 : 0.33) / st.speedMult;
+    const lunge = isFinisher ? 1.25 : 0.78;
+    p.x += fx * lunge;
+    p.z += fz * lunge;
     resolveWorldCollision(p, 0.72, true);
     playSfx('spear');
-    hitEnemiesInCone(
-      isFinisher ? 5.1 : 4.5,
-      isFinisher ? 1.15 : 0.72,
-      isFinisher ? 1.55 : 1.05,
-      isFinisher ? 0xf6d58e : st.hex,
-      !isFinisher,
-      true,
-      isFinisher ? { tiltZ: -0.2, reverse: false } : null
-    );
+
+    if (isFinisher) {
+      setAttackAnim('spear_fin', cd, Math.PI * 2, 0.42);
+      // Triple helical Dragon-Lance fan + elemental ground fissure!
+      spawnThrustVfx(p.x + Math.sin(p.facing - 0.16) * 0.5, p.y + 1.22, p.z + Math.cos(p.facing - 0.16) * 0.5, p.facing - 0.16, 4.9, st.hex, false);
+      spawnThrustVfx(p.x + Math.sin(p.facing + 0.16) * 0.5, p.y + 1.22, p.z + Math.cos(p.facing + 0.16) * 0.5, p.facing + 0.16, 4.9, st.hex, false);
+      spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 5.2, isTiger ? 0xff9b42 : 0xf6d58e);
+      hitEnemiesInCone(5.3, 1.15, 1.62, 0xf6d58e, true, true, { heavy: true });
+      addCameraShake(0.24);
+      addFovPunch(3.2);
+    } else if (p.combo === 2) {
+      // Wide 220° sweeping halberd crescent!
+      setAttackAnim('spear_sweep', cd, 0, 0);
+      hitEnemiesInCone(4.65, 1.38, 1.12, st.hex, false, true, {
+        tiltZ: -0.18,
+        reverse: true,
+        arcSpan: Math.PI * 1.32,
+        accentColor: accentCol,
+        sparks: 10
+      });
+    } else {
+      // Piercing corkscrew Dragon-Lance thrust
+      setAttackAnim('spear_thrust', cd, 0, 0);
+      hitEnemiesInCone(4.65, 0.76, 1.06, st.hex, true, true, { heavy: isTiger });
+    }
     emitPrologueEvent('strike_hwando');
     return;
   }
 
-  // Class 1: Joseon Hwando Saber — alternating diagonal & vertical anime slash arcs
-  p.atkCd = (isFinisher ? 0.44 : 0.29) / st.speedMult;
-  const lunge = isFinisher ? 0.95 : 0.65;
-  p.x += Math.sin(p.facing) * lunge;
-  p.z += Math.cos(p.facing) * lunge;
+  // Class 1: Joseon Hwando Saber — Rising Diagonal -> Backhand Reverse -> 360° Dragon Whirlwind -> Leaping Moon-Split X-Cross!
+  const cd = (isFinisher ? 0.46 : 0.29) / st.speedMult;
+  const lunge = isFinisher ? 1.05 : 0.68;
+  p.x += fx * lunge;
+  p.z += fz * lunge;
   resolveWorldCollision(p, 0.72, true);
 
-  playSfx(p.stance === 'tiger' || isFinisher ? 'heavy_slash' : 'slash');
-  const slashOpts = isFinisher
-    ? { tiltZ: 1.46, reverse: false }
-    : p.combo === 1
-      ? { tiltZ: 0.36, reverse: false }
-      : p.combo === 2
-        ? { tiltZ: -0.4, reverse: true }
-        : { tiltZ: 0.14, reverse: false };
+  playSfx(isTiger || isFinisher ? 'heavy_slash' : 'slash');
 
-  hitEnemiesInCone(
-    isFinisher ? 3.4 : 2.95,
-    isFinisher ? 1.25 : 1.05,
-    isFinisher ? 1.5 : 1.0,
-    isFinisher ? 0xf6d58e : st.hex,
-    false,
-    false,
-    slashOpts
-  );
-  // Add dramatic cross-crescent trailing arc on Finisher!
   if (isFinisher) {
-    spawnSlashVfx(
-      p.x + Math.sin(p.facing) * 0.65,
-      p.y + 1.12,
-      p.z + Math.cos(p.facing) * 0.65,
-      p.facing,
-      3.15,
-      st.hex,
-      -0.18,
-      true
-    );
+    setAttackAnim('slash_fin', cd, 0, 0.52);
+    hitEnemiesInCone(3.65, 1.32, 1.58, 0xf6d58e, false, false, {
+      tiltZ: 1.46,
+      reverse: false,
+      arcSpan: Math.PI * 1.24,
+      accentColor: st.hex,
+      sparks: 14,
+      life: 0.34
+    });
+    // Intersecting horizontal shock-crescent + ground fissure slam!
+    spawnSlashVfx(p.x + fx * 0.68, p.y + 1.16, p.z + fz * 0.68, p.facing, 3.45, st.hex, -0.22, true, {
+      arcSpan: Math.PI * 1.34,
+      accentColor: 0xfbbf24,
+      sparks: 10,
+      life: 0.32
+    });
+    spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 4.1, isTiger ? 0xff7b33 : 0x7ee0c3);
+    addCameraShake(0.24);
+    addFovPunch(3.1);
+  } else if (p.combo === 3) {
+    // Blue Dragon 3rd step: Flashy 360° Spinning Whirlwind Cut!
+    setAttackAnim('slash3', cd, Math.PI * 2, 0.22);
+    hitEnemiesInCone(3.45, Math.PI, 1.24, st.hex, false, false, {
+      tiltZ: 0.14,
+      reverse: false,
+      arcSpan: Math.PI * 1.88,
+      accentColor: 0xf6d58e,
+      sparks: 14,
+      speedMult: 1.55,
+      life: 0.34
+    });
+    spawnBurstVfx(p.x, p.y + 1.0, p.z, st.hex, 7);
+  } else if (p.combo === 2) {
+    setAttackAnim('slash2', cd, 0, 0);
+    hitEnemiesInCone(3.05, 1.1, 1.05, st.hex, false, false, {
+      tiltZ: -0.44,
+      reverse: true,
+      arcSpan: Math.PI * 1.18,
+      accentColor: accentCol,
+      sparks: 10
+    });
+  } else {
+    setAttackAnim('slash1', cd, 0, 0);
+    hitEnemiesInCone(3.0, 1.08, 1.0, st.hex, false, false, {
+      tiltZ: 0.38,
+      reverse: false,
+      arcSpan: Math.PI * 1.16,
+      accentColor: accentCol,
+      sparks: 9
+    });
   }
   emitPrologueEvent('strike_hwando');
 }
 
-// 100% Qi Signature Ohaeng Awakening Ultimate (Key V / ULT button)
+// 100% Qi Signature Ohaeng Awakening Ultimate (Key V / ULT button / LB+RB on Controller)
 export function doUltimate() {
   if (!state.started || state.paused) return;
   const p = state.player;
@@ -637,47 +714,63 @@ export function doUltimate() {
     return;
   }
   p.qi = 0;
-  p.dodgeTimer = 0.65;
-  state.cam.zoomPulse = 0.65;
+  p.dodgeTimer = 0.68;
+  state.cam.zoomPulse = 0.72;
   const wClass = getEquippedWeaponClass();
   softFaceTarget(wClass.ranged ? 19 : 9);
+  const fx = Math.sin(p.facing);
+  const fz = Math.cos(p.facing);
   playSfx('ultimate');
-  addCameraShake(0.65);
-  flashScreen('rgba(251,191,36,0.48)', 0.48);
+  addCameraShake(0.68);
+  flashScreen('rgba(251,191,36,0.52)', 0.52);
 
   if (wClass.ranged) {
-    p.bowAnim = 0.55;
+    setAttackAnim('ult_bow', 0.62, 0, 0.78);
+    p.bowAnim = 0.62;
+    addFovPunch(5.5);
     showBanner('오행 각성 · GAKGUNG ULTIMATE', 'Rain of Nine Arrows');
-    spawnShockwaveVfx(p.x, p.y + 0.3, p.z, 6.2, 0xfbbf24);
+    spawnShockwaveVfx(p.x, p.y + 0.3, p.z, 6.4, 0xfbbf24);
+    spawnBowReleaseVfx(p.x + fx * 0.95, p.y + 1.55, p.z + fz * 0.95, p.facing, 0xfbbf24, true);
+    spawnCycloneVfx(p.x, p.y, p.z, 2.8, 3.6, 0xfbbf24, 0x7ee0c3);
     for (let i = -4; i <= 4; i++) {
-      const ang = p.facing + i * 0.14;
+      const ang = p.facing + i * 0.13;
       spawnPlayerArrow(
-        p.x + Math.sin(ang) * 0.8,
-        p.y + 1.38,
-        p.z + Math.cos(ang) * 0.8,
-        Math.sin(ang) * 30,
-        Math.cos(ang) * 30,
+        p.x + Math.sin(ang) * 0.85,
+        p.y + 1.48,
+        p.z + Math.cos(ang) * 0.85,
+        Math.sin(ang) * 31,
+        Math.cos(ang) * 31,
         2.35,
         0xfbbf24,
         true
       );
     }
-    popWorldText(p.x, p.y + 2.6, p.z, 'RAIN OF NINE ARROWS!', '#fbbf24', 22);
+    popWorldText(p.x, p.y + 2.65, p.z, 'RAIN OF NINE ARROWS!', '#fbbf24', 22);
   } else if (wClass.id === 'jangchang') {
+    setAttackAnim('ult_spear', 0.65, Math.PI * 2, 0.55);
+    addFovPunch(6.0);
     showBanner('오행 각성 · JANGCHANG ULTIMATE', 'Heaven-Piercing Spear Barrage');
-    spawnShockwaveVfx(p.x, p.y + 0.3, p.z, 6.8, 0x7ee0c3);
-    spawnThrustVfx(p.x + Math.sin(p.facing - 0.24) * 0.5, p.y + 1.25, p.z + Math.cos(p.facing - 0.24) * 0.5, p.facing - 0.24, 6.8, 0x7ee0c3);
-    spawnThrustVfx(p.x + Math.sin(p.facing + 0.24) * 0.5, p.y + 1.25, p.z + Math.cos(p.facing + 0.24) * 0.5, p.facing + 0.24, 6.8, 0x7ee0c3);
-    hitEnemiesInCone(7.6, 1.05, 4.4, 0xfbbf24, true, true);
-    popWorldText(p.x, p.y + 2.6, p.z, 'HEAVEN-PIERCING BARRAGE!', '#fbbf24', 22);
+    spawnShockwaveVfx(p.x, p.y + 0.3, p.z, 7.0, 0x7ee0c3);
+    spawnShockwaveVfx(p.x, p.y + 0.65, p.z, 5.2, 0xfbbf24);
+    spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 7.4, 0x7ee0c3);
+    for (const off of [-0.34, -0.17, 0.17, 0.34]) {
+      const ang = p.facing + off;
+      spawnThrustVfx(p.x + Math.sin(ang) * 0.55, p.y + 1.25, p.z + Math.cos(ang) * 0.55, ang, 7.2, off === -0.17 || off === 0.17 ? 0xfbbf24 : 0x7ee0c3, true);
+    }
+    hitEnemiesInCone(7.8, 1.15, 4.4, 0xfbbf24, true, true, { heavy: true });
+    popWorldText(p.x, p.y + 2.65, p.z, 'HEAVEN-PIERCING BARRAGE!', '#fbbf24', 22);
   } else {
+    setAttackAnim('ult_hwando', 0.68, Math.PI * 2, 0.72);
+    addFovPunch(6.2);
     showBanner('오행 각성 · HWANDO ULTIMATE', 'Celadon Dragon Tempest');
-    spawnShockwaveVfx(p.x, p.y + 0.3, p.z, 6.6, 0x7ee0c3);
-    spawnShockwaveVfx(p.x, p.y + 0.6, p.z, 5.4, 0xfbbf24);
-    spawnSlashVfx(p.x, p.y + 1.25, p.z, p.facing, 5.8, 0x7ee0c3, 0.38, false);
-    spawnSlashVfx(p.x, p.y + 1.35, p.z, p.facing, 5.8, 0xf6d58e, -0.38, true);
-    hitEnemiesInCone(6.2, Math.PI, 4.2, 0xfbbf24, false, true, { tiltZ: 1.48, reverse: false });
-    popWorldText(p.x, p.y + 2.6, p.z, 'CELADON DRAGON TEMPEST!', '#fbbf24', 22);
+    spawnCycloneVfx(p.x, p.y, p.z, 5.6, 5.2, 0x7ee0c3, 0xfbbf24);
+    spawnShockwaveVfx(p.x, p.y + 0.3, p.z, 6.8, 0x7ee0c3);
+    spawnShockwaveVfx(p.x, p.y + 0.62, p.z, 5.4, 0xfbbf24);
+    spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 6.2, 0x7ee0c3);
+    spawnSlashVfx(p.x, p.y + 1.25, p.z, p.facing, 6.0, 0x7ee0c3, 0.42, false, { arcSpan: Math.PI * 1.85, accentColor: 0xfbbf24, sparks: 18, life: 0.44 });
+    spawnSlashVfx(p.x, p.y + 1.38, p.z, p.facing, 6.0, 0xf6d58e, -0.42, true, { arcSpan: Math.PI * 1.85, accentColor: 0x7ee0c3, sparks: 16, life: 0.44 });
+    hitEnemiesInCone(6.4, Math.PI, 4.2, 0xfbbf24, false, true, { tiltZ: 1.48, reverse: false, arcSpan: Math.PI * 1.45, sparks: 16, life: 0.42 });
+    popWorldText(p.x, p.y + 2.65, p.z, 'CELADON DRAGON TEMPEST!', '#fbbf24', 22);
   }
   emitPrologueEvent('use_ult');
   notifyHudUpdate();
@@ -731,56 +824,66 @@ export function doSkill(idx) {
   p.skillCds[idx] = cds[idx];
   const wClass = getEquippedWeaponClass();
   softFaceTarget(wClass.ranged ? 18 : 8);
+  const fx = Math.sin(p.facing);
+  const fz = Math.cos(p.facing);
   playSfx('chime');
 
   const isTiger = p.stance === 'tiger';
   if (idx === 0) {
     if (wClass.ranged) {
-      p.bowAnim = 0.42;
+      setAttackAnim('bow_fin', 0.46, 0, 0.38);
+      p.bowAnim = 0.46;
       playSfx('bow');
+      const vCol = isTiger ? 0xff9b42 : 0xf6d58e;
+      spawnBowReleaseVfx(p.x + fx * 0.85, p.y + 1.36, p.z + fz * 0.85, p.facing, vCol, true);
       for (const spread of [-0.26, 0, 0.26]) {
         const ang = p.facing + spread;
         spawnPlayerArrow(
-          p.x + Math.sin(ang) * 0.7,
-          p.y + 1.32,
-          p.z + Math.cos(ang) * 0.7,
-          Math.sin(ang) * 26,
-          Math.cos(ang) * 26,
+          p.x + Math.sin(ang) * 0.72,
+          p.y + 1.34,
+          p.z + Math.cos(ang) * 0.72,
+          Math.sin(ang) * 28,
+          Math.cos(ang) * 28,
           1.75,
-          isTiger ? 0xff9b42 : 0xf6d58e,
+          vCol,
           true
         );
       }
       addCameraShake(0.24);
+      addFovPunch(2.8);
       toast('Three-Star Arrow Volley!', '#f6d58e');
     } else if (wClass.id === 'jangchang') {
+      setAttackAnim('spear_fin', 0.48, 0, 0.25);
       playSfx('spear');
-      hitEnemiesInCone(5.8, 0.85, isTiger ? 2.55 : 2.25, isTiger ? 0xff9b42 : 0xf6d58e, true, true);
+      const sCol = isTiger ? 0xff9b42 : 0xf6d58e;
+      spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 6.0, sCol);
+      hitEnemiesInCone(5.9, 0.9, isTiger ? 2.55 : 2.25, sCol, true, true, { heavy: true });
       addCameraShake(0.32);
+      addFovPunch(3.4);
       toast('Dragon-Fang Spear Thrust!', isTiger ? '#ff9b42' : '#f6d58e');
     } else {
+      setAttackAnim('skill_cleave', 0.48, 0, 0.44);
+      const cCol = isTiger ? 0xff9b42 : 0xf6d58e;
+      spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 4.8, cCol);
       hitEnemiesInCone(
-        isTiger ? 4.5 : 4.2,
-        1.5,
+        isTiger ? 4.6 : 4.3,
+        1.55,
         isTiger ? 2.4 : 2.1,
-        isTiger ? 0xff9b42 : 0xf6d58e,
+        cCol,
         false,
         false,
-        { tiltZ: 0.42, reverse: false }
+        { tiltZ: 0.44, reverse: false, arcSpan: Math.PI * 1.38, accentColor: isTiger ? 0xfbbf24 : 0x7ee0c3, sparks: 15, life: 0.36 }
       );
       if (isTiger) {
-        spawnSlashVfx(
-          p.x + Math.sin(p.facing) * 0.65,
-          p.y + 1.24,
-          p.z + Math.cos(p.facing) * 0.65,
-          p.facing,
-          4.35,
-          0xfbbf24,
-          -0.44,
-          true
-        );
+        spawnSlashVfx(p.x + fx * 0.65, p.y + 1.24, p.z + fz * 0.65, p.facing, 4.45, 0xfbbf24, -0.44, true, {
+          arcSpan: Math.PI * 1.38,
+          accentColor: 0xff6a33,
+          sparks: 14,
+          life: 0.36
+        });
       }
-      addCameraShake(0.28);
+      addCameraShake(0.30);
+      addFovPunch(3.2);
       toast(isTiger ? 'White Tiger Fang!' : 'Crescent Cleave!', isTiger ? '#ff9b42' : '#f6d58e');
     }
   } else if (idx === 1) {
@@ -788,53 +891,65 @@ export function doSkill(idx) {
     const oy = p.y;
     const oz = p.z;
     if (wClass.ranged) {
-      p.bowAnim = 0.42;
+      setAttackAnim('bow_fin', 0.46, 0, 0.56);
+      p.bowAnim = 0.46;
       p.dodgeTimer = 0.45;
-      p.x -= Math.sin(p.facing) * 3.4;
-      p.z -= Math.cos(p.facing) * 3.4;
+      p.x -= fx * 3.4;
+      p.z -= fz * 3.4;
       resolveWorldCollision(p, 0.72, true);
       spawnAfterimageVfx(ox, oy, oz, p.facing, 0x7ee0c3);
       spawnAfterimageVfx((ox + p.x) * 0.5, oy, (oz + p.z) * 0.5, p.facing, 0x7ee0c3);
+      spawnBowReleaseVfx(p.x + fx * 0.85, p.y + 1.45, p.z + fz * 0.85, p.facing, 0x7ee0c3, true);
       playSfx('bow');
       spawnPlayerArrow(
-        p.x + Math.sin(p.facing) * 0.7,
-        p.y + 1.35,
-        p.z + Math.cos(p.facing) * 0.7,
-        Math.sin(p.facing) * 29,
-        Math.cos(p.facing) * 29,
+        p.x + fx * 0.7,
+        p.y + 1.4,
+        p.z + fz * 0.7,
+        fx * 30,
+        fz * 30,
         2.5,
         0x7ee0c3,
         true
       );
       addCameraShake(0.28);
+      addFovPunch(3.2);
       toast('Gale Backstep Snipe!', '#7ee0c3');
     } else {
-      p.x += Math.sin(p.facing) * 4.0;
-      p.z += Math.cos(p.facing) * 4.0;
+      setAttackAnim('skill_dash', 0.48, Math.PI * 2, 0.28);
+      p.x += fx * 4.0;
+      p.z += fz * 4.0;
       resolveWorldCollision(p, 0.72, true);
       const dashCol = isTiger ? 0xff6a33 : 0x7ee0c3;
-      spawnAfterimageVfx(ox, oy, oz, p.facing, dashCol);
-      spawnAfterimageVfx((ox + p.x) * 0.5, oy, (oz + p.z) * 0.5, p.facing, dashCol);
+      const dashAcc = isTiger ? 0xfbbf24 : 0xf6d58e;
+      for (const frac of [0, 0.34, 0.68]) {
+        spawnAfterimageVfx(ox + (p.x - ox) * frac, oy, oz + (p.z - oz) * frac, p.facing, dashCol);
+      }
+      spawnCycloneVfx(p.x, p.y, p.z, wClass.id === 'jangchang' ? 4.4 : 3.8, 3.8, dashCol, dashAcc);
       hitEnemiesInCone(
-        wClass.id === 'jangchang' ? 4.8 : 4.0,
+        wClass.id === 'jangchang' ? 4.8 : 4.1,
         Math.PI,
         isTiger ? 2.6 : 2.35,
         dashCol,
         false,
         true,
-        { tiltZ: -0.24, reverse: false }
+        { tiltZ: -0.22, reverse: false, arcSpan: Math.PI * 1.88, accentColor: dashAcc, sparks: 15, life: 0.36 }
       );
-      addCameraShake(0.32);
+      addCameraShake(0.34);
+      addFovPunch(3.6);
       toast(isTiger ? 'Cinder Charge!' : 'Jade Gale!', isTiger ? '#ff6a33' : '#7ee0c3');
     }
   } else {
+    setAttackAnim('skill_lotus', 0.56, 0, 0.48);
     const heal = Math.round(p.maxHp * 0.38);
     p.hp = Math.min(p.maxHp, p.hp + heal);
     p.ashHeat = 0;
     p.ashWardTimer = Math.max(p.ashWardTimer, 15);
-    spawnShockwaveVfx(p.x, p.y + 0.25, p.z, 4.6, 0xf472b6);
-    spawnBurstVfx(p.x, p.y + 1.2, p.z, 0xf9a8d4, 14);
-    hitEnemiesInCone(4.6, Math.PI, 1.65, 0xf472b6, false, true);
+    spawnLotusDomeVfx(p.x, p.y, p.z, 4.8, 0xf472b6);
+    spawnShockwaveVfx(p.x, p.y + 0.25, p.z, 4.8, 0xf472b6);
+    spawnBurstVfx(p.x, p.y + 1.2, p.z, 0xf9a8d4, 16);
+    hitEnemiesInCone(4.7, Math.PI, 1.65, 0xf472b6, false, true, { arcSpan: Math.PI * 1.9, accentColor: 0xf6d58e, sparks: 14, life: 0.38 });
+    addCameraShake(0.24);
+    addFovPunch(2.6);
     popWorldText(p.x, p.y + 2.35, p.z, `+${heal} HP · PURGED`, '#6ee7b7', 18);
     toast('Lotus Ward! HP restored & Ash Heat purged.', '#f472b6');
   }

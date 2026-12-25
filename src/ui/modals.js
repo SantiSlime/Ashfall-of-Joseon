@@ -12,12 +12,16 @@ import {
   WEATHER_TYPES
 } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
+import { getGamepadName, isGamepadConnected, setTrackedModalType } from '../core/gamepad.js';
 import {
+  addCompanionBond,
+  ensureRapportState,
   getBondTier,
+  getCompanionGateInfo,
+  getInGameDayIndex,
   notifyAppearanceUpdate,
   notifyHudUpdate,
   notifySettingsApply,
-  recalcStats,
   saveGame,
   startNewGamePlus,
   state,
@@ -71,12 +75,17 @@ import { getPortraitSvg } from './portraits.js';
 import { renderDaedongMap } from './worldMap.js';
 
 let bondEventRunner = null;
+let counselRunner = null;
 let endingModalOpener = null;
 let photoModeToggleHook = null;
 let ngPlusHook = null;
 
 export function registerBondEventRunner(fn) {
   bondEventRunner = fn;
+}
+
+export function registerCounselRunner(fn) {
+  counselRunner = fn;
 }
 
 export function registerEndingModalOpener(fn) {
@@ -764,29 +773,69 @@ function renderSocialModal(body, title, seal) {
   title.textContent = 'INYEON BONDS & COMBAT ASSISTS';
   seal.textContent = '연';
 
-  let html = `<div class="lacquer-panel" style="padding:9px 12px; border-radius:8px; margin-bottom:10px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:12px;">
-    <span>Miryang Trust: <strong style="color:var(--jade-bright);">${state.standing.village}</strong> · Court Favor: <strong style="color:var(--gold-bright);">${state.standing.court}</strong></span>
-    <span style="color:var(--hanji-dim);">Press <strong style="color:var(--gold-bright);">G</strong> or tap <strong style="color:var(--jade-bright);">ALLY</strong> in battle to summon your Sworn Companion!</span>
+  const rap = ensureRapportState();
+  const dayIdx = getInGameDayIndex();
+
+  let html = `<div class="lacquer-panel" style="padding:10px 12px; border-radius:8px; margin-bottom:10px; font-size:12px;">
+    <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:5px;">
+      <span>Village Trust: <strong style="color:var(--jade-bright);">${state.standing.village}</strong> · Court Favor: <strong style="color:var(--gold-bright);">${state.standing.court}</strong> · Joseon Day <strong>${dayIdx + 1}</strong></span>
+      <span style="color:var(--hanji-dim);">Press <strong style="color:var(--gold-bright);">G</strong> / <strong style="color:var(--gold-bright);">RB</strong> for Sworn Ally Assist</span>
+    </div>
+    <div style="font-size:11px; color:var(--hanji-dim); line-height:1.4;">
+      True <strong style="color:var(--gold-bright);">Inyeon (인연)</strong> cannot be bought in a single sitting: each companion accepts <strong style="color:var(--hanji);">1 offering &amp; 1 counsel per day</strong>, dislikes unfitting gifts, halves repeated gifts, and gates higher Tiers behind <strong style="color:var(--jade-bright);">Heart-to-Heart Events &amp; Deeds</strong>.
+    </div>
   </div>`;
 
   for (const c of COMPANION_DEFS) {
     const aff = state.bonds[c.id] || 0;
     const tier = getBondTier(aff);
+    const gate = getCompanionGateInfo(c.id);
     const pendingEv = c.events.find((ev) => aff >= ev.req && !state.bondEventsDone.includes(ev.id));
-    const likedHave = state.materials[c.likedGift] || 0;
-    const lovedHave = state.materials[c.lovedGift] || 0;
     const assist = ASSIST_DEFS.find((a) => a.id === c.id);
     const assistUnlocked = assist && aff >= assist.reqAffinity;
     const isActiveAssist = state.activeCompanion === c.id;
+    const giftedToday = rap.giftedDay[c.id] === dayIdx;
+    const counseledToday = rap.counseledDay[c.id] === dayIdx;
+    const known = rap.knownTastes[c.id] || {};
+    const options = c.giftOptions || [c.likedGift, c.lovedGift];
+    const atCap = gate.cap < 100 && aff >= gate.cap;
 
-    html += `<div class="lacquer-panel" style="padding:11px 12px; border-radius:9px; margin-bottom:9px; border-color:${isActiveAssist ? 'var(--jade-bright)' : ''};">
+    const tasteTag = (m) => {
+      const k = known[m];
+      if (k === 'loved') return '<span style="color:#6ee7b7;">★</span>';
+      if (k === 'liked') return '<span style="color:#f6d58e;">♥</span>';
+      if (k === 'disliked') return '<span style="color:#f87171;">✕</span>';
+      if (k === 'neutral') return '<span style="color:#94a3b8;">·</span>';
+      return '<span style="color:#a89b84;">?</span>';
+    };
+
+    const giftButtonsHtml = giftedToday
+      ? `<span style="font-size:11px; color:var(--hanji-dim); font-style:italic;">✓ Offering received today — returns at next dawn</span>`
+      : options
+          .map((m) => {
+            const have = state.materials[m] || 0;
+            const isRepeat = rap.lastGiftMat[c.id] === m;
+            const k = known[m];
+            const border = k === 'loved' ? 'border-color:var(--jade-bright);' : k === 'disliked' ? 'border-color:rgba(248,113,113,0.55);' : '';
+            return `<button data-gift="${c.id}" data-mat="${m}" class="gilded-btn font-cinzel" style="padding:5px 8px; border-radius:6px; font-size:9.5px; ${border} opacity:${have > 0 ? 1 : 0.42};" title="${MATS[m].name}${isRepeat ? ' (Gifted yesterday: 50% gain)' : ''}">${MATS[m].icon} ${MATS[m].name.split(' ').pop().toUpperCase()} ${tasteTag(m)} (${have})${isRepeat ? ' ½' : ''}</button>`;
+          })
+          .join('');
+
+    html += `<div class="lacquer-panel" style="padding:11px 12px; border-radius:9px; margin-bottom:9px; border-color:${isActiveAssist ? 'var(--jade-bright)' : atCap ? 'rgba(251,191,36,0.5)' : ''};">
       <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap;">
-        <div style="display:flex; align-items:center; gap:10px;">
+        <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:220px;">
           ${getPortraitSvg(c.id, c.seal, 52)}
           <div>
             <div class="font-cinzel" style="font-size:14px; font-weight:700; color:var(--gold-bright);">${c.name} <span style="font-size:11px; color:var(--hanji-dim);">· ${c.role}</span></div>
-            <div style="font-size:12px; color:var(--jade-bright);">Affinity ${aff} · ${tier.label} (${tier.kr})</div>
+            <div style="font-size:12px; color:var(--jade-bright);">Affinity <strong>${aff}</strong>/100 · ${tier.label} (${tier.kr}) · Deeds: <strong style="color:var(--gold-bright);">${gate.deeds}/3</strong></div>
             <div style="font-size:11.5px; color:var(--hanji-dim);">Perk: ${c.perk}</div>
+            <div style="font-size:11px; color:#c8b89b; margin-top:2px;"><em>Hint:</em> ${c.giftHint || ''}</div>
+            <div style="font-size:11px; color:var(--gold); margin-top:1px;">Deed: ${c.deedDesc || ''}</div>
+            ${
+              atCap
+                ? `<div style="font-size:11px; color:#fbbf24; margin-top:3px; font-weight:700;">🔒 Trust Gate (${gate.cap}): Complete ${gate.reqText} to unlock ${gate.lockedTier}</div>`
+                : ''
+            }
             ${
               assist
                 ? `<div style="font-size:11.5px; color:${assistUnlocked ? assist.color : '#8b8175'}; margin-top:2px;">⚔ Assist (${assist.skill}): ${assist.desc}${assistUnlocked ? '' : ` (Req. ${assist.reqAffinity} Affinity)`}</div>`
@@ -807,9 +856,12 @@ function renderSocialModal(body, title, seal) {
               ? `<button data-bond-ev="${c.id}:${pendingEv.id}" class="vermilion-btn font-cinzel" style="padding:6px 10px; border-radius:6px; font-size:9.5px; font-weight:700;">★ ${pendingEv.title.toUpperCase()}</button>`
               : ''
           }
-          <button data-gift="${c.id}" data-mat="${c.likedGift}" data-gain="10" class="gilded-btn font-cinzel" style="padding:6px 8px; border-radius:6px; font-size:9.5px; opacity:${likedHave > 0 ? 1 : 0.45};">GIFT ${MATS[c.likedGift].icon}+10 (${likedHave})</button>
-          <button data-gift="${c.id}" data-mat="${c.lovedGift}" data-gain="22" class="gilded-btn font-cinzel" style="padding:6px 8px; border-radius:6px; font-size:9.5px; border-color:var(--jade-bright); opacity:${lovedHave > 0 ? 1 : 0.45};">LOVED ${MATS[c.lovedGift].icon}+22 (${lovedHave})</button>
+          <button data-counsel="${c.id}" class="${counseledToday ? 'gilded-btn' : 'vermilion-btn'} font-cinzel" style="padding:6px 9px; border-radius:6px; font-size:9.5px; opacity:${counseledToday ? 0.52 : 1};">${counseledToday ? '✓ COUNSELED' : 'COUNSEL (1/DAY)'}</button>
         </div>
+      </div>
+      <div style="margin-top:8px; padding-top:7px; border-top:1px solid rgba(217,174,89,0.18); display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+        <span class="font-cinzel" style="font-size:9.5px; color:var(--gold); letter-spacing:0.06em;">DAILY OFFERING:</span>
+        ${giftButtonsHtml}
       </div>
     </div>`;
   }
@@ -822,20 +874,72 @@ function renderSocialModal(body, title, seal) {
     };
   });
 
+  body.querySelectorAll('[data-counsel]').forEach((btn) => {
+    btn.onclick = () => {
+      if (counselRunner) {
+        closeModal();
+        counselRunner(btn.dataset.counsel);
+      }
+    };
+  });
+
   body.querySelectorAll('[data-gift]').forEach((btn) => {
     btn.onclick = () => {
       const m = btn.dataset.mat;
       const id = btn.dataset.gift;
-      const gain = +btn.dataset.gain;
+      const comp = COMPANION_DEFS.find((x) => x.id === id);
+      if (!comp) return;
+      const rState = ensureRapportState();
+      const today = getInGameDayIndex();
+      if (rState.giftedDay[id] === today) {
+        toast(`${comp.name} has already accepted a gift today. Return at next dawn!`, '#fbbf24');
+        return;
+      }
       if ((state.materials[m] || 0) < 1) {
-        toast(`You need ${MATS[m].name} to gift.`, '#f27268');
+        toast(`You need 1× ${MATS[m].name} to offer this gift.`, '#f27268');
         return;
       }
       state.materials[m]--;
-      state.bonds[id] = (state.bonds[id] || 0) + gain;
-      recalcStats();
-      playSfx('chime');
-      toast(gain >= 20 ? `Loved Gift! Bond soared (+${gain} Affinity)!` : `Bond deepened (+${gain} Affinity)!`, '#7ee0c3');
+      rState.giftedDay[id] = today;
+      const prevMat = rState.lastGiftMat[id];
+      rState.lastGiftMat[id] = m;
+      rState.knownTastes[id] = rState.knownTastes[id] || {};
+
+      let baseGain = 2;
+      let taste = 'neutral';
+      if (m === comp.lovedGift) {
+        baseGain = 14;
+        taste = 'loved';
+      } else if (m === comp.likedGift) {
+        baseGain = 7;
+        taste = 'liked';
+      } else if (m === comp.dislikedGift) {
+        baseGain = -4;
+        taste = 'disliked';
+      }
+      rState.knownTastes[id][m] = taste;
+
+      // Diminishing return if gifting the exact same positive item on consecutive days
+      let repeated = false;
+      if (baseGain > 0 && prevMat === m) {
+        baseGain = Math.max(1, Math.round(baseGain * 0.5));
+        repeated = true;
+      }
+
+      const res = addCompanionBond(id, baseGain, 'gift');
+      if (taste === 'disliked') {
+        playSfx('hit');
+        toast(comp.dislikedReply || `${comp.name} disliked ${MATS[m].name}! (${res.applied} Affinity)`, '#f27268');
+      } else if (res.cappedReason) {
+        playSfx('chime');
+        toast(res.cappedReason, '#fbbf24');
+      } else {
+        playSfx('chime');
+        const tag = taste === 'loved' ? 'Loved Gift!' : taste === 'liked' ? 'Appreciated Gift!' : 'Polite Offering';
+        const repNote = repeated ? ' (Repeated gift: ½ gain)' : '';
+        toast(`${comp.name}: ${tag} (+${res.applied} Affinity)${repNote}`, taste === 'loved' ? '#6ee7b7' : '#7ee0c3');
+      }
+      notifyHudUpdate();
       saveGame();
       openModal('social');
     };
@@ -1077,19 +1181,25 @@ function renderMapModal(body, title, seal, subTab) {
   let html = tabsHtml;
 
   if (tab === 'parchment') {
+    const quickWsHtml = WAYSTONES.map((w) => {
+      const ok = !!state.waystones[w.id];
+      return `<button data-tp-quick="${w.id}" class="${ok ? 'gilded-btn' : 'lacquer-panel'} font-cinzel" style="padding:5px 10px; border-radius:6px; font-size:10px; color:${ok ? 'var(--jade-bright)' : 'var(--hanji-dim)'}; opacity:${ok ? 1 : 0.48};">${ok ? '✦ ' : '🔒 '}${w.name}</button>`;
+    }).join('');
     html += `<div style="text-align:center;">
       <canvas id="daedong-map-canvas" width="560" height="430" style="width:100%; max-width:560px; height:auto; border-radius:10px; cursor:pointer; box-shadow:0 8px 26px rgba(0,0,0,0.65);"></canvas>
       <div style="display:flex; justify-content:center; flex-wrap:wrap; gap:12px; margin-top:9px; font-size:11.5px; color:var(--hanji-dim);">
         <span><strong style="color:#ef4444;">▲</strong> You</span>
-        <span><strong style="color:#2dd4bf;">● 도</strong> Attuned Waystone (Click to Travel)</span>
+        <span><strong style="color:#2dd4bf;">● 도</strong> Attuned Waystone (Click or Select Below)</span>
         <span><strong style="color:#c084fc;">◆</strong> Vault Portal</span>
         <span><strong style="color:#fbbf24;">●</strong> Hidden Shrine</span>
         <span><strong style="color:#93c5fd;">•</strong> Living Villagers</span>
       </div>
+      <div style="display:flex; justify-content:center; flex-wrap:wrap; gap:6px; margin-top:10px;">
+        ${quickWsHtml}
+      </div>
     </div>`;
     body.innerHTML = html;
-    const mapCanvas = document.getElementById('daedong-map-canvas');
-    renderDaedongMap(mapCanvas, (ws, unlocked) => {
+    const travelToWaystone = (ws, unlocked) => {
       if (!unlocked) {
         toast(`Attune ${ws.name} in the world first to fast-travel there!`, '#f27268');
         return;
@@ -1100,6 +1210,14 @@ function renderMapModal(body, title, seal, subTab) {
       closeModal();
       playSfx('chime');
       toast(`Traveled to ${ws.name}`, '#7ee0c3');
+    };
+    const mapCanvas = document.getElementById('daedong-map-canvas');
+    renderDaedongMap(mapCanvas, travelToWaystone);
+    body.querySelectorAll('[data-tp-quick]').forEach((btn) => {
+      btn.onclick = () => {
+        const w = WAYSTONES.find((x) => x.id === btn.dataset.tpQuick);
+        if (w) travelToWaystone(w, Boolean(state.waystones[w.id]));
+      };
     });
   } else if (tab === 'waystones') {
     html += WAYSTONES.map((w) => {
@@ -1174,7 +1292,7 @@ function renderMapModal(body, title, seal, subTab) {
 }
 
 function renderSettingsModal(body, title, seal) {
-  title.textContent = 'JOSEON PREFERENCES & MOBILE UX';
+  title.textContent = 'JOSEON PREFERENCES & CONTROLS';
   seal.textContent = '설';
   const s = state.settings;
 
@@ -1221,7 +1339,35 @@ function renderSettingsModal(body, title, seal) {
         )
         .join('')}
     </div>
-    <button id="btn-enter-photo" class="vermilion-btn font-cinzel" style="padding:8px 16px; border-radius:7px; font-size:11px; font-weight:700;">ENTER HUD-FREE PHOTO MODE (KEY P)</button>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button id="btn-enter-photo" class="vermilion-btn font-cinzel" style="padding:8px 16px; border-radius:7px; font-size:11px; font-weight:700;">ENTER HUD-FREE PHOTO MODE (KEY P)</button>
+      <button id="btn-settings-rest" class="gilded-btn font-cinzel" style="padding:8px 14px; border-radius:7px; font-size:11px; font-weight:700;">MEDITATE · PASS TIME (+4H)</button>
+    </div>
+  </div>`;
+
+  // Full Controller / Gamepad Support Reference
+  const gpOk = isGamepadConnected();
+  html += `<div class="lacquer-panel" style="padding:12px; border-radius:9px; border-color:${gpOk ? 'rgba(126,224,195,0.55)' : 'rgba(217,174,89,0.3)'};">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+      <span class="font-cinzel" style="font-size:12px; color:var(--gold-bright);">GAMEPAD / CONTROLLER SUPPORT</span>
+      <span class="font-cinzel" style="font-size:10px; color:${gpOk ? 'var(--jade-bright)' : 'var(--hanji-dim)'};">${gpOk ? `● CONNECTED: ${getGamepadName()}` : '○ Connect Xbox / DualSense / Backbone / MFi'}</span>
+    </div>
+    <div class="gp-bind-grid">
+      <div><strong>L-Stick / R-Stick:</strong> Move / Orbit Cam</div>
+      <div><strong>X / Square or RT:</strong> Attack Combo</div>
+      <div><strong>LB / L1:</strong> Deflect Parry</div>
+      <div><strong>B / Circle:</strong> Shadowstep Dodge</div>
+      <div><strong>A / Cross:</strong> Interact / Confirm</div>
+      <div><strong>Y / Triangle:</strong> Weapon Hot-Swap</div>
+      <div><strong>LT / L2:</strong> Dragon / Tiger Stance</div>
+      <div><strong>RB / R1:</strong> Companion Assist</div>
+      <div><strong>LB + RB:</strong> Ohaeng Ultimate (100% Qi)</div>
+      <div><strong>D-Pad ↑ / → / ←:</strong> Qi Skills 1 / 2 / 3</div>
+      <div><strong>D-Pad ↓:</strong> Blight-Ward Elixir</div>
+      <div><strong>L3 / R3:</strong> Guiding Wind / Lock-On</div>
+      <div><strong>Start / View:</strong> Satchel / World Map</div>
+      <div><strong>Menus (LB/RB · LT/RT):</strong> Tabs · Screens</div>
+    </div>
   </div>`;
 
   body.innerHTML = html;
@@ -1282,10 +1428,25 @@ function renderSettingsModal(body, title, seal) {
     closeModal();
     if (photoModeToggleHook) photoModeToggleHook(true);
   };
+  document.getElementById('btn-settings-rest').onclick = () => {
+    state.timeOfDay = (state.timeOfDay + 4) % 24;
+    state.totalHoursElapsed = (state.totalHoursElapsed || 0) + 4;
+    const isNight = state.timeOfDay >= 19 || state.timeOfDay < 5;
+    playSfx('chime');
+    toast(
+      isNight
+        ? 'Night falls (+4h) — Peddler Im’s Night Market glows & Clinic Garden herbs grew!'
+        : 'You meditate as 4 hours pass (Clinic Herb Garden & daily timers advanced).',
+      isNight ? '#d8b4fe' : '#f6d58e'
+    );
+    notifyHudUpdate();
+    saveGame();
+  };
 }
 
 export function openModal(type, subTab = null) {
   document.getElementById('hud-drawer')?.classList.remove('open');
+  setTrackedModalType(type);
   state.paused = true;
   const body = document.getElementById('modal-body');
   const title = document.getElementById('modal-title');
