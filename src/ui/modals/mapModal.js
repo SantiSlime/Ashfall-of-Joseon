@@ -1,0 +1,142 @@
+import { WAYSTONES } from "../../core/constants.js";
+import { playSfx } from "../../core/audio.js";
+import { notifyHudUpdate, state } from "../../core/state.js";
+import { DUNGEON_DEFS } from "../../dungeons/dungeonDefs.js";
+import { enterDungeon, exitDungeon, formatGauntletTime } from "../../dungeons/dungeonSystem.js";
+import { showBanner, toast } from "../notifications.js";
+
+export function renderMapModal(body, title, seal, subTab, ctx) {
+  const { openModal, closeModal } = ctx;
+  const tab = subTab === 'dungeons' ? 'dungeons' : subTab === 'waystones' ? 'waystones' : 'parchment';
+  title.textContent =
+    tab === 'dungeons'
+      ? 'JOSEON VAULT DUNGEONS'
+      : tab === 'waystones'
+        ? 'FAST-TRAVEL WAYSTONES'
+        : 'DAEDONGYEOJIDO · JOSEON MAP';
+  seal.textContent = tab === 'dungeons' ? '굴' : '도';
+
+  const tabsHtml = `<div class="modal-tabs">
+    <button data-map-tab="parchment" class="${tab === 'parchment' ? 'vermilion-btn' : 'gilded-btn'} font-cinzel modal-tab">WORLD MAP (대동여지도)</button>
+    <button data-map-tab="waystones" class="${tab === 'waystones' ? 'vermilion-btn' : 'gilded-btn'} font-cinzel modal-tab">WAYSTONES</button>
+    <button data-map-tab="dungeons" class="${tab === 'dungeons' ? 'vermilion-btn' : 'gilded-btn'} font-cinzel modal-tab">VAULTS & BOSS RUSH (${DUNGEON_DEFS.length})</button>
+  </div>`;
+
+  let html = tabsHtml;
+
+  if (tab === 'parchment') {
+    const quickWsHtml = WAYSTONES.map((w) => {
+      const ok = !!state.waystones[w.id];
+      return `<button data-tp-quick="${w.id}" class="${ok ? 'gilded-btn' : 'lacquer-panel'} font-cinzel" style="padding:5px 10px; border-radius:6px; font-size:10px; color:${ok ? 'var(--jade-bright)' : 'var(--hanji-dim)'}; opacity:${ok ? 1 : 0.48};">${ok ? '✦ ' : '🔒 '}${w.name}</button>`;
+    }).join('');
+    html += `<div style="text-align:center;">
+      <canvas id="daedong-map-canvas" width="560" height="430" style="width:100%; max-width:560px; height:auto; border-radius:10px; cursor:pointer; box-shadow:0 8px 26px rgba(0,0,0,0.65);"></canvas>
+      <div style="display:flex; justify-content:center; flex-wrap:wrap; gap:12px; margin-top:9px; font-size:11.5px; color:var(--hanji-dim);">
+        <span><strong style="color:#ef4444;">▲</strong> You</span>
+        <span><strong style="color:#2dd4bf;">● 도</strong> Attuned Waystone (Click or Select Below)</span>
+        <span><strong style="color:#c084fc;">◆</strong> Vault Portal</span>
+        <span><strong style="color:#fbbf24;">●</strong> Hidden Shrine</span>
+        <span><strong style="color:#93c5fd;">•</strong> Living Villagers</span>
+      </div>
+      <div style="display:flex; justify-content:center; flex-wrap:wrap; gap:6px; margin-top:10px;">
+        ${quickWsHtml}
+      </div>
+    </div>`;
+    body.innerHTML = html;
+    const travelToWaystone = (ws, unlocked) => {
+      if (!unlocked) {
+        toast(`Attune ${ws.name} in the world first to fast-travel there!`, '#f27268');
+        return;
+      }
+      if (state.activeDungeon) exitDungeon();
+      state.player.x = ws.x;
+      state.player.z = ws.z + 2.5;
+      closeModal();
+      playSfx('chime');
+      toast(`Traveled to ${ws.name}`, '#7ee0c3');
+    };
+    const mapCanvas = document.getElementById('daedong-map-canvas');
+    import('../worldMap.js')
+      .then(({ renderDaedongMap }) => {
+        if (mapCanvas && mapCanvas.isConnected) {
+          renderDaedongMap(mapCanvas, travelToWaystone);
+        }
+      })
+      .catch(() => {});
+    body.querySelectorAll('[data-tp-quick]').forEach((btn) => {
+      btn.onclick = () => {
+        const w = WAYSTONES.find((x) => x.id === btn.dataset.tpQuick);
+        if (w) travelToWaystone(w, Boolean(state.waystones[w.id]));
+      };
+    });
+  } else if (tab === 'waystones') {
+    html += WAYSTONES.map((w) => {
+      const ok = !!state.waystones[w.id];
+      return `<div class="lacquer-panel" style="padding:11px; border-radius:8px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
+        <div><div class="font-cinzel" style="font-size:14px; color:var(--gold-bright);">${w.name}</div><div class="font-kr" style="font-size:11px; color:var(--hanji-dim);">${w.kr}</div></div>
+        <button data-tp="${w.id}" class="${ok ? 'vermilion-btn' : 'gilded-btn'} font-cinzel" style="padding:7px 14px; border-radius:6px; font-size:11px; opacity:${ok ? 1 : 0.45};">${ok ? 'TRAVEL' : 'LOCKED'}</button>
+      </div>`;
+    }).join('');
+    body.innerHTML = html;
+    body.querySelectorAll('[data-tp]').forEach((btn) => {
+      btn.onclick = () => {
+        const w = WAYSTONES.find((x) => x.id === btn.dataset.tp);
+        if (!state.waystones[w.id]) {
+          toast('Attune this Waystone in the world first!', '#f27268');
+          return;
+        }
+        if (state.activeDungeon) exitDungeon();
+        state.player.x = w.x;
+        state.player.z = w.z + 2.5;
+        closeModal();
+        playSfx('chime');
+        toast(`Traveled to ${w.name}`, '#7ee0c3');
+      };
+    });
+  } else {
+    html += `<div class="lacquer-panel" style="padding:9px 12px; border-radius:8px; margin-bottom:10px; font-size:13px; color:var(--hanji-dim);">
+      Delve into instanced Joseon vaults to battle multi-phase bosses, earn <strong style="color:var(--gold-bright);">+1 Skill Point</strong> on first clear, and conquer the <strong style="color:#fbbf24;">Hall of Nine Cinders</strong> Boss Rush!
+    </div>`;
+
+    for (const d of DUNGEON_DEFS) {
+      const unlocked = state.storyStep >= d.minStep || (d.isGauntlet && (state.ngPlus || 0) > 0);
+      const isInside = state.activeDungeon === d.id;
+      const clears = state.dungeonsCleared[d.id] || 0;
+      const rewCol = unlocked ? RARITY[d.chestReward.rarity].color : '#94a3b8';
+      const bossLine = d.isGauntlet
+        ? `End-Game LV.${d.recLvl} · 5-Wave Boss Rush · Best: ${formatGauntletTime(state.gauntletBestTime)} · Cleared: ${clears}×`
+        : `Rec. LV.${d.recLvl} · Boss: ${d.boss?.name || 'Vault Guardian'} · Cleared: ${clears}×`;
+
+      html += `<div class="lacquer-panel" style="padding:12px; border-radius:9px; margin-bottom:9px; display:flex; justify-content:space-between; align-items:center; gap:10px; border-color:${d.isGauntlet && unlocked ? 'rgba(251,191,36,0.55)' : ''};">
+        <div>
+          <div class="font-cinzel" style="font-size:14px; font-weight:700; color:${rewCol};">${d.isGauntlet ? (unlocked ? '🔥 ' : '🔒 ') : ''}${d.name} <span class="font-kr" style="font-size:11px; color:var(--hanji-dim);">${d.kr}</span></div>
+          <div style="font-size:12px; color:var(--gold-bright);">${bossLine}</div>
+          <div style="font-size:12px; color:var(--hanji-dim); margin-top:3px;">${d.desc}</div>
+        </div>
+        ${
+          isInside
+            ? '<button data-dg-exit="1" class="gilded-btn font-cinzel" style="padding:8px 12px; border-radius:7px; font-size:11px; white-space:nowrap;">EXIT VAULT</button>'
+            : `<button data-dg-enter="${d.id}" class="${unlocked ? 'vermilion-btn' : 'gilded-btn'} font-cinzel" style="padding:8px 13px; border-radius:7px; font-size:11px; opacity:${unlocked ? 1 : 0.5}; white-space:nowrap;">${unlocked ? (d.isGauntlet ? 'START RUSH' : 'ENTER VAULT') : d.isGauntlet ? 'CLEAR DAY 7' : 'LOCKED'}</button>`
+        }
+      </div>`;
+    }
+    body.innerHTML = html;
+
+    body.querySelectorAll('[data-dg-enter]').forEach((btn) => {
+      btn.onclick = () => {
+        if (enterDungeon(btn.dataset.dgEnter)) closeModal();
+      };
+    });
+    const exitBtn = body.querySelector('[data-dg-exit]');
+    if (exitBtn) {
+      exitBtn.onclick = () => {
+        exitDungeon();
+        closeModal();
+      };
+    }
+  }
+
+  body.querySelectorAll('[data-map-tab]').forEach((btn) => {
+    btn.onclick = () => openModal('map', btn.dataset.mapTab);
+  });
+}

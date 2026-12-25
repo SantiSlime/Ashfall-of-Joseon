@@ -48,16 +48,19 @@ test('All 3 Weapon Classes define 2 unique mutually-exclusive Weapon Art Mastery
 });
 
 test('Settings modal and HUD CSS expose Audio Mixer, Text Scale, 3 Save Slots, Threat Chevrons & Live Controller Glyphs', () => {
-  const modalsSrc = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'modals.js'), 'utf8');
+  const settingsSrc = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'modals', 'settingsModal.js'), 'utf8');
+  const satchelSrc = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'modals', 'satchelModal.js'), 'utf8');
   const hudCss = fs.readFileSync(path.join(ROOT, 'src', 'styles', 'hud.css'), 'utf8');
   const modalsCss = fs.readFileSync(path.join(ROOT, 'src', 'styles', 'modals.css'), 'utf8');
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 
-  assert.ok(modalsSrc.includes('vol-slider-music') && modalsSrc.includes('vol-slider-sfx') && modalsSrc.includes('vol-slider-ambient'));
-  assert.ok(modalsSrc.includes('data-set-txt') && modalsSrc.includes('data-save-slot') && modalsSrc.includes('btn-export-save') && modalsSrc.includes('btn-import-save'));
-  assert.ok(modalsSrc.includes('WEAPON ART MASTERY BRANCHES'));
+  assert.ok(settingsSrc.includes('vol-slider-music') && settingsSrc.includes('vol-slider-sfx') && settingsSrc.includes('vol-slider-ambient'));
+  assert.ok(settingsSrc.includes('data-set-txt') && settingsSrc.includes('data-save-slot') && settingsSrc.includes('btn-export-save') && settingsSrc.includes('btn-import-save'));
+  assert.ok(settingsSrc.includes('btn-toggle-follow'));
+  assert.ok(satchelSrc.includes('WEAPON ART MASTERY BRANCHES'));
   assert.ok(hudCss.includes('body.gp-connected .pc-key[data-gp-key]'));
   assert.ok(hudCss.includes('#threat-indicator-layer') && hudCss.includes('.threat-chevron'));
+  assert.ok(hudCss.includes('.boss-chain-pips') && hudCss.includes('#sparring-hud'));
   assert.ok(modalsCss.includes('--dlg-font-scale'));
   const gpKeyMatches = html.match(/data-gp-key="/g) || [];
   assert.ok(gpKeyMatches.length >= 13, `Expected >=13 live controller glyph badges in index.html, found ${gpKeyMatches.length}`);

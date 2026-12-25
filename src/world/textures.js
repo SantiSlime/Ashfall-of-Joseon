@@ -27,9 +27,10 @@ function fillRoundRect(ctx, x, y, w, h, r) {
 }
 
 // Reused scratch canvases (freed immediately after TEX creation -> ZERO persistent Canvas2D surfaces on iOS Safari!)
-let scratchCol = document.createElement('canvas');
-let scratchBump = document.createElement('canvas');
-let scratchNorm = document.createElement('canvas');
+const HAS_DOM = typeof document !== 'undefined';
+let scratchCol = HAS_DOM ? document.createElement('canvas') : null;
+let scratchBump = HAS_DOM ? document.createElement('canvas') : null;
+let scratchNorm = HAS_DOM ? document.createElement('canvas') : null;
 
 function makeDataTex(rgbaBytes, w, h, repX, repY, isSrgb = false, clamp = false) {
   const tex = new THREE.DataTexture(rgbaBytes, w, h, THREE.RGBAFormat);
@@ -104,6 +105,18 @@ function buildNormalAndRoughness(cBump, repX, repY, strength = 2.6, minRough = 0
 }
 
 function makeCanvasPair(size, drawFn, repX = 1, repY = 1, pbrOpts = null) {
+  if (!HAS_DOM) {
+    const stub = new Uint8Array([128, 128, 128, 255]);
+    const map = makeDataTex(stub, 1, 1, repX, repY, true, false);
+    const bumpMap = makeDataTex(stub, 1, 1, repX, repY, false, false);
+    const extra = pbrOpts
+      ? {
+          normalMap: makeDataTex(stub, 1, 1, repX, repY, false, false),
+          roughnessMap: makeDataTex(stub, 1, 1, repX, repY, false, false)
+        }
+      : {};
+    return { map, bumpMap, ...extra };
+  }
   if (scratchCol.width !== size || scratchCol.height !== size) {
     scratchCol.width = size;
     scratchCol.height = size;
@@ -144,6 +157,9 @@ function makeCanvasPair(size, drawFn, repX = 1, repY = 1, pbrOpts = null) {
 }
 
 function makeGlowSpriteTex() {
+  if (!HAS_DOM) {
+    return makeDataTex(new Uint8Array([255, 255, 255, 255]), 1, 1, 1, 1, true, true);
+  }
   const s = 128;
   scratchNorm.width = s;
   scratchNorm.height = s;
@@ -1250,9 +1266,9 @@ const goldScrollPair = makeCanvasPair(
 const glowSpriteTex = makeGlowSpriteTex();
 
 // Release temporary Canvas2D backing stores immediately so iOS Safari stays far below its Canvas memory cap!
-scratchCol.width = scratchCol.height = 0;
-scratchBump.width = scratchBump.height = 0;
-scratchNorm.width = scratchNorm.height = 0;
+if (scratchCol) scratchCol.width = scratchCol.height = 0;
+if (scratchBump) scratchBump.width = scratchBump.height = 0;
+if (scratchNorm) scratchNorm.width = scratchNorm.height = 0;
 scratchCol = null;
 scratchBump = null;
 scratchNorm = null;

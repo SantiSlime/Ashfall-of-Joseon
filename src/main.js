@@ -30,6 +30,7 @@ import {
   doSkill,
   doUltimate,
   getLockedEnemy,
+  handleEnemyDeath,
   isPlayerInCombat,
   registerBountyKillHook,
   registerEndingRunner,
@@ -49,10 +50,17 @@ import {
   syncPrologueDummy,
   updateEnemies
 } from './combat/enemies.js';
+import { WATER_Y } from './core/constants.js';
+import {
+  registerSparringDummySync,
+  stopSparringTrial,
+  updateSparringTrial
+} from './combat/sparringTrial.js';
 import {
   clearTransientVfx,
   spawnFootstepVfx,
   spawnGuidingWind,
+  spawnWaterRippleVfx,
   updateEnemyProjectiles,
   updatePlayerArrows,
   updateSlashVfx
@@ -67,6 +75,7 @@ import {
 } from './dungeons/dungeonSystem.js';
 import { buildAmbientNpcs, updateAmbientNpcs } from './models/ambientNpcs.js';
 import { createPlayerRig, updateCharacterBlink, updatePlayerAppearance } from './models/characterBuilder.js';
+import { initCompanionFollower, updateCompanionFollower } from './models/companionFollower.js';
 import { buildNpcs, syncPrologueNpcPositions, updateNpcs } from './models/npcs.js';
 import { recordBountyKill } from './quests/bounties.js';
 import { getNearestInteraction, triggerInteraction } from './quests/interactions.js';
@@ -113,7 +122,7 @@ import {
   registerModalNgPlusHook,
   registerPhotoModeHook
 } from './ui/modals.js';
-import { registerNotificationCamera, showBanner, toast } from './ui/notifications.js';
+import { popWorldText, registerNotificationCamera, showBanner, toast } from './ui/notifications.js';
 import { updateWorldTags } from './ui/worldLabels.js';
 import { buildAtmosphere, updateAtmosphere } from './world/atmosphere.js';
 import { resolveWorldCollision } from './world/collision.js';
@@ -124,7 +133,7 @@ import {
 } from './world/landmarks.js';
 import { buildFoliageAndNature, buildTerrain, updateKoiFish } from './world/terrain.js';
 import { getRegionAt, getTerrainHeight } from './world/topography.js';
-import { buildWeatherSystem, updateWeather } from './world/weather.js';
+import { buildWeatherSystem, getWeatherBlend, updateWeather } from './world/weather.js';
 import { buildWildlife, updateWildlife } from './world/wildlife.js';
 
 const smoothCamPos = new THREE.Vector3();
@@ -170,6 +179,7 @@ function boot() {
   registerBountyKillHook(recordBountyKill);
   registerNgPlusResetHook(resetWorldForNgPlus);
   registerModalNgPlusHook(resetWorldForNgPlus);
+  registerSparringDummySync(syncPrologueDummy);
   registerEnemyHudHooks({ updateBossHud, updateParryAlert });
   registerDungeonHooks({
     spawnDungeonEnemies,
@@ -192,6 +202,7 @@ function boot() {
   buildNpcs();
   buildAmbientNpcs();
   buildEnemies();
+  initCompanionFollower();
 
   const playerRig = createPlayerRig();
   recalcStats();
@@ -225,6 +236,17 @@ function boot() {
       if (!coachEl) return;
       const collapsed = coachEl.classList.toggle('coach-collapsed');
       coachTipBtn.textContent = collapsed ? '+' : '−';
+    });
+  }
+
+  const stopSparBtn = document.getElementById('btn-stop-sparring');
+  if (stopSparBtn) {
+    stopSparBtn.addEventListener('click', () => stopSparringTrial(false));
+  }
+
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
   }
 
@@ -430,7 +452,14 @@ function boot() {
         footstepTimer -= dt;
         if (footstepTimer <= 0 && curSpeed > 1.8 && state.settings?.quality !== 'battery') {
           footstepTimer = p.dodgeTimer > 0 ? 0.14 : 0.34;
-          spawnFootstepVfx(p.x, p.y, p.z, !state.activeDungeon && state.weather === 'rain');
+          const wb = getWeatherBlend();
+          if (!state.activeDungeon && p.y < WATER_Y + 0.55) {
+            spawnWaterRippleVfx(p.x, Math.max(p.y, WATER_Y), p.z, 0xa5f3fc, 2.05, 2);
+          } else if (!state.activeDungeon && wb.rainWetness > 0.35) {
+            spawnWaterRippleVfx(p.x, p.y, p.z, 0xc8eef8, 1.55, 2);
+          } else {
+            spawnFootstepVfx(p.x, p.y, p.z, false);
+          }
         }
       } else {
         p.vx = 0;
@@ -767,8 +796,19 @@ function boot() {
       const hasNearbyEnemy = activePool.some((e) => !e.dead && Math.hypot(e.x - p.x, e.z - p.z) < 28);
       updateCombatContextHud(hasNearbyEnemy);
 
+      updateCompanionFollower(dt, activePool, (enemy, dmg, _compId, colHex) => {
+        if (!enemy || enemy.dead) return;
+        enemy.hp = Math.max(0, enemy.hp - dmg);
+        enemy.posture = Math.min(enemy.maxPosture || 100, (enemy.posture || 0) + 9);
+        enemy.hitFlash = 0.14;
+        const hexCss = '#' + colHex.toString(16).padStart(6, '0');
+        popWorldText(enemy.x, enemy.y + 2.0, enemy.z, `✦ ${dmg}`, hexCss, 14);
+        if (enemy.hp <= 0) handleEnemyDeath(enemy);
+      });
+
       updateInteractButton(getNearestInteraction());
       updateEnemies(dt, damagePlayer);
+      updateSparringTrial(dt);
       updateBossHazards(dt, damagePlayer);
       updateEnemyProjectiles(dt, damagePlayer);
       updatePlayerArrows(dt, activePool, applyPlayerArrowHit);

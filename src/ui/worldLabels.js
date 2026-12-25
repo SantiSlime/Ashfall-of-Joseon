@@ -6,6 +6,7 @@ import { getActiveEnemies } from '../combat/enemies.js';
 import { lootDrops } from '../combat/vfx.js';
 import { dungeonInteractables } from '../dungeons/dungeonSystem.js';
 import { ambientNpcs } from '../models/ambientNpcs.js';
+import { getCompanionFollowerState, getFollowingCompanionId } from '../models/companionFollower.js';
 import { npcs } from '../models/npcs.js';
 import { canCompleteSideQuest } from '../quests/questSystem.js';
 import { SIDE_QUESTS } from '../quests/storyData.js';
@@ -43,10 +44,26 @@ export function updateWorldTags() {
     }
   };
 
+  // Active 3D Sworn Companion Field Follower nameplate & battle callout (works in both Overworld & Vaults!)
+  const fol = getCompanionFollowerState();
+  if (fol) {
+    const bubble = fol.calloutTimer > 0 && fol.callout ? `<div class="speech-bubble">${fol.callout}</div>` : '';
+    drawTag(
+      'fol_' + fol.id,
+      fol.x,
+      fol.y + 2.38,
+      fol.z,
+      `${bubble}<div class="font-cinzel" style="font-size:10.5px; color:#7ee0c3;">✦ ${fol.name}</div>`,
+      24
+    );
+  }
+
   if (!state.activeDungeon) {
     const nightOpen = isNightMarketOpen();
+    const followingId = getFollowingCompanionId();
     for (const n of npcs) {
       if (n.nightOnly && !nightOpen) continue;
+      if (n.isStory && n.id === followingId) continue;
       let badge = '';
       if (n.id === 'night_merchant') {
         badge = '<div class="font-cinzel" style="font-size:10px; font-weight:800; color:#d8b4fe;">✦ NIGHT MARKET</div>';

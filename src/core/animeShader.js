@@ -158,6 +158,7 @@ export function getInkOutlineMaterial(thickness = 0.018, colorHex = 0x1a1311) {
     side: THREE.BackSide,
     depthWrite: true
   });
+  mat.userData._shared = true;
   outlineMatCache.set(key, mat);
   return mat;
 }

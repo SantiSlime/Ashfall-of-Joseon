@@ -1,0 +1,19 @@
+{
+  "name": "ASHFALL OF JOSEON · 재의 조선",
+  "short_name": "Ashfall",
+  "description": "3D Anime Joseon Action RPG Saga — Seven Days of the Ash Blight.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d0b09",
+  "theme_color": "#0d0b09",
+  "icons": [
+    {
+      "src": "./icon-joseon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

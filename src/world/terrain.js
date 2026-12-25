@@ -7,6 +7,7 @@ import { DUNGEON_DEFS } from '../dungeons/dungeonDefs.js';
 import { addCircleCol } from './collision.js';
 import { TEX } from './textures.js';
 import { getGroundHeight, riverCenterX } from './topography.js';
+import { getWeatherBlend } from './weather.js';
 
 export const koiFish = [];
 const riverLanterns = [];
@@ -1399,7 +1400,9 @@ function lerpKoiAngle(a, b, t) {
 }
 
 export function updateKoiFish(dt) {
-  windUniform.value += dt * (state.weather === 'rain' || state.weather === 'ashstorm' ? 1.85 : 1.0);
+  const wb = getWeatherBlend();
+  const stormBlend = Math.min(1, wb.rain + wb.ashstorm);
+  windUniform.value += dt * (1.0 + stormBlend * 0.85);
 
   // Update Custom GLSL Miryang River Water uniforms to mirror live sky, sun/moon & fog
   if (waterUniforms) {
@@ -1415,10 +1418,10 @@ export function updateKoiFish(dt) {
     }
   }
 
-  // Slick rain-wet reflections on Miryang Plaza cobblestones & Gyeongbok flagstones during Mountain Rain
-  const targetRough = state.weather === 'rain' ? 0.28 : 0.86;
-  if (cobbleMatRef) cobbleMatRef.roughness += (targetRough - cobbleMatRef.roughness) * Math.min(1, dt * 1.4);
-  if (stoneSlabMatRef) stoneSlabMatRef.roughness += (targetRough - stoneSlabMatRef.roughness) * Math.min(1, dt * 1.4);
+  // Smoothly cross-faded rain-wet reflections on Miryang Plaza cobblestones & Gyeongbok flagstones
+  const targetRough = 0.86 - wb.rainWetness * 0.58;
+  if (cobbleMatRef) cobbleMatRef.roughness += (targetRough - cobbleMatRef.roughness) * Math.min(1, dt * 1.8);
+  if (stoneSlabMatRef) stoneSlabMatRef.roughness += (targetRough - stoneSlabMatRef.roughness) * Math.min(1, dt * 1.8);
 
   // Keep scrolling dungeon channel water textures too
   TEX.water.offset.y -= dt * 0.14;

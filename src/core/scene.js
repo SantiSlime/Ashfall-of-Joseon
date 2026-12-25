@@ -10,7 +10,7 @@ import { state } from './state.js';
 
 export let canvas = null;
 export let renderer = null;
-export let scene = null;
+export let scene = new THREE.Scene();
 export let camera = null;
 export let hemiLight = null;
 export let sunLight = null;
@@ -19,9 +19,9 @@ export let skyDome = null;
 export let skyUniforms = null;
 export let sunOrb = null;
 export let moonOrb = null;
-export let overworldGroup = null;
-export let dungeonGroup = null;
-export let effectsGroup = null;
+export let overworldGroup = new THREE.Group();
+export let dungeonGroup = new THREE.Group();
+export let effectsGroup = new THREE.Group();
 
 export const nightLights = [];
 export const windowMats = [];
@@ -267,6 +267,7 @@ function buildTimeOfDayEnvMaps(webglRenderer) {
 
 export function setDungeonLighting(theme) {
   dungeonTheme = theme;
+  if (!scene || !scene.fog || !hemiLight) return;
   if (theme) {
     scene.fog.color.setHex(theme.fogColor);
     scene.fog.density = theme.fogDensity ?? 0.02;

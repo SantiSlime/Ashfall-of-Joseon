@@ -58,11 +58,30 @@ export function ensureAudio() {
   return audioCtx;
 }
 
-export function playSfx(type) {
+export function computeStereoPan(sourceX, sourceZ, listenerX, listenerZ, camYaw = 0) {
+  const dx = sourceX - listenerX;
+  const dz = sourceZ - listenerZ;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 0.001) return 0;
+  // Camera forward = (-sin(yaw), -cos(yaw)); right = fwd x up = (cos(yaw), -sin(yaw))
+  const rx = Math.cos(camYaw);
+  const rz = -Math.sin(camYaw);
+  const dot = (dx * rx + dz * rz) / dist;
+  return Math.max(-1, Math.min(1, dot));
+}
+
+export function playSfx(type, pan = 0) {
   if (volumes.sfx <= 0.01) return;
   const ctx = ensureAudio();
   if (!ctx) return;
-  const out = sfxBus || ctx.destination;
+  const bus = sfxBus || ctx.destination;
+  let out = bus;
+  if (typeof pan === 'number' && Math.abs(pan) > 0.02 && typeof ctx.createStereoPanner === 'function') {
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = Math.max(-1, Math.min(1, pan));
+    panner.connect(bus);
+    out = panner;
+  }
   const now = ctx.currentTime;
 
   if (type === 'slash' || type === 'heavy_slash' || type === 'spear') {
@@ -228,5 +247,18 @@ export function playSfx(type) {
       osc.start(now + idx * 0.03);
       osc.stop(now + 0.9);
     });
+  } else if (type === 'flank_warn') {
+    // Crisp directional blade-whisper telegraph cue for off-screen enemy windups
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(out);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(760, now);
+    osc.frequency.exponentialRampToValueAtTime(1140, now + 0.09);
+    gain.gain.setValueAtTime(0.065, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.start(now);
+    osc.stop(now + 0.15);
   }
 }

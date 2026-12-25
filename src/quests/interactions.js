@@ -20,6 +20,7 @@ import {
   openDungeonChest
 } from '../dungeons/dungeonSystem.js';
 import { ambientNpcs, getAmbientNpcDialogueText, getAmbientNpcRumorText } from '../models/ambientNpcs.js';
+import { getCompanionFollowerState, getFollowingCompanionId } from '../models/companionFollower.js';
 import { npcs } from '../models/npcs.js';
 import { closeDialogue, openDialogue, openNpcDialogue } from '../ui/dialogue.js';
 import { openModal } from '../ui/modals.js';
@@ -57,8 +58,10 @@ export function getNearestInteraction() {
     return best;
   }
 
+  const followingId = getFollowingCompanionId();
   for (const n of npcs) {
     if (n.nightOnly && !isNightMarketOpen()) continue;
+    if (n.isStory && n.id === followingId) continue;
     let d = Math.hypot(n.x - p.x, n.z - p.z);
     if (n.id === 'night_merchant') {
       // Allow interacting smoothly across the solid front counter of the Night Market stall!
@@ -67,6 +70,25 @@ export function getNearestInteraction() {
     if (d < bestD) {
       bestD = d;
       best = { kind: 'npc', obj: n, label: n.id === 'night_merchant' ? 'SHOP' : 'TALK', detail: n.name };
+    }
+  }
+
+  // Talking to your walking 3D Sworn Companion (works anywhere in the overworld!)
+  const fol = getCompanionFollowerState();
+  if (fol) {
+    const folNpc = npcs.find((n) => n.id === fol.id);
+    if (folNpc) {
+      const fd = Math.hypot(fol.x - p.x, fol.z - p.z);
+      // Slight priority bias (+0.6m) so world props/loot/other NPCs directly in front still win over your rear-flank follower
+      if (fd + 0.6 < bestD) {
+        bestD = fd + 0.6;
+        best = {
+          kind: 'npc',
+          obj: { ...folNpc, x: fol.x, y: fol.y, z: fol.z, rig: fol.rig },
+          label: 'TALK',
+          detail: folNpc.name
+        };
+      }
     }
   }
 

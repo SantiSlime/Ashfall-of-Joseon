@@ -259,6 +259,31 @@ export function updateBossHud(activeBoss) {
     document.getElementById('boss-posture-bar').style.width = `${Math.min(100, (activeBoss.posture / activeBoss.maxPosture) * 100)}%`;
     document.getElementById('boss-phase').textContent =
       activeBoss.phase === 3 ? 'PHASE III' : activeBoss.phase === 2 ? 'PHASE II' : 'PHASE I';
+
+    const pipsEl = document.getElementById('boss-chain-pips');
+    if (pipsEl) {
+      const done = activeBoss.chainCount || 0;
+      const left = activeBoss.chainHitsLeft || 0;
+      const total = activeBoss.chainTotal || (left > 0 || done > 0 ? done + left + 1 : 0);
+      const urns = activeBoss.activeUrnCount || 0;
+      let html = '';
+      if (total > 1 && (left > 0 || done > 0)) {
+        const dots = [];
+        for (let i = 0; i < total; i++) {
+          const cls = i < done ? 'chain-pip done' : i === done ? 'chain-pip next' : 'chain-pip';
+          dots.push(`<span class="${cls}"></span>`);
+        }
+        html += `<span class="font-cinzel" style="color:var(--gold-bright); font-size:9px; letter-spacing:0.08em;">⚡ DEFLECT ${Math.min(done + 1, total)}/${total}</span><span class="chain-pip-row">${dots.join('')}</span>`;
+      }
+      if (urns > 0) {
+        html += `<span class="boss-ward-pill font-cinzel">🔥 ASH URN WARD ×${urns} · SHATTER URNS</span>`;
+      }
+      pipsEl.style.display = html ? 'flex' : 'none';
+      if (pipsEl._lastHtml !== html) {
+        pipsEl._lastHtml = html;
+        pipsEl.innerHTML = html;
+      }
+    }
   } else {
     bHud.style.display = 'none';
   }

@@ -10,6 +10,7 @@ import {
   startNewGamePlus,
   state
 } from '../core/state.js';
+import { isSparringTrialActive, startSparringTrial, stopSparringTrial } from '../combat/sparringTrial.js';
 import { isPrologueActive, triggerOutbreakClimax } from '../quests/prologue.js';
 import {
   acceptSideQuest,
@@ -434,6 +435,18 @@ export function openNpcDialogue(npc) {
       fn: () => {
         closeDialogue();
         openModal('journal', 'bounties');
+      }
+    });
+    const bestNote = state.sparringBestDps ? ` (BEST ${state.sparringBestDps} DPS)` : '';
+    actions.push({
+      label: isSparringTrialActive() ? 'END SPARRING TRIAL' : `30S SPARRING TRIAL${bestNote}`,
+      fn: () => {
+        closeDialogue();
+        if (isSparringTrialActive()) {
+          stopSparringTrial(false);
+        } else {
+          startSparringTrial(30);
+        }
       }
     });
     actions.push({

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { playSfx } from '../core/audio.js';
+import { computeStereoPan, playSfx } from '../core/audio.js';
 import { updateRigClothAndSprings } from '../core/clothPhysics.js';
 import { dungeonGroup, overworldGroup } from '../core/scene.js';
 import { ensureRapportState, getInGameDayIndex, state } from '../core/state.js';
@@ -9,6 +9,7 @@ import { createEnemyMesh } from '../models/enemyBuilder.js';
 import { resolveWorldCollision } from '../world/collision.js';
 import { getTerrainHeight } from '../world/topography.js';
 import { popWorldText, showBanner, toast } from '../ui/notifications.js';
+import { isSparringTrialActive } from './sparringTrial.js';
 import { spawnBurstVfx, spawnEnemyProjectile, spawnSlashVfx } from './vfx.js';
 
 export const overworldEnemies = [];
@@ -61,6 +62,9 @@ function createEnemyEntity(def, targetGroup, list, isDungeon) {
     unblockable: false,
     chainHitsLeft: 0,
     chainCount: 0,
+    chainTotal: 0,
+    urnSummonCd: 0,
+    activeUrnCount: 0,
     statusDragonTimer: 0,
     statusTigerTimer: 0,
     burnTick: 0,
@@ -77,6 +81,48 @@ function createEnemyEntity(def, targetGroup, list, isDungeon) {
 
 export function spawnEnemy(def) {
   return createEnemyEntity(def, overworldGroup, overworldEnemies, false);
+}
+
+export function spawnBossAshUrns(boss) {
+  if (!boss || boss.dead) return;
+  const list = boss.isDungeon ? dungeonEnemies : overworldEnemies;
+  const parent = boss.isDungeon ? dungeonGroup : overworldGroup;
+  const existing = list.filter((u) => u.isBossUrn && u.ownerBossId === boss.id && !u.dead).length;
+  const toSpawn = Math.max(0, 2 - existing);
+  if (toSpawn <= 0) return;
+
+  const urnHp = Math.max(55, Math.round(boss.maxHp * 0.085));
+  for (let i = 0; i < toSpawn; i++) {
+    const side = (existing + i) % 2 === 0 ? -1 : 1;
+    const ux = boss.x + side * 5.2;
+    const uz = boss.z + 2.8;
+    const urn = createEnemyEntity(
+      {
+        id: `urn_${boss.id}_${Date.now()}_${i}`,
+        name: 'Ash Incense Urn (재의 향로)',
+        archetype: 'ash_urn',
+        isBossUrn: true,
+        ownerBossId: boss.id,
+        lvl: boss.lvl,
+        maxHp: urnHp,
+        atk: 0,
+        def: 2,
+        xp: 0,
+        gold: 0,
+        color: 0x7a4e26,
+        emissive: 0x4c1008,
+        scale: 1.0,
+        x: ux,
+        z: uz
+      },
+      parent,
+      list,
+      boss.isDungeon
+    );
+    urn.respawnTimer = 99999;
+    spawnBurstVfx(ux, urn.y + 1.2, uz, 0xff6a33, 12);
+  }
+  toast('🔥 Eternal Censer summons Ash Incense Urns — shatter them to break his Ward & Posture!', '#fbbf24');
 }
 
 export function spawnDungeonEnemies(mobs, boss) {
@@ -111,7 +157,7 @@ let prologueDummy = null;
 
 export function syncPrologueDummy() {
   if (!prologueDummy) return;
-  const active = state.prologueStep === 1 || state.prologueStep === 2;
+  const active = state.prologueStep === 1 || state.prologueStep === 2 || isSparringTrialActive();
   prologueDummy.dead = !active;
   prologueDummy.rig.root.visible = active;
   prologueDummy.stateTimer = 0;
@@ -124,6 +170,8 @@ export function syncPrologueDummy() {
     prologueDummy.posture = 0;
     prologueDummy.aiState = 'idle';
     prologueDummy.atkCd = 1.6;
+    prologueDummy.statusDragonTimer = 0;
+    prologueDummy.statusTigerTimer = 0;
     prologueDummy.rig.root.rotation.x = 0;
   }
 }
@@ -370,6 +418,17 @@ export function updateEnemies(dt, onDamagePlayer) {
   const poseSmooth = 1 - Math.exp(-13 * dt);
   const turnSmooth = 1 - Math.exp(-9.5 * dt);
 
+  // Tally active Ash Incense Urns shielding any Eternal Censer boss
+  for (const e of activeList) {
+    if (e.isBoss) e.activeUrnCount = 0;
+  }
+  for (const e of activeList) {
+    if (e.isBossUrn && !e.dead && e.ownerBossId) {
+      const owner = activeList.find((b) => b.id === e.ownerBossId && !b.dead);
+      if (owner) owner.activeUrnCount = (owner.activeUrnCount || 0) + 1;
+    }
+  }
+
   const smoothTurn = (cur, target, alpha) => {
     let diff = target - cur;
     while (diff > Math.PI) diff -= Math.PI * 2;
@@ -384,7 +443,7 @@ export function updateEnemies(dt, onDamagePlayer) {
         e.rig.root.rotation.x = THREE.MathUtils.lerp(e.rig.root.rotation.x, -Math.PI / 2, 1 - Math.exp(-9 * dt));
       } else {
         e.rig.root.visible = false;
-        if (!e.isDungeon && !e.isDummy) {
+        if (!e.isDungeon && !e.isDummy && !e.isBossUrn) {
           e.respawnTimer -= dt;
           if (e.respawnTimer <= 0) {
             e.dead = false;
@@ -413,7 +472,18 @@ export function updateEnemies(dt, onDamagePlayer) {
       }
     }
 
+    // Destructible Boss Arena Ash Incense Urn (stationary ward totem)
+    if (e.isBossUrn) {
+      e.animT += dt;
+      if (e.rig.orbiters) e.rig.orbiters.rotation.y += dt * 3.1;
+      if (e.rig.auraRing) e.rig.auraRing.rotation.z -= dt * 2.2;
+      e.y = e.isDungeon ? 0 : getTerrainHeight(e.x, e.z);
+      e.rig.root.position.set(e.x, e.y + Math.sin(e.animT * 3.0) * 0.06, e.z);
+      continue;
+    }
+
     if (e.invuln > 0) e.invuln -= dt;
+    if (e.urnSummonCd > 0) e.urnSummonCd = Math.max(0, e.urnSummonCd - dt);
     if (e.stunTimer > 0) {
       e.stunTimer -= dt;
       e.rig.torso.rotation.x = THREE.MathUtils.lerp(e.rig.torso.rotation.x, 0.16, poseSmooth);
@@ -473,8 +543,8 @@ export function updateEnemies(dt, onDamagePlayer) {
         e.stateTimer -= dt;
         dTorsoX = 0.36;
         if (e.stateTimer <= 0) e.aiState = 'idle';
-      } else if (state.prologueStep === 2 && dist < 8.5) {
-        // Chapter 3: gentle telegraphed practice swings so the player can safely practice Parry & Dodge!
+      } else if ((state.prologueStep === 2 || isSparringTrialActive()) && dist < 8.5) {
+        // Telegraphed practice swings so the player can practice Parry, Shadowstep & Trial counters!
         if (e.aiState === 'windup') {
           e.stateTimer -= dt;
           e.rig.teleRing.visible = true;
@@ -747,7 +817,7 @@ export function updateEnemies(dt, onDamagePlayer) {
       }
 
       if (e.isBoss && e.aoeCd <= 0 && dist < 17) {
-        triggerBossAoePattern(e, p);
+        triggerBossAoePattern(e, p, spawnBossAshUrns);
       } else if (dist > stopR) {
         e.x += (dx / dist) * spd * dt;
         e.z += (dz / dist) * spd * dt;
@@ -809,12 +879,18 @@ export function updateEnemies(dt, onDamagePlayer) {
         if (e.isBoss && e.phase >= 2 && !e.unblockable && Math.random() < 0.42) {
           e.chainHitsLeft = e.phase >= 3 ? 2 : 1;
           e.chainCount = 0;
+          e.chainTotal = e.chainHitsLeft + 1;
         } else {
           e.chainHitsLeft = 0;
           e.chainCount = 0;
+          e.chainTotal = 0;
         }
         e.aiState = 'windup';
         e.stateTimer = e.unblockable ? 0.66 : e.isBoss ? 0.56 : isAgile ? 0.44 : 0.52;
+        if (dist < 16) {
+          const pan = computeStereoPan(e.x, e.z, p.x, p.z, state.cam?.yaw || 0);
+          if (Math.abs(pan) > 0.35) playSfx('flank_warn', pan);
+        }
       }
     } else {
       e.aiState = 'idle';

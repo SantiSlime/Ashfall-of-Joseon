@@ -5,6 +5,7 @@ import { addCircleCol } from '../world/collision.js';
 import { isNightMarketOpen } from '../world/landmarks.js';
 import { DOCK_X, DOCK_Z, getTerrainHeight } from '../world/topography.js';
 import { createJoseonCharacter, updateCharacterBlink } from './characterBuilder.js';
+import { getFollowingCompanionId } from './companionFollower.js';
 
 export const npcs = [];
 
@@ -14,8 +15,9 @@ export function spawnNpc(def) {
   rig.root.position.set(def.x, y, def.z);
   rig.root.rotation.y = def.rot || 0;
   overworldGroup.add(rig.root);
-  if (!def.nightOnly) addCircleCol(def.x, def.z, 0.55);
-  else addCircleCol(def.x, def.z, 0.55, isNightMarketOpen);
+  if (def.nightOnly) addCircleCol(def.x, def.z, 0.55, isNightMarketOpen);
+  else if (def.isStory) addCircleCol(def.x, def.z, 0.55, () => getFollowingCompanionId() !== def.id);
+  else addCircleCol(def.x, def.z, 0.55);
   npcs.push({ ...def, rig, y, baseRot: def.rot || 0, phase: Math.random() * 6.28 });
 }
 
@@ -193,6 +195,7 @@ export function syncPrologueNpcPositions() {
 
 export function updateNpcs(dt, player) {
   const nightOpen = isNightMarketOpen();
+  const followingId = getFollowingCompanionId();
   const lerp = (a, b, t) => a + (b - a) * t;
   const smooth = 1 - Math.exp(-8.5 * dt);
   const headSmooth = 1 - Math.exp(-10 * dt);
@@ -201,6 +204,10 @@ export function updateNpcs(dt, player) {
     if (n.nightOnly) {
       n.rig.root.visible = nightOpen;
       if (!nightOpen) continue;
+    } else if (n.isStory) {
+      const hiddenByFollower = n.id === followingId;
+      n.rig.root.visible = !hiddenByFollower;
+      if (hiddenByFollower) continue;
     }
     n.phase += dt * 1.95;
     const t = n.phase;

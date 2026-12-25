@@ -19,7 +19,8 @@ import { advanceStory, recordSideQuestKill } from '../quests/questSystem.js';
 import { popWorldText, showBanner, toast } from '../ui/notifications.js';
 import { resolveWorldCollision } from '../world/collision.js';
 import { triggerCompanionAssist } from './companionAssist.js';
-import { getActiveEnemies } from './enemies.js';
+import { getActiveEnemies, spawnBossAshUrns } from './enemies.js';
+import { isSparringTrialActive, recordSparringHit, recordSparringParry } from './sparringTrial.js';
 import {
   addCameraShake,
   addFovPunch,
@@ -180,6 +181,7 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
     const clashZ = p.z + Math.cos(p.facing) * 0.65;
     spawnParryFlashVfx(clashX, p.y + 1.32, clashZ, 0xf6d58e);
     spawnBurstVfx(clashX, p.y + 1.3, clashZ, 0xf6d58e, 14);
+    if (isSparringTrialActive() && attacker?.isDummy) recordSparringParry();
 
     if (attacker && attacker.chainHitsLeft > 0) {
       // Rhythmic Boss Parry Chain: queue immediate next follow-up & shorten parry CD!
@@ -288,8 +290,31 @@ export function handleEnemyDeath(e) {
   e.dead = true;
   e.aiState = 'death';
   e.stateTimer = 1.0;
-  e.respawnTimer = e.isBoss || e.isNightAmbush ? 9999 : 26;
+  e.respawnTimer = e.isBoss || e.isNightAmbush || e.isBossUrn ? 9999 : 26;
   if (state.player.lockedEnemyId === e.id) state.player.lockedEnemyId = null;
+
+  // Destructible Ash Incense Urn shattered -> heavy Posture shatter & stun burst on Eternal Censer!
+  if (e.isBossUrn) {
+    spawnShockwaveVfx(e.x, e.y + 0.5, e.z, 4.8, 0xfbbf24);
+    spawnBurstVfx(e.x, e.y + 1.2, e.z, 0xff6a33, 18);
+    playSfx('execute');
+    addCameraShake(0.45);
+    triggerGamepadRumble(0.8, 0.55, 160);
+    const owner = getActiveEnemies().find((b) => b.id === e.ownerBossId && !b.dead);
+    if (owner) {
+      owner.posture = Math.min(owner.maxPosture, (owner.posture || 0) + 65);
+      owner.stunTimer = Math.max(owner.stunTimer || 0, 1.6);
+      owner.activeUrnCount = Math.max(0, (owner.activeUrnCount || 1) - 1);
+      popWorldText(owner.x, owner.y + 2.9, owner.z, 'URN SHATTERED! +65 POSTURE', '#fbbf24', 21);
+      if (owner.posture >= owner.maxPosture && owner.aiState !== 'staggered') {
+        owner.posture = 0;
+        owner.aiState = 'staggered';
+        owner.stateTimer = 3.2;
+        popWorldText(owner.x, owner.y + 3.4, owner.z, 'WARD BROKEN · EXECUTE!', '#fde68a', 23);
+      }
+    }
+    return;
+  }
 
   const goldMult = 1 + Math.min(0.3, (state.bonds.yihwan || 0) * 0.003) + (state.ngPlus || 0) * 0.35;
   state.gold += Math.round(e.gold * goldMult);
@@ -423,11 +448,16 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false, hitOpts = null)
     didCrit = true;
   }
 
+  const urnWarded = !e.isBossUrn && (e.activeUrnCount || 0) > 0;
+  if (urnWarded) dmg *= 0.62;
   if (e.lvl > p.lvl + 1) dmg *= Math.max(0.32, 1 - (e.lvl - p.lvl - 1) * 0.2);
   dmg = Math.max(2, Math.round(dmg - e.def * 0.65 + (Math.random() * 4 - 2)));
 
   e.hp -= dmg;
   e.hitFlash = 0.14;
+  if (isSparringTrialActive() && e.isDummy) {
+    recordSparringHit(dmg, didCrit || didExecute, false);
+  }
   const coilPostureMult = branch === 'spear_coil' && wClass.id === 'jangchang' ? 1.35 : 1.0;
   const postureGain = Math.round((shieldBlocked ? 4 : 15) * mult * st.postureMult * p.postureBonus * coilPostureMult);
   e.posture = Math.min(e.maxPosture, e.posture + postureGain);
@@ -448,12 +478,14 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false, hitOpts = null)
   }
 
   // Elemental Stance Synergy: Prime Dragon Frost (청룡) / Tiger Scorch (백호) & Detonate TAEGUK (태극 폭발)!
-  if (!shieldBlocked && !e.isDummy && !hitOpts?.noElemental) {
+  const allowElemental = !shieldBlocked && (!e.isDummy || isSparringTrialActive()) && !hitOpts?.noElemental;
+  if (allowElemental) {
     if (p.stance === 'dragon') {
       if ((e.statusTigerTimer || 0) > 0) {
         e.statusTigerTimer = 0;
         const burst = Math.max(12, Math.round(p.atk * 1.15));
         e.hp -= burst;
+        if (isSparringTrialActive() && e.isDummy) recordSparringHit(burst, false, true);
         e.posture = Math.min(e.maxPosture, e.posture + 45);
         spawnShockwaveVfx(e.x, e.y + 0.35, e.z, 4.4, 0x7ee0c3);
         spawnShockwaveVfx(e.x, e.y + 0.65, e.z, 3.4, 0xff9b42);
@@ -471,6 +503,7 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false, hitOpts = null)
         e.statusDragonTimer = 0;
         const burst = Math.max(12, Math.round(p.atk * 1.15));
         e.hp -= burst;
+        if (isSparringTrialActive() && e.isDummy) recordSparringHit(burst, false, true);
         e.posture = Math.min(e.maxPosture, e.posture + 45);
         spawnShockwaveVfx(e.x, e.y + 0.35, e.z, 4.4, 0xff9b42);
         spawnShockwaveVfx(e.x, e.y + 0.65, e.z, 3.4, 0x7ee0c3);
@@ -538,13 +571,13 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false, hitOpts = null)
     e.x,
     e.y + 2.2,
     e.z,
-    shieldBlocked ? `BLOCKED ${dmg}` : isStaggered ? `처단 ${dmg}!` : isCrit ? `${dmg}!` : String(dmg),
-    shieldBlocked ? '#94a3b8' : isStaggered ? '#fbbf24' : isCrit ? '#f6d58e' : '#ffffff',
+    shieldBlocked ? `BLOCKED ${dmg}` : urnWarded ? `WARD ${dmg}` : isStaggered ? `처단 ${dmg}!` : isCrit ? `${dmg}!` : String(dmg),
+    shieldBlocked ? '#94a3b8' : urnWarded ? '#fb923c' : isStaggered ? '#fbbf24' : isCrit ? '#f6d58e' : '#ffffff',
     isStaggered ? 22 : isCrit ? 19 : 15
   );
   if (shieldBlocked) playSfx('shield_clang');
 
-  checkBossPhaseTransition(e);
+  checkBossPhaseTransition(e, spawnBossAshUrns);
   if (e.hp <= 0) handleEnemyDeath(e);
   return { didExecute, didCrit, shieldBlocked };
 }

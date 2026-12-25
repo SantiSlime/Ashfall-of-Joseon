@@ -92,7 +92,8 @@ export const state = {
     audio: { music: 0.7, sfx: 0.85, ambient: 0.7 },
     leftHanded: false,
     autoAim: true,
-    minimapRotate: true
+    minimapRotate: true,
+    companionFollow: true
   },
   waystones: { ws_miryang: true },
   dungeonsCleared: {},
@@ -233,6 +234,19 @@ export const state = {
   cinematicCam: null,
   region: 'Miryang Village'
 };
+
+export function isCompanionFollowerEnabled() {
+  return Boolean(
+    state.started &&
+      state.prologueStep >= 7 &&
+      state.settings?.companionFollow !== false &&
+      state.activeCompanion
+  );
+}
+
+export function getFollowingCompanionId() {
+  return isCompanionFollowerEnabled() ? state.activeCompanion : null;
+}
 
 export function getEquippedWeaponClass() {
   const cls = state.equipped.weapon?.weaponClass || 'hwando';

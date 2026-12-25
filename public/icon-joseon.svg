@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#221410"/>
+      <stop offset="55%" stop-color="#140d0a"/>
+      <stop offset="100%" stop-color="#0b0807"/>
+    </linearGradient>
+    <linearGradient id="seal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d44337"/>
+      <stop offset="100%" stop-color="#8c1c16"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fae09b"/>
+      <stop offset="100%" stop-color="#c69540"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <rect x="26" y="26" width="460" height="460" rx="74" fill="none" stroke="url(#gold)" stroke-width="10" opacity="0.88"/>
+  <rect x="48" y="48" width="416" height="416" rx="56" fill="none" stroke="#4fa890" stroke-width="5" opacity="0.55"/>
+  <!-- Crescent Dawn Moon -->
+  <circle cx="380" cy="128" r="38" fill="#f6d58e" opacity="0.22"/>
+  <path d="M388 94a34 34 0 1 0 0 68 28 28 0 1 1 0-68z" fill="#fae09b"/>
+  <!-- Vermilion Joseon Dojang Seal -->
+  <rect x="116" y="116" width="280" height="280" rx="34" fill="url(#seal)" stroke="#f6d58e" stroke-width="8"/>
+  <rect x="134" y="134" width="244" height="244" rx="22" fill="none" stroke="#f9ebd2" stroke-width="3" opacity="0.52"/>
+  <text x="256" y="318" font-size="188" text-anchor="middle" fill="#fbf2df" font-family="serif" font-weight="900">재</text>
+  <!-- Celadon Dawn Crest Accent -->
+  <path d="M168 432 Q256 410 344 432" fill="none" stroke="#7ee0c3" stroke-width="6" stroke-linecap="round" opacity="0.8"/>
+</svg>

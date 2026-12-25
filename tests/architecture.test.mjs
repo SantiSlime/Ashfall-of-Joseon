@@ -79,11 +79,19 @@ test('index.html preserves 2-canvas iOS Safari invariant and exposes new HUD hoo
   assert.ok(html.includes('id="minimap-canvas"'), 'Missing #minimap-canvas');
   assert.ok(html.includes('id="threat-indicator-layer"'), 'Missing #threat-indicator-layer');
   assert.ok(html.includes('id="title-save-slots"'), 'Missing #title-save-slots');
+  assert.ok(html.includes('id="boss-chain-pips"'), 'Missing #boss-chain-pips');
+  assert.ok(html.includes('id="sparring-hud"'), 'Missing #sparring-hud');
+  assert.ok(html.includes('manifest.webmanifest'), 'Missing PWA manifest link');
   assert.ok(html.includes('data-gp-key="LB+RB"'), 'Missing live controller HUD glyph attributes');
 });
 
-test('modals.js lazy-loads worldMap.js via dynamic import instead of top-level static import', () => {
+test('modals.js lazy-loads per-screen modal chunks and mapModal.js lazy-loads worldMap.js', () => {
   const modalsSrc = fs.readFileSync(path.join(SRC_DIR, 'ui', 'modals.js'), 'utf8');
+  const mapModalSrc = fs.readFileSync(path.join(SRC_DIR, 'ui', 'modals', 'mapModal.js'), 'utf8');
   assert.equal(/import\s+\{[^}]*\}\s+from\s+['"]\.\/worldMap\.js['"]/.test(modalsSrc), false);
-  assert.ok(modalsSrc.includes("import('./worldMap.js')"), 'Expected dynamic import of ./worldMap.js');
+  for (const mod of ['satchelModal.js', 'forgeModal.js', 'socialModal.js', 'journalModal.js', 'mapModal.js', 'settingsModal.js']) {
+    assert.ok(modalsSrc.includes(`import('./modals/${mod}')`), `Expected lazy dynamic import of ./modals/${mod}`);
+  }
+  assert.equal(/import\s+\{[^}]*\}\s+from\s+['"]\.\.\/worldMap\.js['"]/.test(mapModalSrc), false);
+  assert.ok(mapModalSrc.includes("import('../worldMap.js')"), 'Expected dynamic import of ../worldMap.js in mapModal.js');
 });

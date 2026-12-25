@@ -4,8 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="description" content="ASHFALL OF JOSEON (재의 조선) — Open-world Joseon Action RPG Saga built with Three.js and Vite." />
+  <meta name="theme-color" content="#0d0b09" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Ashfall of Joseon" />
   <title>ASHFALL OF JOSEON · 재의 조선</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23b52b23' stroke='%23f0b3a8' stroke-width='4'/%3E%3Ctext x='32' y='44' font-size='32' text-anchor='middle' fill='%23f9ebd2' font-family='serif' font-weight='bold'%3E재%3C/text%3E%3C/svg%3E" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon-joseon.svg" />
+  <link rel="apple-touch-icon" href="./icon-joseon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,600&family=Noto+Serif+KR:wght@500;700;900&display=swap" rel="stylesheet">
@@ -237,6 +243,17 @@
             <div class="taper-bar sm" style="flex:1;"><div id="boss-posture-bar" class="taper-fill bar-st-fill" style="width:0%"></div></div>
             <span id="boss-phase" class="font-cinzel" style="font-size:9px; color:var(--ember); font-weight:700;">PHASE I</span>
           </div>
+          <div id="boss-chain-pips" class="boss-chain-pips" style="display:none;"></div>
+        </div>
+        <div id="sparring-hud" class="lacquer-panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:8px;">
+            <span class="font-cinzel" style="font-size:10.5px; color:var(--jade-bright); font-weight:700; letter-spacing:0.08em;">⚔️ MARTIAL SPARRING TRIAL</span>
+            <span style="display:inline-flex; align-items:center; gap:6px;">
+              <strong id="sparring-timer" class="font-cinzel" style="font-size:11.5px; color:var(--gold-bright);">30.0s</strong>
+              <button id="btn-stop-sparring" class="gilded-btn font-cinzel" style="padding:2px 7px; border-radius:5px; font-size:9px;">END</button>
+            </span>
+          </div>
+          <div id="sparring-metrics" class="sparring-metrics font-cinzel"></div>
         </div>
       </div>
 

@@ -222,6 +222,71 @@ export function createEnemyMesh(cfg) {
   sh.position.y = 0.04;
   g.add(sh);
 
+  if (arch === 'ash_urn') {
+    const bronzeMat = applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        color: 0x7a4e26,
+        metalness: 0.78,
+        roughness: 0.24,
+        emissive: 0x4c1008,
+        emissiveIntensity: 0.45
+      }),
+      { rimStrength: 0.62, celBlend: 0.36, rimColor: 0xff6a33 }
+    );
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xff5a2c });
+    const urnPts = [
+      new THREE.Vector2(0.01, 0.0),
+      new THREE.Vector2(0.46, 0.04),
+      new THREE.Vector2(0.32, 0.28),
+      new THREE.Vector2(0.62, 0.72),
+      new THREE.Vector2(0.66, 1.15),
+      new THREE.Vector2(0.44, 1.42),
+      new THREE.Vector2(0.56, 1.56),
+      new THREE.Vector2(0.36, 1.58)
+    ];
+    const torso = new THREE.Group();
+    const vessel = new THREE.Mesh(new THREE.LatheGeometry(urnPts, 14), bronzeMat);
+    vessel.castShadow = true;
+    attachInkOutline(vessel, 0.022, 0x160a08);
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), coreMat);
+    core.position.y = 1.62;
+    const orbiters = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.055, 8, 22), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+    ring.rotation.x = 0.65;
+    orbiters.add(ring);
+    orbiters.position.y = 1.48;
+    torso.add(vessel, core, orbiters);
+    g.add(torso);
+    const teleRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.85, 1.1, 20),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+    );
+    teleRing.rotation.x = -Math.PI / 2;
+    teleRing.position.y = 0.06;
+    teleRing.visible = false;
+    const auraRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.05, 1.32, 24),
+      new THREE.MeshBasicMaterial({ color: 0xff6a33, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+    );
+    auraRing.rotation.x = -Math.PI / 2;
+    auraRing.position.y = 0.08;
+    g.add(teleRing, auraRing);
+    const dummyPivot = new THREE.Group();
+    return {
+      root: g,
+      torso,
+      leftArm: dummyPivot,
+      rightArm: dummyPivot,
+      leftLeg: dummyPivot,
+      rightLeg: dummyPivot,
+      bodyMat: bronzeMat,
+      teleRing,
+      auraRing,
+      orbiters,
+      isUrn: true
+    };
+  }
+
   const rimHex = cfg.isBoss ? 0xff7b42 : arch === 'dokkaebi' ? 0x56d8ff : null;
   const isArmored = arch === 'guard' || arch === 'halberdier' || arch === 'kiln' || arch === 'assassin';
   const bodyMat = applyAnimeStylize(
@@ -236,7 +301,7 @@ export function createEnemyMesh(cfg) {
           : isArmored
           ? TEX.armorScaleNormal
           : TEX.clothNormal,
-      roughnessMap: isArmored ? TEX.armorScaleRough : undefined,
+      ...(isArmored ? { roughnessMap: TEX.armorScaleRough } : {}),
       normalScale: new THREE.Vector2(arch === 'kiln' ? 1.2 : isArmored ? 1.15 : 0.85, arch === 'kiln' ? 1.2 : isArmored ? 1.15 : 0.85),
       roughness: arch === 'kiln' ? 0.64 : isArmored ? 0.44 : 0.58,
       metalness: isArmored ? 0.54 : 0.06,

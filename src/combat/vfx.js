@@ -60,6 +60,7 @@ export function addFovPunch(amount) {
 }
 
 export function flashScreen(color, alpha = 0.28) {
+  if (typeof document === 'undefined') return;
   const el = document.getElementById('screen-flash');
   if (!el) return;
   el.style.background = color;
@@ -1195,6 +1196,37 @@ export function spawnFootstepVfx(x, y, z, isRain = false) {
     life: 0.42,
     max: 0.42
   });
+}
+
+// Translucent expanding concentric water wading ripples & raindrop puddle splash rings
+export function spawnWaterRippleVfx(x, y, z, color = 0xa5f3fc, maxScale = 1.9, rings = 2) {
+  for (let i = 0; i < rings; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: i === 0 ? 0.68 : 0.44,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const m = new THREE.Mesh(SHARED_FOOT_RING_GEO, mat);
+    m.rotation.x = -Math.PI / 2;
+    m.scale.setScalar(i === 0 ? 0.72 : 0.36);
+    m.position.set(x, y + 0.05 + i * 0.008, z);
+    effectsGroup.add(m);
+    const dur = 0.52 + i * 0.14;
+    burstParticles.push({
+      mesh: m,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      gravity: 0,
+      isFootstep: true,
+      expandScale: maxScale * (i === 0 ? 1.0 : 0.72),
+      maxAlpha: i === 0 ? 0.68 : 0.44,
+      life: dur,
+      max: dur
+    });
+  }
 }
 
 // 3D Guiding Qi Wind — releases a curving stream of golden-jade wisps gliding toward the active story objective

@@ -9,6 +9,7 @@ export function registerNotificationCamera(cam) {
 }
 
 export function toast(msg, color = '#f0e2c8') {
+  if (typeof document === 'undefined') return;
   const wrap = document.getElementById('toast-wrap');
   if (!wrap) return;
   const d = document.createElement('div');
@@ -20,6 +21,7 @@ export function toast(msg, color = '#f0e2c8') {
 }
 
 export function showBanner(kr, en) {
+  if (typeof document === 'undefined') return;
   const krEl = document.getElementById('rb-kr');
   const enEl = document.getElementById('rb-en');
   const b = document.getElementById('region-banner');
@@ -32,7 +34,7 @@ export function showBanner(kr, en) {
 }
 
 export function popWorldText(x, y, z, text, color = '#fff', size = 16) {
-  if (!notifCamera) return;
+  if (!notifCamera || typeof document === 'undefined') return;
   const labelLayer = document.getElementById('world-labels');
   if (!labelLayer) return;
   const v = _popVec.set(x, y, z).project(notifCamera);

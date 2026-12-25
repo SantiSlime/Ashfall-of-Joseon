@@ -7,6 +7,7 @@ import { dungeonGroup, overworldGroup, setDungeonLighting } from '../core/scene.
 import { addCompanionBond, gainXp, notifyAppearanceUpdate, notifyHudUpdate, recordCompanionDeed, saveGame, state } from '../core/state.js';
 import { showBanner, toast } from '../ui/notifications.js';
 import { clearDungeonCollision, setDungeonCollision } from '../world/collision.js';
+import { mergeStaticGroupByMaterial } from '../world/geoMerge.js';
 import { TEX } from '../world/textures.js';
 import { getDungeonDef } from './dungeonDefs.js';
 
@@ -353,6 +354,7 @@ function buildDungeonGeometry(def) {
     for (const side of [-1, 1]) {
       const banner = new THREE.Mesh(bannerClothGeo, bannerSilkMat);
       banner.position.set(side * 3.7, wallH - 1.24, pz);
+      banner.userData.dynamic = true;
       const bBar = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.09, 0.09), brassMat);
       bBar.position.set(side * 3.7, wallH - 1.24, pz);
       archGrp.add(banner, bBar);
@@ -392,6 +394,7 @@ function buildDungeonGeometry(def) {
       bowl.position.set(sx, 2.26, 0);
       attachInkOutline(bowl, 0.014, 0x161012);
       const flame = new THREE.Group();
+      flame.userData.dynamic = true;
       const fMain = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.52, 8), flameMat);
       fMain.position.y = 0.24;
       const fCore = new THREE.Mesh(
@@ -474,6 +477,7 @@ function buildDungeonGeometry(def) {
   );
   daisRing.rotation.x = -Math.PI / 2;
   daisRing.position.set(0, 0.095, daisZ);
+  daisRing.userData.dynamic = true;
   const daisInner = new THREE.Mesh(
     new THREE.RingGeometry(2.35, 2.68, 8),
     new THREE.MeshBasicMaterial({
@@ -485,6 +489,7 @@ function buildDungeonGeometry(def) {
   );
   daisInner.rotation.x = -Math.PI / 2;
   daisInner.position.set(0, 0.10, daisZ);
+  daisInner.userData.dynamic = true;
   dungeonGroup.add(daisRing, daisInner);
   daisSigilRef = daisRing;
   daisInnerRef = daisInner;
@@ -529,6 +534,7 @@ function buildDungeonGeometry(def) {
     new THREE.MeshBasicMaterial({ color: 0x7ee0c3, transparent: true, opacity: 0.92 })
   );
   exitRing.position.y = 1.65;
+  exitRing.userData.dynamic = true;
   const exitHalo = makeGlowHalo(0x7ee0c3, 2.8, 0.48);
   exitHalo.position.y = 1.65;
   const exitLight = new THREE.PointLight(0x7ee0c3, 1.25, 11, 0);
@@ -577,6 +583,7 @@ function buildDungeonGeometry(def) {
 
   // Sculpted Gilded Royal Lotus Medallion Seal floating above unlocked Reliquary
   const cSeal = new THREE.Group();
+  cSeal.userData.dynamic = true;
   const cSealRing = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.045, 8, 20), brassMat);
   const cSealCore = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfde68a }));
   cSealCore.scale.set(1, 1.2, 0.65);
@@ -633,6 +640,9 @@ function buildDungeonGeometry(def) {
   );
   dungeonGroup.add(motePoints);
   vaultMotes = { points: motePoints, pos: motePos, phase: motePhase, count: moteCount };
+
+  // Consolidate all static vault masonry, pillars, ribbed arches, trims, pedestals & chests by shared material
+  mergeStaticGroupByMaterial(dungeonGroup);
 
   setDungeonCollision(def.bounds, colliders);
 }
