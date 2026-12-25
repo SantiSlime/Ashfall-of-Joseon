@@ -100,16 +100,16 @@ function ensureBaseMap() {
   g.lineWidth = 2.2;
   g.strokeRect(palX, palZ, 34 * BASE_PPM, 34 * BASE_PPM);
 
-  // 3. Flowing Miryang River + Pale Bank Rim
+  // 3. Flowing Miryang River + Pale Bank Rim (matching carved topography channel z = -82..116)
   g.lineCap = 'round';
   g.lineJoin = 'round';
   const strokeRiver = (width, color) => {
     g.strokeStyle = color;
     g.lineWidth = width;
     g.beginPath();
-    for (let wz = -160; wz <= 160; wz += 4) {
+    for (let wz = -82; wz <= 116; wz += 4) {
       const [mx, mz] = worldToBase(riverCenterX(wz), wz);
-      if (wz === -160) g.moveTo(mx, mz);
+      if (wz === -82) g.moveTo(mx, mz);
       else g.lineTo(mx, mz);
     }
     g.stroke();
@@ -118,25 +118,26 @@ function ensureBaseMap() {
   strokeRiver(11.0 * BASE_PPM, '#246c7d');
   strokeRiver(5.2 * BASE_PPM, '#2d8496');
 
-  // Hongyegyo Wooden Arch Bridge & Village Fishing Dock
-  const [brX, brZ] = worldToBase(BRIDGE_RX - 8.5, BRIDGE_Z - 3.6);
+  // Hongyegyo Wooden Arch Bridge & Village Fishing Dock + Bank Ramp (matching true 3D spans!)
+  const [brX, brZ] = worldToBase(BRIDGE_RX - 11.2, BRIDGE_Z - 2.9);
   g.fillStyle = '#b48a54';
-  g.fillRect(brX, brZ, 17 * BASE_PPM, 7.2 * BASE_PPM);
+  g.fillRect(brX, brZ, 22.4 * BASE_PPM, 5.8 * BASE_PPM);
   g.strokeStyle = '#f0e2c8';
   g.lineWidth = 1.6;
-  g.strokeRect(brX, brZ, 17 * BASE_PPM, 7.2 * BASE_PPM);
+  g.strokeRect(brX, brZ, 22.4 * BASE_PPM, 5.8 * BASE_PPM);
 
-  const [dkX, dkZ] = worldToBase(DOCK_X - 4.0, DOCK_Z - 2.6);
+  const [dkX, dkZ] = worldToBase(DOCK_X - 3.0, DOCK_Z - 1.6);
   g.fillStyle = '#9c7548';
-  g.fillRect(dkX, dkZ, 8 * BASE_PPM, 5.2 * BASE_PPM);
+  g.fillRect(dkX, dkZ, 8.8 * BASE_PPM, 3.2 * BASE_PPM);
 
   // 4. Actual Building Footprints & Walls from worldColliders (OBB Hanoks, Clinic, Forge, Palace Halls)
+  // Skip conditional night-only colliders on static daytime basemap, and match Three.js Y-rotation (-rot in 2D canvas)!
   for (const col of worldColliders) {
-    if (col.type !== 'box') continue;
+    if (col.type !== 'box' || col.when) continue;
     const [bx, bz] = worldToBase(col.x, col.z);
     g.save();
     g.translate(bx, bz);
-    g.rotate(col.rot || 0);
+    g.rotate(-(col.rot || 0));
     g.fillStyle = '#2d333d';
     g.strokeStyle = '#d9ae59';
     g.lineWidth = 1.5;

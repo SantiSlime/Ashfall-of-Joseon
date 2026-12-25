@@ -74,8 +74,8 @@ export function updateGlobalClothWind(dt, weather = 'clear', time = 0) {
   const gust = 0.65 + 0.35 * Math.sin(time * 0.85) + 0.2 * Math.sin(time * 2.15 + 1.1);
   let baseStr = 0.42;
   if (weather === 'rain') baseStr = 0.78;
-  else if (weather === 'maples') baseStr = 0.68;
-  else if (weather === 'ashfall') baseStr = 0.96;
+  else if (weather === 'autumn') baseStr = 0.68;
+  else if (weather === 'ashstorm') baseStr = 0.96;
   clothGlobalUniforms.uClothWindStr.value = THREE.MathUtils.lerp(
     clothGlobalUniforms.uClothWindStr.value,
     baseStr * gust,

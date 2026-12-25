@@ -3,10 +3,32 @@ import { applyAnimeStylize, attachInkOutline } from '../core/animeShader.js';
 import { overworldGroup } from '../core/scene.js';
 import { state } from '../core/state.js';
 import { TEX } from './textures.js';
-import { getGroundHeight, riverCenterX } from './topography.js';
+import { RIVER_HALF_W, getGroundHeight, riverCenterX } from './topography.js';
 
 const cranes = [];
 const deerList = [];
+
+function clampDeerDryPos(x, z, homeX) {
+  let cx = THREE.MathUtils.clamp(x, -118, 118);
+  let cz = THREE.MathUtils.clamp(z, -96, 108);
+  // Keep deer cleanly on their home dry side of Miryang River so they never wade underwater!
+  const rx = riverCenterX(cz);
+  const minBank = RIVER_HALF_W + 3.4;
+  if (cz > -84 && cz < 114 && Math.abs(cx - rx) < minBank) {
+    const side = homeX >= riverCenterX(cz) ? 1 : -1;
+    cx = rx + side * minBank;
+  }
+  // Keep deer outside Miryang village core & Gyeongbok Palace courtyard
+  const dVil = Math.hypot(cx, cz - 22);
+  if (dVil < 24 && dVil > 0.01) {
+    cx = (cx / dVil) * 24;
+    cz = 22 + ((cz - 22) / dVil) * 24;
+  }
+  if (Math.abs(cx) < 28 && cz < -52 && cz > -108) {
+    cx = cx >= 0 ? 29 : -29;
+  }
+  return { x: cx, z: cz };
+}
 
 function lerpAngle(a, b, t) {
   let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -379,7 +401,7 @@ export function buildWildlife() {
     [30, 8, false],
     [-22, 34, true],
     [22, -32, false],
-    [-38, 16, false]
+    [-46, 18, false]
   ];
   for (const [dx, dz, isStag] of spots) {
     const d = createDeerMesh(isStag);
@@ -463,8 +485,9 @@ export function updateWildlife(dt) {
     const distP = Math.hypot(p.x - d.x, p.z - d.z);
     if (distP < 7.2) {
       const away = Math.atan2(d.x - p.x, d.z - p.z);
-      d.tx = d.x + Math.sin(away) * 9.5;
-      d.tz = d.z + Math.cos(away) * 9.5;
+      const safe = clampDeerDryPos(d.x + Math.sin(away) * 9.5, d.z + Math.cos(away) * 9.5, d.homeX);
+      d.tx = safe.x;
+      d.tz = safe.z;
       d.wait = 0;
     }
 
@@ -482,8 +505,13 @@ export function updateWildlife(dt) {
       while (dTurn > Math.PI) dTurn -= Math.PI * 2;
       while (dTurn < -Math.PI) dTurn += Math.PI * 2;
 
-      d.x += Math.sin(d.facing) * d.speedCur * dt;
-      d.z += Math.cos(d.facing) * d.speedCur * dt;
+      const stepped = clampDeerDryPos(
+        d.x + Math.sin(d.facing) * d.speedCur * dt,
+        d.z + Math.cos(d.facing) * d.speedCur * dt,
+        d.homeX
+      );
+      d.x = stepped.x;
+      d.z = stepped.z;
       d.strideT += dt * (d.speedCur > 2.6 ? 9.5 : 5.4);
 
       const amp = THREE.MathUtils.clamp(d.speedCur / 3.2, 0.25, 0.62);
@@ -526,8 +554,9 @@ export function updateWildlife(dt) {
       d.wait -= dt;
       if (d.wait <= 0) {
         d.wait = 3.5 + Math.random() * 5.5;
-        d.tx = d.homeX + (Math.random() - 0.5) * 15;
-        d.tz = d.homeZ + (Math.random() - 0.5) * 15;
+        const safe = clampDeerDryPos(d.homeX + (Math.random() - 0.5) * 15, d.homeZ + (Math.random() - 0.5) * 15, d.homeX);
+        d.tx = safe.x;
+        d.tz = safe.z;
       }
     }
 

@@ -58,6 +58,6 @@ export const BOSS_DEFS = [
     trim: 0xf6d58e,
     scale: 1.72,
     x: 0,
-    z: -126
+    z: -120.5
   }
 ];

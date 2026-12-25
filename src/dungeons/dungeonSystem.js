@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { applyAnimeStylize, attachInkOutline } from '../core/animeShader.js';
+import { applyClothFlow } from '../core/clothPhysics.js';
 import { MATS, RARITY, rollItemAffix } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
 import { dungeonGroup, overworldGroup, setDungeonLighting } from '../core/scene.js';
@@ -274,6 +275,9 @@ function buildDungeonGeometry(def) {
     }),
     { rimStrength: 0.40, celBlend: 0.44 }
   );
+  applyClothFlow(bannerSilkMat, { pinTopY: 0.0, pinBotY: -2.55, amp: 0.045, flare: 0.22 });
+  const bannerClothGeo = new THREE.PlaneGeometry(0.92, 2.55, 3, 8);
+  bannerClothGeo.translate(0, -1.275, 0);
   const talismanMat = new THREE.MeshStandardMaterial({
     color: 0xd9aa4f,
     emissive: t.accentHex,
@@ -291,23 +295,24 @@ function buildDungeonGeometry(def) {
   );
   const flameMat = new THREE.MeshBasicMaterial({ color: t.torchHex });
 
-  // Shared semicircular ribbed stone arch spanning between the left & right vault pillars!
+  // Shared semicircular ribbed stone arch spanning cleanly beneath the vault ceiling!
   const archSpanR = 6.9;
+  const archScaleY = 0.50;
   const vaultArchGeo = new THREE.TorusGeometry(archSpanR, 0.42, 8, 24, Math.PI);
   const vaultRibGeo = new THREE.TorusGeometry(archSpanR - 0.34, 0.085, 6, 24, Math.PI);
 
   const pillarRows = [2, -9, -20, -31];
   for (const pz of pillarRows) {
-    // True Sculpted Semicircular Ribbed Stone Vault Arch + Embossed Keystone Medallion!
+    // True Sculpted Semicircular Ribbed Stone Vault Arch + Embossed Keystone Medallion (seated beneath ceiling!)
     const archGrp = new THREE.Group();
     const stoneArch = new THREE.Mesh(vaultArchGeo, curbMat);
-    stoneArch.scale.set(1.0, 0.56, 1.0);
+    stoneArch.scale.set(1.0, archScaleY, 1.0);
     stoneArch.position.set(0, 4.35, pz);
     const goldRib = new THREE.Mesh(vaultRibGeo, brassMat);
-    goldRib.scale.set(1.0, 0.56, 1.0);
+    goldRib.scale.set(1.0, archScaleY, 1.0);
     goldRib.position.set(0, 4.35, pz);
-    const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.96, 0.98), goldCrestMat);
-    keystone.position.set(0, 4.35 + archSpanR * 0.56, pz);
+    const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.86, 0.96), goldCrestMat);
+    keystone.position.set(0, 4.35 + archSpanR * archScaleY - 0.05, pz);
     archGrp.add(stoneArch, goldRib, keystone);
 
     // Upper tie beam connecting the arch cleanly into the perimeter walls
@@ -331,15 +336,13 @@ function buildDungeonGeometry(def) {
     censerHalo.position.set(0, wallH - 2.55, pz);
     archGrp.add(chain, censerBowl, censerRing, censerEmber, censerHalo);
 
-    // Hanging Joseon Brocade Silk Banners flanking each arch
+    // Hanging Joseon Brocade Silk Banners flanking each arch (top-pinned with GPU cloth draft ripples!)
     for (const side of [-1, 1]) {
-      const banner = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 2.55), bannerSilkMat);
-      banner.position.set(side * 3.7, wallH - 2.5, pz);
+      const banner = new THREE.Mesh(bannerClothGeo, bannerSilkMat);
+      banner.position.set(side * 3.7, wallH - 1.24, pz);
       const bBar = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.09, 0.09), brassMat);
       bBar.position.set(side * 3.7, wallH - 1.24, pz);
-      const bWeight = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.08, 0.08), brassMat);
-      bWeight.position.set(side * 3.7, wallH - 3.78, pz);
-      archGrp.add(banner, bBar, bWeight);
+      archGrp.add(banner, bBar);
     }
     dungeonGroup.add(archGrp);
 
@@ -429,7 +432,7 @@ function buildDungeonGeometry(def) {
     }
   }
 
-  // 2-Tier Stepped Boss Dais Platform + Twin Counter-Spinning Ohaeng Sigil Rings + Carved Seokdeung Stone Lanterns
+  // Low-Profile Flush 2-Tier Boss Dais Platform (zero foot-clipping on y=0 physics & cleanly clear of Reliquary Chest!)
   const daisZ = def.isGauntlet ? -27.5 : -30;
   const daisMat = applyAnimeStylize(
     new THREE.MeshStandardMaterial({
@@ -439,16 +442,16 @@ function buildDungeonGeometry(def) {
     }),
     { rimStrength: 0.30, celBlend: 0.40, rimColor: t.torchHex }
   );
-  const daisBase = new THREE.Mesh(new THREE.CylinderGeometry(7.3, 8.0, 0.20, 16), daisMat);
-  daisBase.position.set(0, 0.10, daisZ);
+  const daisBase = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.0, 0.05, 16), daisMat);
+  daisBase.position.set(0, 0.025, daisZ);
   daisBase.receiveShadow = true;
-  const daisUpper = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.1, 0.14, 16), daisMat);
-  daisUpper.position.set(0, 0.24, daisZ);
+  const daisUpper = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.9, 0.04, 16), daisMat);
+  daisUpper.position.set(0, 0.07, daisZ);
   daisUpper.receiveShadow = true;
   dungeonGroup.add(daisBase, daisUpper);
 
   const daisRing = new THREE.Mesh(
-    new THREE.RingGeometry(4.65, 5.15, 32),
+    new THREE.RingGeometry(4.05, 4.48, 32),
     new THREE.MeshBasicMaterial({
       color: t.accentHex,
       transparent: true,
@@ -457,9 +460,9 @@ function buildDungeonGeometry(def) {
     })
   );
   daisRing.rotation.x = -Math.PI / 2;
-  daisRing.position.set(0, 0.32, daisZ);
+  daisRing.position.set(0, 0.095, daisZ);
   const daisInner = new THREE.Mesh(
-    new THREE.RingGeometry(2.6, 2.95, 8),
+    new THREE.RingGeometry(2.35, 2.68, 8),
     new THREE.MeshBasicMaterial({
       color: t.torchHex,
       transparent: true,
@@ -468,12 +471,12 @@ function buildDungeonGeometry(def) {
     })
   );
   daisInner.rotation.x = -Math.PI / 2;
-  daisInner.position.set(0, 0.325, daisZ);
+  daisInner.position.set(0, 0.10, daisZ);
   dungeonGroup.add(daisRing, daisInner);
   daisSigilRef = daisRing;
   daisInnerRef = daisInner;
 
-  // Twin Carved Stone Seokdeung Temple Lantern Pedestals flanking the Boss Dais entrance
+  // Twin Carved Stone Seokdeung Temple Lantern Pedestals seated on floor flanking the Boss Dais (solid colliders!)
   for (const sx of [-5.8, 5.8]) {
     const sl = new THREE.Group();
     const slBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 0.36, 8), curbMat);
@@ -489,17 +492,19 @@ function buildDungeonGeometry(def) {
     const slHalo = makeGlowHalo(t.torchHex, 1.9, 0.52);
     slHalo.position.y = 1.88;
     sl.add(slBase, slShaft, slBox, slRoof, slHalo);
-    sl.position.set(sx, 0.16, daisZ + 4.4);
+    sl.position.set(sx, 0, daisZ + 4.4);
     dungeonGroup.add(sl);
+    colliders.push({ type: 'circle', x: sx, z: daisZ + 4.4, r: 0.58 });
   }
 
-  // Exit Portal with Carved Joseon Stone Archway at South End
+  // Exit Portal with Carved Joseon Stone Archway at South End (solid stone post colliders!)
   const exitGrp = new THREE.Group();
   for (const sx of [-1.45, 1.45]) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 3.2, 8), curbMat);
     post.position.set(sx, 1.6, 0);
     attachInkOutline(post, 0.016, 0x120e12);
     exitGrp.add(post);
+    colliders.push({ type: 'circle', x: def.exitPos.x + sx, z: def.exitPos.z, r: 0.25 });
   }
   const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.36, 0.42), friezeMat);
   lintel.position.y = 3.25;
@@ -578,6 +583,7 @@ function buildDungeonGeometry(def) {
   chestGrp.add(cPed, cBody, cLid, cTrim, cLock, cSeal, cHalo);
   chestGrp.position.set(def.chestPos.x, 0, def.chestPos.z);
   dungeonGroup.add(chestGrp);
+  colliders.push({ type: 'box', x: def.chestPos.x, z: def.chestPos.z, hx: 1.15, hz: 0.80, rot: 0 });
 
   chestRef = { grp: chestGrp, seal: cSeal, halo: cHalo };
   dungeonInteractables.push({

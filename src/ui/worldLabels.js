@@ -92,7 +92,7 @@ export function updateWorldTags() {
         drawTag(
           'dg_' + it.id,
           it.x,
-          4.5,
+          (it.groundY ?? 0) + 4.8,
           it.z,
           `<div class="font-cinzel" style="font-size:10px; font-weight:700; color:${col};">${prefix} ${it.name}</div>`
         );
@@ -100,7 +100,7 @@ export function updateWorldTags() {
         drawTag(
           'sh_' + it.id,
           it.x,
-          3.5,
+          (it.groundY ?? 0) + 4.1,
           it.z,
           `<div class="font-cinzel" style="font-size:10px; font-weight:700; color:#fbbf24;">✦ ${it.name}</div>`
         );

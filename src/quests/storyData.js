@@ -7,7 +7,7 @@ export const STORY = [
     title: 'First Sparks in Miryang',
     obj: 'Speak with Healer Seo-yeon at Miryang Clinic.',
     summary: 'An ember-hot affliction strikes Miryang Village. Victims burn to ash in seven days—yet you stand mysteriously immune.',
-    target: { x: 10, z: 16 }
+    target: { x: 10.2, z: 19.2 }
   },
   {
     step: 1,
@@ -25,7 +25,7 @@ export const STORY = [
     title: 'Steel for the Road',
     obj: 'Forge a Tempered Iron Hwando (CRAFT → FORGE & ALCHEMY / Master Jang).',
     summary: 'Royal-stamped cinnabar was planted in Miryang’s well. Master Jang warns you need properly folded Joseon steel before crossing the bridge.',
-    target: { x: -10, z: 16 }
+    target: { x: -9.6, z: 16.2 }
   },
   {
     step: 3,
@@ -61,7 +61,7 @@ export const STORY = [
     title: 'Remedy of the River',
     obj: 'Catch a Spirit Koi at Miryang River Dock & brew a Blight-Ward Elixir.',
     summary: 'Day 4 dawns hot with ash. Angle a Spirit Koi at Miryang River Dock and synthesize Seo-yeon’s Blight-Ward Elixir to endure the Sunken Kiln Ruins.',
-    target: { x: -26, z: 6 }
+    target: { x: -28.8, z: 6 }
   },
   {
     step: 7,
@@ -97,7 +97,7 @@ export const STORY = [
     title: 'The Royal Courtyard Seal',
     obj: 'Light Braziers: Jade Brazier → Gold Brazier → Vermilion Brazier (and raid Forbidden Archive).',
     summary: 'Lord Cho locked the North Sanctum behind royal talismans. Unseal the courtyard braziers—and uncover his Forbidden Archive of the Censer vault.',
-    target: { x: 0, z: -84 }
+    target: { x: 0, z: -83.8 }
   },
   {
     step: 11,
@@ -106,7 +106,7 @@ export const STORY = [
     title: 'The Eternal Censer',
     obj: 'Ascend to the North Sanctum and defeat the Lord of the Eternal Censer.',
     summary: 'Day 7 falls. Ascend the volcanic sanctum and shatter the Eternal Censer before all of Miryang turns to ash.',
-    target: { x: 0, z: -126 }
+    target: { x: 0, z: -120.5 }
   },
   {
     step: 12,
@@ -115,7 +115,7 @@ export const STORY = [
     title: 'Ashfall Ended',
     obj: 'The 7-Day Ash Blight is cured. Master Joseon’s arts, dungeons, and Inyeon bonds.',
     summary: 'Dawn breaks clear over Miryang and Gyeongbok Palace. Continue exploring vaults, mastering life skills, and deepening your Inyeon bonds.',
-    target: { x: 10, z: 16 }
+    target: { x: 10.2, z: 19.2 }
   }
 ];
 

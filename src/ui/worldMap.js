@@ -147,10 +147,10 @@ export function renderDaedongMap(canvas, onSelectWaystone) {
     ctx.strokeStyle = col;
     ctx.lineWidth = w;
     ctx.beginPath();
-    for (let wz = -138; wz <= 138; wz += 10) {
+    for (let wz = -82; wz <= 116; wz += 6) {
       const px = toX(riverCenterX(wz));
       const py = toY(wz);
-      if (wz === -138) ctx.moveTo(px, py);
+      if (wz === -82) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
     ctx.stroke();

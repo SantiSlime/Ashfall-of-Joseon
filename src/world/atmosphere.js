@@ -47,7 +47,7 @@ export function updateAtmosphere(dt, nowSec) {
   const p = state.player;
   const h = state.timeOfDay;
   const isNight = h >= 18.5 || h < 6;
-  const gust = state.weather === 'rain' || state.weather === 'ashstorm' ? 1.9 : state.weather === 'maples' ? 1.45 : 1.0;
+  const gust = state.weather === 'rain' || state.weather === 'ashstorm' ? 1.9 : state.weather === 'autumn' ? 1.45 : 1.0;
 
   // Choose regional/story atmospheric mood
   let hex = 0xffcbd9; // sakura cherry petals in Miryang

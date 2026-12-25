@@ -11,14 +11,14 @@ export const RIVER_HALF_W = 5.4;
 export const BRIDGE_Z = -2;
 export const BRIDGE_RX = riverCenterX(BRIDGE_Z);
 export const DOCK_Z = 6;
-export const DOCK_X = riverCenterX(DOCK_Z) + 6.2;
+export const DOCK_X = riverCenterX(DOCK_Z) + 4.4;
 
 export function isOnBridge(x, z) {
   return Math.abs(z - BRIDGE_Z) < 2.9 && Math.abs(x - BRIDGE_RX) < 11.2;
 }
 
 export function isOnDock(x, z) {
-  return Math.abs(z - DOCK_Z) < 1.65 && Math.abs(x - DOCK_X) < 3.0;
+  return Math.abs(z - DOCK_Z) < 1.65 && x >= DOCK_X - 3.1 && x <= DOCK_X + 6.0;
 }
 
 // Pure terrain elevation (without bridge/dock deck) so river flows UNDER the bridge
@@ -58,10 +58,19 @@ export function getGroundHeight(x, z) {
       h = THREE.MathUtils.lerp(-3.5, Math.max(1.3, h), smooth);
     }
   }
+
+  // Gently grade earthen slipway under Miryang River Dock timber ramp so dirt never clips through planks
+  const dzDock = Math.abs(z - DOCK_Z);
+  if (dzDock < 3.4 && x > DOCK_X - 3.2 && x < DOCK_X + 6.2) {
+    const zBlend = Math.max(0, Math.min(1, (3.4 - dzDock) / 1.4));
+    const rt = Math.max(0, Math.min(1, (x - (DOCK_X + 1.0)) / 4.8));
+    const underH = THREE.MathUtils.lerp(WATER_Y - 0.55, 1.48, rt);
+    h = THREE.MathUtils.lerp(h, Math.min(h, underH), zBlend);
+  }
   return h;
 }
 
-// Walkable height including arched stone bridge, wooden river dock, and flat instanced dungeons
+// Walkable height including arched stone bridge, wooden river dock + shore ramp, and flat instanced dungeons
 export function getTerrainHeight(x, z) {
   if (state.activeDungeon) return 0;
   const groundH = getGroundHeight(x, z);
@@ -71,7 +80,14 @@ export function getTerrainHeight(x, z) {
     return Math.max(groundH, bridgeH);
   }
   if (isOnDock(x, z)) {
-    return Math.max(groundH, WATER_Y + 0.68);
+    const deckH = WATER_Y + 0.95;
+    const rampStart = DOCK_X + 1.4;
+    const rampEnd = DOCK_X + 5.8;
+    if (x <= rampStart) return Math.max(groundH, deckH);
+    const bankH = getGroundHeight(rampEnd, DOCK_Z);
+    const rt = Math.max(0, Math.min(1, (x - rampStart) / (rampEnd - rampStart)));
+    const rampH = THREE.MathUtils.lerp(deckH, bankH, rt);
+    return Math.max(groundH, rampH);
   }
   return groundH;
 }

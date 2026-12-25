@@ -713,6 +713,7 @@ function addHiddenShrine(def) {
   interactables.push({
     type: 'shrine',
     ...def,
+    groundY: y,
     mesh: orbGrp
   });
 }
@@ -755,6 +756,14 @@ function addDungeonPortal(def) {
   g.rotation.y = def.rot || 0;
   overworldGroup.add(g);
 
+  // Solid colliders on both flanking stone portal pillars so characters walk through the archway opening cleanly
+  const rot = def.rot || 0;
+  const cosR = Math.cos(rot);
+  const sinR = Math.sin(rot);
+  for (const sx of [-1.5, 1.5]) {
+    addCircleCol(def.x + sx * cosR, def.z - sx * sinR, 0.45);
+  }
+
   interactables.push({
     type: 'dungeon',
     id: def.id,
@@ -762,6 +771,7 @@ function addDungeonPortal(def) {
     minStep: def.minStep,
     x: def.x,
     z: def.z,
+    groundY: y,
     mesh: vortex
   });
 }
@@ -901,18 +911,18 @@ export function buildOpenWorldLandmarks() {
     { rimStrength: 0.24, celBlend: 0.4 }
   );
 
-  // Miryang Village Hanoks (sculpted curved Paljak-jibung roofs, Gongpo brackets, chimneys & lanterns)
-  addHanok(14, 16, 8, 6, 3.2, -0.3); // Healer Seo-yeon's Clinic
-  addHanok(-14, 14, 7.5, 5.5, 3.0, 0.25); // Master Jang's Smithy
-  addHanok(15, 32, 7, 5.5, 2.8, -0.5); // Elder & Archivist Residence
-  addHanok(-13, 32, 7, 5.5, 2.8, 0.4); // Silk Weaver House
+  // Miryang Village Hanoks — all 4 front verandas & lanterns cleanly facing inward toward Miryang Square (0, 22)!
+  addHanok(14.8, 15.6, 8, 6, 3.2, -0.58); // Healer Seo-yeon's Clinic
+  addHanok(-15.5, 13.5, 7.5, 5.5, 3.0, 0.52); // Master Jang's Smithy
+  addHanok(15.5, 32.5, 7, 5.5, 2.8, -2.18); // Elder & Archivist Residence
+  addHanok(-14.2, 32.5, 7, 5.5, 2.8, 2.22); // Silk Weaver House
 
   // Authentic Jangdokdae Glazed Clay Jar Terraces beside Miryang Hanoks
-  addJangdokdae(18.5, 21.5, -0.3);
-  addJangdokdae(-17.8, 28.5, 0.4);
+  addJangdokdae(19.5, 22.0, -0.4);
+  addJangdokdae(-18.6, 28.0, 0.5);
 
   // Healer Seo-yeon's Detailed Clinic Exterior: Swaying Herb Drying Rack + Simmering Apothecary Table
-  const hy = getGroundHeight(9.8, 12.6);
+  const hy = getGroundHeight(10.2, 10.6);
   const herbRack = new THREE.Group();
   for (const sx of [-1.15, 1.15]) {
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 2.0, 8), woodMat);
@@ -962,12 +972,13 @@ export function buildOpenWorldLandmarks() {
   );
   herbMound.position.set(0.68, 0.72, 0.26);
   herbRack.add(apothTbl, brazierBase, decPot, mortar, pestle, herbTray, herbMound);
-  herbRack.position.set(9.8, hy, 12.6);
-  herbRack.rotation.y = -0.35;
+  herbRack.position.set(10.2, hy, 10.6);
+  herbRack.rotation.y = -0.5;
   overworldGroup.add(herbRack);
+  addBoxCol(10.2, 10.6, 1.35, 0.65, -0.5);
 
   // Master Jang's Detailed Blazing Open-Air Blacksmith Forge: Fire, Chimney Smoke, Bellows, Red-Hot Blade on Anvil & Full Weapon Rack
-  const fy = getGroundHeight(-9.2, 13.5);
+  const fy = getGroundHeight(-9.4, 13.0);
   const forgeGrp = new THREE.Group();
   const hearth = new THREE.Mesh(new THREE.BoxGeometry(1.76, 1.05, 1.52), stoneMat);
   hearth.position.y = 0.52;
@@ -1092,9 +1103,10 @@ export function buildOpenWorldLandmarks() {
     rackSpearTip,
     rackBow
   );
-  forgeGrp.position.set(-9.2, fy, 13.5);
+  forgeGrp.position.set(-9.4, fy, 13.0);
+  forgeGrp.rotation.y = 0.45;
   overworldGroup.add(forgeGrp);
-  addCircleCol(-9.2, 13.5, 1.22);
+  addCircleCol(-9.4, 13.0, 1.45);
 
   // Village Guardian Jangseung Totems framing North Miryang Road
   addJangseung(-6.5, 2.5, 0.25);
@@ -1102,15 +1114,14 @@ export function buildOpenWorldLandmarks() {
 
   // =========================================================================
   // MASTERPIECE MIRYANG VILLAGE WELL PAVILION (Clue 1: -4, 22)
-  // Coursed mossy granite, glistening splash apron, animated water ripple,
-  // carved knee-braced pavilion, windlass crank + coiled rope + swaying bucket,
-  // resting rim bucket with gourd dipper (Bagaji), rafters, Chimi & lantern!
+  // True HOLLOW mossy granite masonry shaft revealing shimmering celadon aquifer
+  // water & animated ripples directly beneath the swaying oak bucket!
   // =========================================================================
   const wy = getGroundHeight(-4, 22);
   const wellGrp = new THREE.Group();
 
   // Stepped mossy granite base apron + glistening spilled-water puddle sheen
-  const wellApron = new THREE.Mesh(new THREE.CylinderGeometry(1.56, 1.66, 0.16, 18), stoneMat);
+  const wellApron = new THREE.Mesh(new THREE.CylinderGeometry(1.56, 1.66, 0.16, 20), stoneMat);
   wellApron.position.y = 0.08;
   wellApron.receiveShadow = true;
   const splashPuddle = new THREE.Mesh(
@@ -1120,31 +1131,60 @@ export function buildOpenWorldLandmarks() {
   splashPuddle.rotation.x = -Math.PI / 2;
   splashPuddle.position.set(0.86, 0.168, 1.04);
 
-  // Coursed mossy stone masonry shaft + chamfered coping lip
-  const wellShaft = new THREE.Mesh(new THREE.CylinderGeometry(1.14, 1.30, 1.22, 18), mossStoneMat);
-  wellShaft.position.y = 0.68;
-  wellShaft.castShadow = true;
-  wellShaft.receiveShadow = true;
-  const wellRim = new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.165, 10, 22), stoneMat);
+  // TRUE HOLLOW Masonry Well Shaft (open-ended outer & dark damp inner walls + deep basin + chamfered coping ring!)
+  const wellShaftOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.32, 1.22, 20, 1, true), mossStoneMat);
+  wellShaftOuter.position.y = 0.68;
+  wellShaftOuter.castShadow = true;
+  wellShaftOuter.receiveShadow = true;
+  const wellInnerMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      color: 0x3b423c,
+      map: TEX.mossStone,
+      normalMap: TEX.mossStoneNormal,
+      roughness: 0.92,
+      side: THREE.BackSide
+    }),
+    { rimStrength: 0.12, celBlend: 0.35 }
+  );
+  const wellShaftInner = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.99, 1.22, 20, 1, true), wellInnerMat);
+  wellShaftInner.position.y = 0.68;
+  const wellBasin = new THREE.Mesh(
+    new THREE.CircleGeometry(1.0, 18),
+    new THREE.MeshStandardMaterial({ color: 0x0a1c24, roughness: 0.95 })
+  );
+  wellBasin.rotation.x = -Math.PI / 2;
+  wellBasin.position.y = 0.15;
+
+  // Chamfered coping ring bridging outer & inner walls while leaving the 0.92m water mouth 100% open!
+  const wellRim = new THREE.Mesh(new THREE.TorusGeometry(1.07, 0.155, 10, 24), stoneMat);
   wellRim.rotation.x = Math.PI / 2;
+  wellRim.scale.set(1, 1, 0.85);
   wellRim.position.y = 1.26;
   wellRim.castShadow = true;
 
-  // Deep reflective celadon well water + animated concentric ripple ring
+  // Deep reflective celadon well water + animated concentric ripple ring clearly visible inside the hollow shaft!
   const wellWater = new THREE.Mesh(
-    new THREE.CircleGeometry(1.0, 16),
-    new THREE.MeshStandardMaterial({ color: 0x164454, emissive: 0x0c2c38, emissiveIntensity: 0.35, roughness: 0.06, metalness: 0.45 })
+    new THREE.CircleGeometry(0.97, 20),
+    new THREE.MeshStandardMaterial({
+      color: 0x1a566a,
+      emissive: 0x103c4d,
+      emissiveIntensity: 0.45,
+      roughness: 0.06,
+      metalness: 0.52,
+      transparent: true,
+      opacity: 0.92
+    })
   );
   wellWater.rotation.x = -Math.PI / 2;
   wellWater.position.y = 0.88;
   wellWaterRipple = new THREE.Mesh(
-    new THREE.RingGeometry(0.18, 0.25, 18),
-    new THREE.MeshBasicMaterial({ color: 0x9cf0e0, transparent: true, opacity: 0.48, side: THREE.DoubleSide })
+    new THREE.RingGeometry(0.14, 0.21, 20),
+    new THREE.MeshBasicMaterial({ color: 0x9cf0e0, transparent: true, opacity: 0.56, side: THREE.DoubleSide })
   );
   wellWaterRipple.rotation.x = -Math.PI / 2;
   wellWaterRipple.position.y = 0.895;
 
-  // Blooming emerald moss tufts & tiny golden wildflowers hugging the mossy well foot
+  // Blooming emerald moss tufts hugging the mossy well foot
   const mossTuftMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x458042, roughness: 0.88 }), { rimStrength: 0.3 });
   for (let m = 0; m < 6; m++) {
     const a = (m / 6) * Math.PI * 2 + 0.35;
@@ -1154,14 +1194,14 @@ export function buildOpenWorldLandmarks() {
     wellGrp.add(tuft);
   }
 
-  // Carved wooden pavilion frame: mortised posts, stone column feet, diagonal knee braces & Dancheong eaves beam
-  for (const sx of [-1.10, 1.10]) {
-    const colFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.16, 8), stoneMat);
-    colFoot.position.set(sx, 1.32, 0);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.105, 2.75, 10), woodMat);
-    post.position.set(sx, 1.54, 0);
+  // Carved wooden pavilion frame seated cleanly ON TOP of the stone well coping rim (never piercing the water shaft!)
+  for (const sx of [-1.08, 1.08]) {
+    const colFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.16, 8), stoneMat);
+    colFoot.position.set(sx, 1.35, 0);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.10, 1.44, 10), woodMat);
+    post.position.set(sx, 2.08, 0);
     post.castShadow = true;
-    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.62, 0.09), woodMat);
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.60, 0.09), woodMat);
     brace.position.set(sx * 0.78, 2.52, 0);
     brace.rotation.z = sx < 0 ? -0.78 : 0.78;
     wellGrp.add(colFoot, post, brace);
@@ -1193,22 +1233,28 @@ export function buildOpenWorldLandmarks() {
   crankGrip.rotation.z = Math.PI / 2;
   crankGrip.position.set(1.34, 1.88, 0);
 
-  // Gently Swaying Hanging Hemp Rope & Iron-Hooped Oak Well Bucket
+  // Gently Swaying Hanging Hemp Rope & Water-Filled Iron-Hooped Oak Bucket hovering cleanly above shimmering well water!
   wellBucketPivot = new THREE.Group();
   wellBucketPivot.position.set(0, 2.14, 0);
-  const hangRope = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.72, 6), ropeMat);
-  hangRope.position.y = -0.36;
+  const hangRope = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.86, 6), ropeMat);
+  hangRope.position.y = -0.43;
   const hangBucket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.34, 12), woodMat);
-  hangBucket.position.y = -0.84;
+  hangBucket.position.y = -1.01;
+  const hangBucketWater = new THREE.Mesh(
+    new THREE.CircleGeometry(0.195, 12),
+    new THREE.MeshStandardMaterial({ color: 0x266c7c, roughness: 0.08, metalness: 0.38 })
+  );
+  hangBucketWater.rotation.x = -Math.PI / 2;
+  hangBucketWater.position.y = -0.86;
   const bHoop1 = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.016, 6, 14), ironMat);
   bHoop1.rotation.x = Math.PI / 2;
-  bHoop1.position.y = -0.74;
+  bHoop1.position.y = -0.91;
   const bHoop2 = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.016, 6, 14), ironMat);
   bHoop2.rotation.x = Math.PI / 2;
-  bHoop2.position.y = -0.94;
+  bHoop2.position.y = -1.11;
   const bBail = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.014, 6, 12, Math.PI), ironMat);
-  bBail.position.y = -0.68;
-  wellBucketPivot.add(hangRope, hangBucket, bHoop1, bHoop2, bBail);
+  bBail.position.y = -0.84;
+  wellBucketPivot.add(hangRope, hangBucket, hangBucketWater, bHoop1, bHoop2, bBail);
 
   // Resting Water-Filled Wooden Bucket + Floating Korean Gourd Dipper (Bagaji) sitting on the Stone Rim!
   const rimBucket = new THREE.Group();
@@ -1253,7 +1299,9 @@ export function buildOpenWorldLandmarks() {
   wellGrp.add(
     wellApron,
     splashPuddle,
-    wellShaft,
+    wellShaftOuter,
+    wellShaftInner,
+    wellBasin,
     wellRim,
     wellWater,
     wellWaterRipple,
@@ -1269,7 +1317,7 @@ export function buildOpenWorldLandmarks() {
   );
   wellGrp.position.set(-4, wy, 22);
   overworldGroup.add(wellGrp);
-  addCircleCol(-4, 22, 1.42);
+  addCircleCol(-4, 22, 1.48);
 
   // =========================================================================
   // LIVELY, INTRICATE JOSEON MARKET STALLS (Ceramics/Produce & Silk Weaver)
@@ -1392,22 +1440,22 @@ export function buildOpenWorldLandmarks() {
       stall.add(flap);
     }
 
-    // Fluttering Calligraphic Merchant Shop Flag (Hyeonpan Banner) pinned to Bamboo Side Pole!
-    const flagSide = isEast ? 1.88 : -1.88;
+    // Fluttering Calligraphic Merchant Shop Flag (Hyeonpan Banner) pinned to outer Bamboo Side Pole!
+    const flagSide = isEast ? -1.88 : 1.88;
     const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.045, 3.4, 6), woodMat);
     flagPole.position.set(flagSide, 1.7, 0.62);
     const flagArm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 6), woodMat);
     flagArm.rotation.z = Math.PI / 2;
-    flagArm.position.set(flagSide + (isEast ? 0.32 : -0.32), 3.3, 0.62);
+    flagArm.position.set(flagSide + (isEast ? -0.32 : 0.32), 3.3, 0.62);
     const flagCloth = new THREE.Mesh(flagClothGeo, bannerMat);
-    flagCloth.position.set(flagSide + (isEast ? 0.34 : -0.34), 3.27, 0.62);
+    flagCloth.position.set(flagSide + (isEast ? -0.34 : 0.34), 3.27, 0.62);
     swayingBanners.push({ cloth: flagCloth, phase: mx * 0.5, softSway: true });
     stall.add(flagPole, flagArm, flagCloth);
 
-    // Warm Swaying Market Lantern hanging from corner eave
+    // Warm Swaying Market Lantern hanging from inner promenade corner eave
     const stallLantern = createHangingJoseonLantern(0xffe094, 0xffbd5c, isEast ? 0xc83b32 : 0x26547c);
     stallLantern.scale.setScalar(0.66);
-    stallLantern.position.set(isEast ? -1.48 : 1.48, 2.15, 0.96);
+    stallLantern.position.set(isEast ? 1.48 : -1.48, 2.15, 0.96);
     stall.add(stallLantern);
 
     if (isEast) {
@@ -1480,7 +1528,7 @@ export function buildOpenWorldLandmarks() {
         stall.add(stringGrp);
       }
 
-      // Two Plump Burlap Rice Sacks leaning beside the stall
+      // Two Plump Burlap Rice Sacks leaning beside the outer corner of the stall
       for (const [sx, sz, sc] of [
         [-2.05, 0.25, 1.0],
         [-1.92, -0.35, 0.86]
@@ -1562,9 +1610,11 @@ export function buildOpenWorldLandmarks() {
       stall.add(lacBox, lacTrim);
     }
 
+    const stallRot = isEast ? Math.PI + 0.24 : Math.PI - 0.24;
     stall.position.set(mx, my, mz);
+    stall.rotation.y = stallRot;
     overworldGroup.add(stall);
-    addBoxCol(mx, mz, 1.85, 1.05);
+    addBoxCol(mx, mz, 1.95, 1.05, stallRot);
   }
 
   // Miryang Night Market Glowing Curio Stall (visible & SOLID ONLY 19:00–05:00!)
@@ -1661,10 +1711,10 @@ export function buildOpenWorldLandmarks() {
   royalBannersGroup = new THREE.Group();
 
   for (const [vx, vz] of [
-    [-5.5, 17],
-    [5.5, 17],
-    [-5.5, 27],
-    [5.5, 27]
+    [-5.6, 17.4],
+    [5.6, 17.4],
+    [-5.6, 25.2],
+    [5.6, 25.2]
   ]) {
     const vy = getGroundHeight(vx, vz);
     const poleMat = new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.85 });
@@ -1687,18 +1737,18 @@ export function buildOpenWorldLandmarks() {
     festivalLanternGroup.add(fPost, fArm, fLantern);
   }
 
-  // Overhead Catenary Joseon Festival Lantern String Garlands draping high across Miryang Square (Lantern Eve & Epilogue!)
+  // Overhead Catenary Joseon Festival Lantern String Garlands anchored cleanly to pole tops across Miryang Square!
   const cordMat = new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.9 });
-  for (const gz of [17, 27]) {
-    const gyL = getGroundHeight(-5.5, gz) + 3.05;
-    const gyR = getGroundHeight(5.5, gz) + 3.05;
-    const midY = Math.min(gyL, gyR) + 0.35;
+  for (const gz of [17.4, 25.2]) {
+    const gyL = getGroundHeight(-5.6, gz) + 3.02;
+    const gyR = getGroundHeight(5.6, gz) + 3.02;
+    const midY = Math.min(gyL, gyR) - 0.36;
     const cordCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-5.5, gyL + 0.55, gz),
-      new THREE.Vector3(-2.7, midY + 0.15, gz),
-      new THREE.Vector3(0, midY - 0.15, gz),
-      new THREE.Vector3(2.7, midY + 0.15, gz),
-      new THREE.Vector3(5.5, gyR + 0.55, gz)
+      new THREE.Vector3(-5.6, gyL, gz),
+      new THREE.Vector3(-2.8, midY + 0.14, gz),
+      new THREE.Vector3(0, midY, gz),
+      new THREE.Vector3(2.8, midY + 0.14, gz),
+      new THREE.Vector3(5.6, gyR, gz)
     ]);
     festivalLanternGroup.add(new THREE.Mesh(new THREE.TubeGeometry(cordCurve, 16, 0.018, 5, false), cordMat));
     for (let li = 1; li <= 5; li++) {
@@ -1766,8 +1816,8 @@ export function buildOpenWorldLandmarks() {
   overworldGroup.add(noticeBoard);
   addBoxCol(nbX, nbZ, 1.15, 0.52, 1.25);
 
-  // Stacked Chopped Pine Firewood Bundle beside Master Jang's Smithy
-  const fwY = getGroundHeight(-11.4, 17.6);
+  // Stacked Chopped Pine Firewood Bundle beside Master Jang's Smithy (solid collider, clear of Smithy porch)
+  const fwY = getGroundHeight(-11.8, 18.2);
   const fwGrp = new THREE.Group();
   const logMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ map: TEX.bark, normalMap: TEX.barkNormal, roughness: 0.9 }), {
     rimStrength: 0.24
@@ -1783,9 +1833,10 @@ export function buildOpenWorldLandmarks() {
       fwGrp.add(log);
     }
   }
-  fwGrp.position.set(-11.4, fwY, 17.6);
+  fwGrp.position.set(-11.8, fwY, 18.2);
   fwGrp.rotation.y = 0.25;
   overworldGroup.add(fwGrp);
+  addCircleCol(-11.8, 18.2, 0.58);
 
   addRoyalBanner(royalBannersGroup, -5.2, 5.5, 0xa8241d);
   addRoyalBanner(royalBannersGroup, 5.2, 5.5, 0xa8241d);
@@ -1794,21 +1845,57 @@ export function buildOpenWorldLandmarks() {
   royalBannersGroup.visible = false;
   overworldGroup.add(vigilLanternGroup, festivalLanternGroup, royalBannersGroup);
 
-  // Hongyegyo Bridge, Miryang River Dock & Sculpted Moored Joseon Sampan Skiff!
+  // Hongyegyo Bridge, Miryang River Dock + Sloped Bank Timber Ramp & Sculpted Moored Joseon Sampan Skiff!
   addHongyegyoBridge();
-  const dockY = WATER_Y + 0.55;
-  const dock = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.26, 3.1), woodMat);
-  dock.position.set(DOCK_X, dockY, DOCK_Z);
+  const dockTopY = WATER_Y + 0.95;
+  const dockY = dockTopY - 0.13;
+  // Main over-water timber pier spanning [DOCK_X - 3.0, DOCK_X + 1.4]
+  const dock = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.26, 3.1), woodMat);
+  dock.position.set(DOCK_X - 0.8, dockY, DOCK_Z);
   dock.receiveShadow = true;
+  dock.castShadow = true;
   overworldGroup.add(dock);
-  for (const px of [-2.5, 0, 2.5]) {
-    for (const pz of [-1.2, 1.2]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 2.7, 8), woodMat);
-      post.position.set(DOCK_X + px, dockY - 1.15, DOCK_Z + pz);
+  for (const px of [-2.8, -0.8, 1.2]) {
+    for (const pz of [-1.28, 1.28]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 3.2, 8), woodMat);
+      post.position.set(DOCK_X + px, dockY - 1.35, DOCK_Z + pz);
       overworldGroup.add(post);
+      // Mooring bollard caps rising slightly above the west pier corners
+      if (px < 0) {
+        const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.12, 0.42, 8), woodMat);
+        bollard.position.set(DOCK_X + px, dockTopY + 0.21, DOCK_Z + pz);
+        overworldGroup.add(bollard);
+      }
     }
   }
-  // Sculpted Wooden Joseon Narutbae (Sampan River Skiff) gently bobbing beside Miryang River Dock!
+  // Sloped timber access ramp connecting east pier edge (DOCK_X + 1.4) smoothly up to dry east bank (DOCK_X + 5.8)
+  const rampX0 = DOCK_X + 1.4;
+  const rampX1 = DOCK_X + 5.8;
+  const bankTopY = getGroundHeight(rampX1, DOCK_Z);
+  const rampDx = rampX1 - rampX0;
+  const rampDy = bankTopY - dockTopY;
+  const rampLen = Math.hypot(rampDx, rampDy) + 0.16;
+  const rampAngle = Math.atan2(rampDy, rampDx);
+  const rampDeck = new THREE.Mesh(new THREE.BoxGeometry(rampLen, 0.22, 3.0), woodMat);
+  rampDeck.position.set((rampX0 + rampX1) * 0.5, (dockTopY + bankTopY) * 0.5 - 0.11, DOCK_Z);
+  rampDeck.rotation.z = rampAngle;
+  rampDeck.receiveShadow = true;
+  rampDeck.castShadow = true;
+  overworldGroup.add(rampDeck);
+  for (const pz of [-1.36, 1.36]) {
+    for (const t of [0.05, 0.5, 0.96]) {
+      const rx = rampX0 + rampDx * t;
+      const ry = dockTopY + rampDy * t;
+      const rPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.095, 2.2, 7), woodMat);
+      rPost.position.set(rx, ry - 0.22, DOCK_Z + pz);
+      overworldGroup.add(rPost);
+    }
+    const rRail = new THREE.Mesh(new THREE.BoxGeometry(rampLen, 0.085, 0.09), woodMat);
+    rRail.position.set((rampX0 + rampX1) * 0.5, (dockTopY + bankTopY) * 0.5 + 0.84, DOCK_Z + pz);
+    rRail.rotation.z = rampAngle;
+    overworldGroup.add(rRail);
+  }
+  // Sculpted Wooden Joseon Narutbae (Sampan River Skiff) gently bobbing in deep river water beside Miryang River Dock!
   mooredBoat = new THREE.Group();
   const boatWood = applyAnimeStylize(
     new THREE.MeshStandardMaterial({ map: TEX.wood, normalMap: TEX.woodNormal, color: 0x7c5333, roughness: 0.78 }),
@@ -1850,7 +1937,7 @@ export function buildOpenWorldLandmarks() {
   boatLantern.scale.setScalar(0.68);
   boatLantern.position.set(0, 0.88, 1.98);
   mooredBoat.add(hullOuter, hullDeck, prow, oarShaft, boatLantern);
-  mooredBoat.position.set(DOCK_X - 2.6, WATER_Y + 0.06, DOCK_Z + 2.85);
+  mooredBoat.position.set(DOCK_X - 1.2, WATER_Y + 0.06, DOCK_Z + 2.8);
   mooredBoat.rotation.y = 0.28;
   overworldGroup.add(mooredBoat);
 
@@ -1887,7 +1974,7 @@ export function buildOpenWorldLandmarks() {
   overworldGroup.add(pagoda);
   addCircleCol(px, pz, 1.8);
 
-  // Shattered Royal Carriage Prop (North Bamboo Road, Clue 3)
+  // Shattered Royal Carriage Prop (North Bamboo Road, Clue 3) — front wheels + rear axle + broken detached wheel
   const cgx = -54;
   const cgz = -51;
   const cgy = getGroundHeight(cgx, cgz);
@@ -1900,11 +1987,19 @@ export function buildOpenWorldLandmarks() {
   cartBody.rotation.z = 0.28;
   cartBody.castShadow = true;
   carriage.add(cartBody);
+  const wheelGeo = new THREE.TorusGeometry(0.55, 0.08, 8, 16);
   for (const wx of [-1.1, 1.1]) {
-    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.08, 8, 16), woodMat);
+    const wheel = new THREE.Mesh(wheelGeo, woodMat);
     wheel.position.set(wx, 0.55, 1.0);
     carriage.add(wheel);
   }
+  // Intact rear-left wheel on -Z axle + snapped rear-right wheel lying tilted in the mud
+  const rearWheelL = new THREE.Mesh(wheelGeo, woodMat);
+  rearWheelL.position.set(-1.1, 0.55, -1.0);
+  const rearWheelR = new THREE.Mesh(wheelGeo, woodMat);
+  rearWheelR.position.set(1.55, 0.14, -1.35);
+  rearWheelR.rotation.set(Math.PI * 0.44, 0.3, 0.18);
+  carriage.add(rearWheelL, rearWheelR);
   carriage.position.set(cgx, cgy, cgz);
   overworldGroup.add(carriage);
   addBoxCol(cgx, cgz, 1.6, 1.2);
@@ -1929,14 +2024,17 @@ export function buildOpenWorldLandmarks() {
     addCircleCol(kx, kz, 3.4);
   }
 
-  // Gyeongbok Palace Courtyard, Main Geunjeongjeon Hall, Haetae Guardians, Banners & Walls
+  // Gyeongbok Palace Courtyard, Main Geunjeongjeon Hall, Haetae Guardians, Banners & Enclosed Perimeter Walls
   addHanok(0, -92, 18, 10, 5.2, 0, true);
   addHanok(-18, -78, 8, 6, 3.5, Math.PI / 2, true);
   addHanok(18, -78, 8, 6, 3.5, -Math.PI / 2, true);
-  addStoneWall(-20, -56, 18, 3.8, 1.4);
-  addStoneWall(20, -56, 18, 3.8, 1.4);
-  addStoneWall(-20, -104, 18, 4.0, 1.4);
-  addStoneWall(20, -104, 18, 4.0, 1.4);
+  // Seamless 4-sided stone perimeter enclosing x = ±25, z = -56..-104 (gates at x = ±11 sealed by b_palace & b_sanctum)
+  addStoneWall(-18.35, -56, 14.7, 3.8, 1.4);
+  addStoneWall(18.35, -56, 14.7, 3.8, 1.4);
+  addStoneWall(-18.35, -104, 14.7, 4.0, 1.4);
+  addStoneWall(18.35, -104, 14.7, 4.0, 1.4);
+  addStoneWall(-25, -80, 1.4, 3.8, 48);
+  addStoneWall(25, -80, 1.4, 3.8, 48);
 
   // Sculpted Stone Haetae Mythic Fire-Warding Guardian Statues flanking Gyeongbok Geunjeongjeon steps
   for (const hx of [-6.4, 6.4]) {
@@ -1977,8 +2075,8 @@ export function buildOpenWorldLandmarks() {
   }
   addRoyalBanner(overworldGroup, -7.2, -59, 0xa8241d);
   addRoyalBanner(overworldGroup, 7.2, -59, 0xa8241d);
-  addRoyalBanner(overworldGroup, -8.5, -85, 0xd9ae59);
-  addRoyalBanner(overworldGroup, 8.5, -85, 0xd9ae59);
+  addRoyalBanner(overworldGroup, -11.4, -85.5, 0xd9ae59);
+  addRoyalBanner(overworldGroup, 11.4, -85.5, 0xd9ae59);
 
   // Sanctum of the Eternal Censer (Far North)
   const sy = getGroundHeight(0, -126);
@@ -2015,14 +2113,14 @@ export function buildOpenWorldLandmarks() {
 
   // Seokdeung Lanterns (real PointLights on core Miryang Square lanterns; outer lanterns shine via additive glow halos)
   [
-    [-6, 24, true],
-    [6, 24, true],
+    [-6.6, 19.6, true],
+    [6.6, 19.6, true],
     [-6, 8, true],
     [6, 8, true],
     [-10, -68, false],
     [10, -68, false],
-    [-8, -82, false],
-    [8, -82, false]
+    [-9.5, -78.5, false],
+    [9.5, -78.5, false]
   ].forEach(([lx, lz, lit]) => addSeokdeung(lx, lz, lit));
 
   // 4 Hidden Jangseung Exploration Shrines
@@ -2032,10 +2130,10 @@ export function buildOpenWorldLandmarks() {
 
   // 4 Instanced 3D Dungeon Portals (names & minStep driven directly from DUNGEON_DEFS so UI & world NEVER diverge!)
   const portalVisuals = {
-    d_catacombs: { rot: 0.5, color: 0x4fa890 },
+    d_catacombs: { rot: 1.32, color: 0x4fa890 },
     d_foundry: { rot: -0.7, color: 0xff6a33 },
-    d_archive: { rot: 0.35, color: 0xc084fc },
-    d_gauntlet: { rot: -0.6, color: 0xfbbf24 }
+    d_archive: { rot: 0.55, color: 0xc084fc },
+    d_gauntlet: { rot: 0, color: 0xfbbf24 }
   };
   for (const dg of DUNGEON_DEFS) {
     const pv = portalVisuals[dg.id] || { rot: 0, color: 0xc084fc };
@@ -2119,7 +2217,7 @@ export function buildOpenWorldLandmarks() {
     { kind: 'ore', mat: 'coal', name: 'Kiln Cinder Coal Vein', x: 46, z: -14, color: 0xfb923c },
     { kind: 'ore', mat: 'jade', name: 'Celadon Jade Vein', x: -58, z: -38, color: 0x2dd4bf },
     { kind: 'ore', mat: 'jade', name: 'Celadon Jade Vein', x: 52, z: -36, color: 0x2dd4bf },
-    { kind: 'fish', mat: 'koi', name: 'Miryang River Dock', x: DOCK_X - 1.5, z: DOCK_Z, color: 0x38bdf8 }
+    { kind: 'fish', mat: 'koi', name: 'Miryang River Dock', x: DOCK_X - 2.6, z: DOCK_Z, color: 0x38bdf8 }
   ];
   for (const n of nodes) {
     const ny = getGroundHeight(n.x, n.z);
@@ -2225,7 +2323,7 @@ export function buildOpenWorldLandmarks() {
       x: -4,
       z: 19.6,
       loreId: 'lore_cinnabar',
-      text: 'Crimson cinnabar residue lines the bucket rope, stamped with a Royal Kiln wax crest! A hidden stone stair descends beside the well into the Miryang Cinder Catacombs.'
+      text: 'Crimson cinnabar residue lines the bucket rope, stamped with a Royal Kiln wax crest! The poisoned aqueduct flows from a hidden hillside cistern vault west of Master Jang’s Smithy — the Miryang Cinder Catacombs.'
     },
     {
       id: 'c_pagoda',
@@ -2294,9 +2392,9 @@ export function buildOpenWorldLandmarks() {
     { puzzle: 'bamboo', elem: 'WATER', label: 'Water Plinth', color: 0x38bdf8, x: -70, z: -18 },
     { puzzle: 'bamboo', elem: 'WOOD', label: 'Wood Plinth', color: 0x4ade80, x: -64, z: -14 },
     { puzzle: 'bamboo', elem: 'FIRE', label: 'Fire Plinth', color: 0xf97316, x: -58, z: -18 },
-    { puzzle: 'palace', elem: 'JADE', label: 'Jade Brazier', color: 0x2dd4bf, x: -9, z: -84 },
-    { puzzle: 'palace', elem: 'GOLD', label: 'Gold Brazier', color: 0xfbbf24, x: 0, z: -86 },
-    { puzzle: 'palace', elem: 'VERMILION', label: 'Vermilion Brazier', color: 0xef4444, x: 9, z: -84 }
+    { puzzle: 'palace', elem: 'JADE', label: 'Jade Brazier', color: 0x2dd4bf, x: -9.2, z: -83.0 },
+    { puzzle: 'palace', elem: 'GOLD', label: 'Gold Brazier', color: 0xfbbf24, x: 0, z: -83.8 },
+    { puzzle: 'palace', elem: 'VERMILION', label: 'Vermilion Brazier', color: 0xef4444, x: 9.2, z: -83.0 }
   ];
   const bronzeBowlMat = new THREE.MeshStandardMaterial({ color: 0x7c5a2d, metalness: 0.72, roughness: 0.32 });
   for (const pn of puzzleNodes) {
@@ -2389,7 +2487,7 @@ let envAnimT = 0;
 
 export function updateInteractables(dt) {
   envAnimT += dt;
-  const windGust = state.weather === 'rain' || state.weather === 'ashfall' ? 1.85 : 1.0;
+  const windGust = state.weather === 'rain' || state.weather === 'ashstorm' ? 1.85 : 1.0;
 
   // Dynamic 7-Day World State & Night Market visibility
   if (nightMarketGroup) nightMarketGroup.visible = isNightMarketOpen();
@@ -2423,14 +2521,14 @@ export function updateInteractables(dt) {
     s.sprite.scale.set(sc, sc, 1);
     s.mat.opacity = Math.sin(s.t * Math.PI) * 0.32;
   }
-  // Miryang Village Well bucket gentle pendulum sway & concentric shimmering water ripple
+  // Miryang Village Well bucket gentle pendulum sway & concentric shimmering water ripple (kept inside 0.915m inner wall)
   if (wellBucketPivot) {
     wellBucketPivot.rotation.z = Math.sin(envAnimT * 1.35) * 0.045 * windGust;
     wellBucketPivot.rotation.x = Math.cos(envAnimT * 0.95) * 0.03 * windGust;
   }
   if (wellWaterRipple) {
     const rT = (envAnimT * 0.42) % 1;
-    wellWaterRipple.scale.setScalar(0.55 + rT * 2.6);
+    wellWaterRipple.scale.setScalar(0.55 + rT * 2.2);
     wellWaterRipple.material.opacity = (1 - rT) * 0.44;
   }
   // Gentle water bobbing & roll on moored Joseon Sampan skiff beside Miryang River Dock

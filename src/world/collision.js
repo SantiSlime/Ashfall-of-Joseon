@@ -61,10 +61,13 @@ function solveColliderList(x, z, radius, colliders) {
         z += (dz / d) * push;
       }
     } else {
-      const cos = Math.cos(-c.rot);
-      const sin = Math.sin(-c.rot);
-      const lx = (x - c.x) * cos - (z - c.z) * sin;
-      const lz = (x - c.x) * sin + (z - c.z) * cos;
+      // Match Three.js Y-axis rotation: world = (lx*cos + lz*sin, -lx*sin + lz*cos)
+      const cos = Math.cos(c.rot);
+      const sin = Math.sin(c.rot);
+      const dxW = x - c.x;
+      const dzW = z - c.z;
+      const lx = dxW * cos - dzW * sin;
+      const lz = dxW * sin + dzW * cos;
       const cx = Math.max(-c.hx, Math.min(c.hx, lx));
       const cz = Math.max(-c.hz, Math.min(c.hz, lz));
       const dx = lx - cx;
@@ -83,10 +86,8 @@ function solveColliderList(x, z, radius, colliders) {
           if (ox < oz) px = (lx >= 0 ? 1 : -1) * (ox + radius);
           else pz = (lz >= 0 ? 1 : -1) * (oz + radius);
         }
-        const rcos = Math.cos(c.rot);
-        const rsin = Math.sin(c.rot);
-        x += px * rcos - pz * rsin;
-        z += px * rsin + pz * rcos;
+        x += px * cos + pz * sin;
+        z += -px * sin + pz * cos;
       }
     }
   }

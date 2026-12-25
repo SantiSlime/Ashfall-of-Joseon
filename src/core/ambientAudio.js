@@ -90,8 +90,8 @@ export function updateAmbientAudio() {
   const riverVol = Math.max(0.0001, (1 - Math.min(1, distRiver / 26)) * 0.048);
   riverGain.gain.setTargetAtTime(riverVol, now, 0.25);
 
-  // 2. Master Jang's Forge hearth crackle proximity (-10, 16) + Sunken Kilns
-  const distForge = Math.hypot(p.x + 10, p.z - 16);
+  // 2. Master Jang's Forge hearth crackle proximity (-9.4, 13.0) + Sunken Kilns
+  const distForge = Math.hypot(p.x + 9.4, p.z - 13.0);
   const distKiln = Math.hypot(p.x - 68, p.z + 24);
   const fireProx = Math.max(1 - Math.min(1, distForge / 18), 1 - Math.min(1, distKiln / 26));
   forgeGain.gain.setTargetAtTime(Math.max(0.0001, fireProx * 0.05), now, 0.25);

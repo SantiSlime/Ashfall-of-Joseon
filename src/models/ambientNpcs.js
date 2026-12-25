@@ -1,6 +1,7 @@
 import { updateRigClothAndSprings } from '../core/clothPhysics.js';
 import { overworldGroup } from '../core/scene.js';
 import { state } from '../core/state.js';
+import { resolveWorldCollision } from '../world/collision.js';
 import { getTerrainHeight } from '../world/topography.js';
 import { createJoseonCharacter, updateCharacterBlink } from './characterBuilder.js';
 
@@ -16,10 +17,10 @@ const AMBIENT_DEFS = [
     speed: 1.75,
     look: { coat: 0x6b7b5c, trim: 0xf0e2c8, skirt: true, prop: 'basket' },
     schedule: {
-      dawn: [{ x: -1.8, z: 21.8, act: 'Drawing fresh water at the Well' }, { x: 4.5, z: 27.5, act: 'Sweeping market square' }],
-      day: [{ x: 4.5, z: 27.5, act: 'Browsing market stalls' }, { x: -4.5, z: 28.5, act: 'Chatting with Weaver Ok-bun' }],
-      dusk: [{ x: 8.5, z: 18.0, act: 'Lighting evening prayers at Clinic' }],
-      night: [{ x: 10.5, z: 30.2, act: 'Resting by warm Hanok lanterns' }]
+      dawn: [{ x: -1.4, z: 21.8, act: 'Drawing fresh water at the Well' }, { x: 4.2, z: 25.4, act: 'Sweeping market square' }],
+      day: [{ x: 4.2, z: 25.8, act: 'Browsing market stalls' }, { x: -4.2, z: 25.8, act: 'Chatting with Weaver Ok-bun' }],
+      dusk: [{ x: 8.6, z: 18.0, act: 'Lighting evening prayers at Clinic' }],
+      night: [{ x: 10.2, z: 30.8, act: 'Resting by warm Hanok lanterns' }]
     },
     chatter: {
       dawn: ['Fresh morning water... wait, why does the rope smell of cinnabar?', 'May the river stay cool today.'],
@@ -36,10 +37,10 @@ const AMBIENT_DEFS = [
     speed: 2.0,
     look: { coat: 0x3b6e64, trim: 0xe2d5b8, prop: 'basket' },
     schedule: {
-      dawn: [{ x: 9.2, z: 13.8, act: 'Hanging herbs to dry' }, { x: 11.2, z: 17.5, act: 'Checking Seo-yeon’s mortar' }],
-      day: [{ x: 16.5, z: 6.5, act: 'Gathering wild Moon-Root' }, { x: 9.2, z: 13.8, act: 'Sorting medicinal bundles' }],
-      dusk: [{ x: 10.5, z: 17.2, act: 'Steeping evening decoctions' }],
-      night: [{ x: 11.5, z: 18.8, act: 'Keeping night watch at the Clinic' }]
+      dawn: [{ x: 8.4, z: 12.2, act: 'Hanging herbs to dry' }, { x: 8.8, z: 17.6, act: 'Checking Seo-yeon’s mortar' }],
+      day: [{ x: 15.8, z: 6.2, act: 'Gathering wild Moon-Root' }, { x: 8.4, z: 12.2, act: 'Sorting medicinal bundles' }],
+      dusk: [{ x: 8.8, z: 17.6, act: 'Steeping evening decoctions' }],
+      night: [{ x: 8.6, z: 16.6, act: 'Keeping night watch at the Clinic' }]
     },
     chatter: {
       dawn: ['Moon-Root Ginseng keeps its potency best when picked at dawn.', 'Healer Seo-yeon hasn’t slept since Day 1.'],
@@ -59,11 +60,11 @@ const AMBIENT_DEFS = [
     schedule: {
       dawn: [{ x: -3.5, z: 4.5, act: 'Guarding the Jangseung Gate' }, { x: 3.5, z: 4.5, act: 'Inspecting North Road' }],
       day: [{ x: -3.5, z: 4.5, act: 'Watching the village road' }, { x: -16.5, z: -1.0, act: 'Checking Hongyegyo approach' }],
-      dusk: [{ x: -4.2, z: 18.5, act: 'Lighting evening watch lantern' }, { x: 4.2, z: 9.5, act: 'Patrolling village square' }],
+      dusk: [{ x: -4.2, z: 17.2, act: 'Lighting evening watch lantern' }, { x: 4.2, z: 10.5, act: 'Patrolling village square' }],
       night: [
-        { x: -4.2, z: 25.0, act: 'Night patrol — South Square' },
+        { x: -3.4, z: 25.2, act: 'Night patrol — South Square' },
         { x: 4.2, z: 11.0, act: 'Night patrol — North Gate' },
-        { x: -3.5, z: 3.5, act: 'Night patrol — Jangseung Totems' }
+        { x: -3.5, z: 4.2, act: 'Night patrol — Jangseung Totems' }
       ]
     },
     chatter: {
@@ -81,10 +82,10 @@ const AMBIENT_DEFS = [
     speed: 1.65,
     look: { coat: 0xd8cdb8, trim: 0x2a4566, hat: 'gat', prop: 'scroll' },
     schedule: {
-      dawn: [{ x: 3.2, z: 24.5, act: 'Reciting morning classics' }, { x: 8.5, z: 28.5, act: 'Discussing court news' }],
-      day: [{ x: 1.5, z: -38.0, act: 'Traveling the Royal Road' }, { x: 5.5, z: 24.0, act: 'Studying village inscriptions' }],
+      dawn: [{ x: 3.2, z: 24.4, act: 'Reciting morning classics' }, { x: 9.2, z: 24.8, act: 'Discussing court news' }],
+      day: [{ x: 1.8, z: -38.0, act: 'Traveling the Royal Road' }, { x: 1.6, z: 21.8, act: 'Studying village inscriptions' }],
       dusk: [{ x: -19.0, z: 3.0, act: 'Admiring dusk over the river' }],
-      night: [{ x: 2.4, z: 22.8, act: 'Reading scrolls by the Waystone' }]
+      night: [{ x: 1.8, z: 22.6, act: 'Reading scrolls by the Waystone' }]
     },
     chatter: {
       dawn: ['The ancients wrote of Five-Element harmony: Water, Wood, Fire.', 'Lady Yoon Seo-ha knows more about Gyeongbok than she lets on.'],
@@ -101,14 +102,14 @@ const AMBIENT_DEFS = [
     speed: 2.55,
     look: { coat: 0xc95b6c, trim: 0xf6d58e, scale: 0.72 },
     schedule: {
-      dawn: [{ x: -5.5, z: 26.5, act: 'Waking up in the square' }, { x: 2.5, z: 23.0, act: 'Chasing falling blossoms' }],
+      dawn: [{ x: -2.6, z: 24.8, act: 'Waking up in the square' }, { x: 1.2, z: 23.4, act: 'Chasing falling blossoms' }],
       day: [
-        { x: -3.2, z: 25.5, act: 'Catching cherry petals' },
+        { x: -2.4, z: 25.2, act: 'Catching cherry petals' },
         { x: 4.0, z: 20.5, act: 'Playing tag near the clinic' },
         { x: -2.0, z: 16.5, act: 'Watching Master Jang’s sparks' }
       ],
-      dusk: [{ x: -6.5, z: 30.0, act: 'Heading home before dark' }],
-      night: [{ x: -9.5, z: 30.5, act: 'Listening to bedtime folktales' }]
+      dusk: [{ x: -5.2, z: 31.2, act: 'Heading home before dark' }],
+      night: [{ x: -9.8, z: 31.4, act: 'Listening to bedtime folktales' }]
     },
     chatter: {
       dawn: ['Look! Pink petals are falling everywhere!', 'Are you a real royal swordsman?!'],
@@ -125,10 +126,10 @@ const AMBIENT_DEFS = [
     speed: 1.9,
     look: { coat: 0x4b382c, trim: 0xd9ae59, prop: 'hammer' },
     schedule: {
-      dawn: [{ x: -8.0, z: 14.5, act: 'Stoking Master Jang’s hearth' }],
-      day: [{ x: -8.0, z: 14.5, act: 'Pumping the forge bellows' }, { x: -13.5, z: 21.5, act: 'Hauling Miryang iron ore' }],
-      dusk: [{ x: -5.5, z: 20.5, act: 'Cooling off by the well' }],
-      night: [{ x: -10.5, z: 15.0, act: 'Banking the forge coals' }]
+      dawn: [{ x: -7.2, z: 14.5, act: 'Stoking Master Jang’s hearth' }],
+      day: [{ x: -7.2, z: 14.5, act: 'Pumping the forge bellows' }, { x: -13.6, z: 21.8, act: 'Hauling Miryang iron ore' }],
+      dusk: [{ x: -3.2, z: 19.4, act: 'Cooling off by the well' }],
+      night: [{ x: -7.6, z: 15.2, act: 'Banking the forge coals' }]
     },
     chatter: {
       dawn: ['Phew! Getting the charcoal white-hot before Master Jang strikes!', 'Bring Celadon Jade to temper past +2!'],
@@ -145,10 +146,10 @@ const AMBIENT_DEFS = [
     speed: 1.85,
     look: { coat: 0x455a66, trim: 0xc9b898, hat: 'satgat', prop: 'staff' },
     schedule: {
-      dawn: [{ x: -21.5, z: 6.0, act: 'Checking morning nets' }, { x: -24.5, z: 5.5, act: 'Walking to the dock' }],
-      day: [{ x: -24.5, z: 5.5, act: 'Watching Spirit Koi leap' }, { x: -21.0, z: -1.5, act: 'Admiring Hongyegyo Bridge' }],
-      dusk: [{ x: -22.5, z: 6.5, act: 'Floating a wish lantern' }],
-      night: [{ x: -12.5, z: 26.5, act: 'Returning to Miryang village' }]
+      dawn: [{ x: -21.2, z: 6.0, act: 'Checking morning nets' }, { x: -24.2, z: 6.0, act: 'Walking to the dock' }],
+      day: [{ x: -26.5, z: 6.0, act: 'Watching Spirit Koi leap' }, { x: -20.8, z: -1.5, act: 'Admiring Hongyegyo Bridge' }],
+      dusk: [{ x: -23.0, z: 5.8, act: 'Floating a wish lantern' }],
+      night: [{ x: -11.5, z: 25.8, act: 'Returning to Miryang village' }]
     },
     chatter: {
       dawn: ['Spirit Koi bite best when you reel smoothly inside the golden band!', 'Wait for a Moonlight Pearl—worth its weight in gold!'],
@@ -165,10 +166,10 @@ const AMBIENT_DEFS = [
     speed: 1.75,
     look: { coat: 0x8f4354, trim: 0xf6d58e, skirt: true },
     schedule: {
-      dawn: [{ x: 5.2, z: 27.0, act: 'Arranging celadon bowls' }],
-      day: [{ x: 5.2, z: 27.0, act: 'Calling to market shoppers' }, { x: -5.2, z: 27.0, act: 'Trading silk bolts' }],
-      dusk: [{ x: 5.5, z: 23.0, act: 'Greeting Night Market arrivals' }],
-      night: [{ x: 1.4, z: 29.0, act: 'Admiring Peddler Im’s rare curios' }]
+      dawn: [{ x: 5.4, z: 25.8, act: 'Arranging celadon bowls' }],
+      day: [{ x: 5.4, z: 25.8, act: 'Calling to market shoppers' }, { x: -5.4, z: 25.8, act: 'Trading silk bolts' }],
+      dusk: [{ x: 2.0, z: 24.8, act: 'Greeting Night Market arrivals' }],
+      night: [{ x: 1.6, z: 28.8, act: 'Admiring Peddler Im’s rare curios' }]
     },
     chatter: {
       dawn: ['Finest Miryang silk and celadon bowls!', 'Trade slowed since the outbreak began...'],
@@ -186,10 +187,10 @@ const AMBIENT_DEFS = [
     carriesNightLantern: true,
     look: { coat: 0x82221e, trim: 0xf6d58e, hat: 'gat', prop: 'hwando', lantern: true },
     schedule: {
-      dawn: [{ x: -4.8, z: -66.0, act: 'Morning watch at Palace Courtyard' }, { x: 4.8, z: -66.0, act: 'Inspecting royal steps' }],
-      day: [{ x: -4.8, z: -74.0, act: 'Standing guard by rank stones' }, { x: 4.8, z: -74.0, act: 'Patrolling Gyeongbok terrace' }],
-      dusk: [{ x: -4.8, z: -78.0, act: 'Lighting palace lanterns' }],
-      night: [{ x: -4.8, z: -68.0, act: 'Night watch — South Gate' }, { x: 4.8, z: -80.0, act: 'Night watch — Geunjeongjeon' }]
+      dawn: [{ x: -3.4, z: -66.0, act: 'Morning watch at Palace Courtyard' }, { x: 3.4, z: -66.0, act: 'Inspecting royal steps' }],
+      day: [{ x: -3.4, z: -74.0, act: 'Standing guard by rank stones' }, { x: 3.4, z: -74.0, act: 'Patrolling Gyeongbok terrace' }],
+      dusk: [{ x: -3.4, z: -78.0, act: 'Lighting palace lanterns' }],
+      night: [{ x: -3.4, z: -68.0, act: 'Night watch — South Gate' }, { x: 3.4, z: -79.0, act: 'Night watch — Geunjeongjeon' }]
     },
     chatter: {
       dawn: ['The Crown Prince awaits true proof from Miryang.', 'Stand tall in the royal courtyard.'],
@@ -206,10 +207,10 @@ const AMBIENT_DEFS = [
     speed: 1.3,
     look: { coat: 0x7c7468, trim: 0xf0e2c8, skirt: true, prop: 'staff' },
     schedule: {
-      dawn: [{ x: 11.5, z: 29.5, act: 'Warming in morning sunlight' }],
-      day: [{ x: 3.0, z: 30.5, act: 'Strolling past the market' }, { x: 11.0, z: 29.5, act: 'Tending courtyard jars' }],
-      dusk: [{ x: 9.0, z: 20.5, act: 'Checking on the clinic patients' }],
-      night: [{ x: 11.5, z: 30.5, act: 'Resting indoors by hearthlight' }]
+      dawn: [{ x: 10.6, z: 30.2, act: 'Warming in morning sunlight' }],
+      day: [{ x: 3.2, z: 27.4, act: 'Strolling past the market' }, { x: 10.6, z: 30.2, act: 'Tending courtyard jars' }],
+      dusk: [{ x: 8.6, z: 21.0, act: 'Checking on the clinic patients' }],
+      night: [{ x: 10.8, z: 30.6, act: 'Resting indoors by hearthlight' }]
     },
     chatter: {
       dawn: ['Ah, twenty winters ago a royal physician carried a glowing infant to Miryang...', 'Your kindness reminds me of old Joseon.'],
@@ -400,6 +401,7 @@ export function updateAmbientNpcs(dt, player) {
         const step = Math.min(d, n.curSpeed * dt);
         n.x += (dx / d) * step;
         n.z += (dz / d) * step;
+        resolveWorldCollision(n, 0.45, false);
       }
       n.stridePhase += dt * (4.8 + (n.curSpeed / Math.max(1, n.speed)) * 3.2);
     }

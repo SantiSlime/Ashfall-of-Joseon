@@ -5,8 +5,8 @@ export const DUNGEON_DEFS = [
     kr: '밀양 지하 석굴',
     recLvl: 3,
     minStep: 1,
-    portalPos: { x: -9.5, z: 22.5 },
-    desc: 'Subterranean granite cistern beneath Miryang Well where royal-stamped cinnabar poisons the village aquifer.',
+    portalPos: { x: -23.5, z: 19.5 },
+    desc: 'Subterranean granite cistern vault carved into the riverside slope west of Master Jang’s Smithy, where royal-stamped cinnabar poisons Miryang’s aquifer.',
     loreId: 'lore_catacombs',
     theme: {
       fogColor: 0x101c1d,
@@ -109,7 +109,7 @@ export const DUNGEON_DEFS = [
     kr: '가마터 용광로',
     recLvl: 6,
     minStep: 7,
-    portalPos: { x: 69, z: -28 },
+    portalPos: { x: 70.5, z: -29.0 },
     desc: 'Blazing subterranean celadon furnace where cursed cinnabar incense vessels are fired in molten ash.',
     loreId: 'lore_foundry',
     theme: {
@@ -220,7 +220,7 @@ export const DUNGEON_DEFS = [
     kr: '금서고 · 영원한 향로',
     recLvl: 8,
     minStep: 10,
-    portalPos: { x: -11, z: -89 },
+    portalPos: { x: -13.5, z: -90.5 },
     desc: 'Secret obsidian vault beneath Gyeongbok Palace holding Lord Cho’s forbidden alchemy scrolls and shadow guards.',
     loreId: 'lore_archive',
     theme: {
@@ -328,7 +328,7 @@ export const DUNGEON_DEFS = [
     isGauntlet: true,
     recLvl: 10,
     minStep: 12,
-    portalPos: { x: 11.5, z: 7.5 },
+    portalPos: { x: 0, z: -138.0 },
     desc: 'The ultimate End-Game imperial trial, sealed until the Lord of the Eternal Censer falls. Conquer 5 brutally empowered Joseon boss echoes back-to-back to earn the Eternal Celadon Aura.',
     loreId: 'lore_archive',
     theme: {

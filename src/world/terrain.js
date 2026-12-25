@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { applyAnimeStylize, attachInkOutline } from '../core/animeShader.js';
-import { WATER_Y } from '../core/constants.js';
+import { SHRINE_DEFS, WATER_Y, WAYSTONES } from '../core/constants.js';
 import { overworldGroup, scene, skyUniforms } from '../core/scene.js';
 import { state } from '../core/state.js';
+import { DUNGEON_DEFS } from '../dungeons/dungeonDefs.js';
 import { addCircleCol } from './collision.js';
 import { TEX } from './textures.js';
 import { getGroundHeight, riverCenterX } from './topography.js';
@@ -36,7 +37,7 @@ uniform float uFogDensity;
 varying vec3 vWorldPos;
 
 float riverCenter(float z) {
-  return -24.0 + sin(z * 0.045) * 7.0;
+  return -34.5 + sin(z * 0.036) * 2.4 + cos(z * 0.018) * 0.8;
 }
 
 void main() {
@@ -293,7 +294,7 @@ export function buildTerrain() {
     })
   );
   water.rotation.x = -Math.PI / 2;
-  water.position.set(-28, WATER_Y, 0);
+  water.position.set(-34.5, WATER_Y, 0);
   overworldGroup.add(water);
 
   // Sculpted Continuous Multi-Ridged Joseon Sansuhwa Mountain Ranges (replaces primitive cones!)
@@ -351,6 +352,69 @@ export function buildTerrain() {
   overworldGroup.add(innerMountains, outerMountains);
 }
 
+// Unified overworld clear-zone check preventing trees, bamboo, boulders, grass & wildflowers from overlapping roads, Hanoks, portals, shrines, waystones, or gather nodes
+function isProtectedZone(x, z, pad = 0, includeVillageRing = false) {
+  // Miryang Square cobblestone circle & Village Hanok belt
+  if (Math.hypot(x, z - 22) < (includeVillageRing ? 25.5 : 13.8) + pad) return true;
+  // 4 Miryang Hanoks + Clinic Herb Rack + Master Jang's Forge
+  const villageSpots = [
+    [14.8, 15.6, 6.4],
+    [-15.5, 13.5, 6.4],
+    [15.5, 32.5, 6.0],
+    [-14.2, 32.5, 5.8],
+    [10.2, 10.6, 3.0],
+    [-9.4, 13.0, 3.0]
+  ];
+  for (const [vx, vz, r] of villageSpots) {
+    if (Math.hypot(x - vx, z - vz) < r + pad) return true;
+  }
+  // Gyeongbok Palace enclosed courtyard & outer flanking walls
+  if (Math.abs(x) < 28 + pad && z < -52 + pad && z > -108 - pad) return true;
+  // Sanctum of the Eternal Censer & Boss Rush portal apex
+  if (Math.hypot(x, z + 126) < 23 + pad) return true;
+  // Sunken Kiln Ruins compound
+  if (Math.hypot(x - 70, z + 30) < 23 + pad) return true;
+  // Bamboo Pagoda, Ohaeng Plinths & Scout Jin-ho / Bae clearing
+  if (Math.hypot(x + 64, z + 20) < 15.5 + pad) return true;
+  // North Ambush, Shattered Royal Carriage & Seokjin
+  if (Math.hypot(x + 54, z + 53) < 13.5 + pad) return true;
+  // North–South Royal Road & East–West Hongyegyo Bridge Road
+  if (Math.abs(x) < 6.0 + pad && z < 36 && z > -110) return true;
+  if (Math.abs(z + 2) < 5.6 + pad && x > -74 && x < 74) return true;
+  // Miryang River channel & River Dock ramp approach
+  if (z > -82 && z < 115 && Math.abs(x - riverCenterX(z)) < 7.6 + pad) return true;
+  if (Math.hypot(x + 28.8, z - 6) < 9.2 + pad) return true;
+  // All 4 Dungeon Portals, 4 Hidden Shrines & 4 Waystones read directly from canonical definitions
+  for (const dg of DUNGEON_DEFS) {
+    if (Math.hypot(x - dg.portalPos.x, z - dg.portalPos.z) < 5.4 + pad) return true;
+  }
+  for (const sh of SHRINE_DEFS) {
+    if (Math.hypot(x - sh.x, z - sh.z) < 4.4 + pad) return true;
+  }
+  for (const ws of WAYSTONES) {
+    if (Math.hypot(x - ws.x, z - ws.z) < 4.4 + pad) return true;
+  }
+  // All 10 Land Gather Nodes & Outdoor NPCs
+  const poiSpots = [
+    [-10, 38, 3.0],
+    [18, 4, 3.0],
+    [-52, -12, 3.0],
+    [-74, -34, 3.0],
+    [24, -10, 3.0],
+    [-17, 24, 3.0],
+    [22, 20, 3.0],
+    [46, -14, 3.0],
+    [-58, -38, 3.0],
+    [52, -36, 3.0],
+    [-64, -10, 3.2],
+    [-48, -44, 3.2]
+  ];
+  for (const [px, pz, r] of poiSpots) {
+    if (Math.hypot(x - px, z - pz) < r + pad) return true;
+  }
+  return false;
+}
+
 export function buildFoliageAndNature() {
   const dummy = new THREE.Object3D();
 
@@ -369,16 +433,12 @@ export function buildFoliageAndNature() {
     new THREE.Color(0x3f6e34)
   ];
   let gi = 0;
-  for (let i = 0; i < 3200 && gi < 1800; i++) {
+  for (let i = 0; i < 4200 && gi < 1800; i++) {
     const x = (Math.random() - 0.5) * 245;
     const z = (Math.random() - 0.5) * 245;
     const y = getGroundHeight(x, z);
-    if (
-      y < WATER_Y + 1.1 ||
-      (Math.abs(x) < 28 && z < -54) ||
-      Math.hypot(x, z - 22) < 13.5 ||
-      (Math.abs(x) < 4.5 && z < 35 && z > -106)
-    ) {
+    // Keep lush meadow grass out of riverbeds, scorched Kiln soil, ashy Sanctum, roads, Hanoks & landmarks!
+    if (y < WATER_Y + 1.15 || z < -102 || (x > 36 && z < 8) || isProtectedZone(x, z, 0, false)) {
       continue;
     }
     dummy.position.set(x, y, z);
@@ -394,23 +454,38 @@ export function buildFoliageAndNature() {
   if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
   overworldGroup.add(grassMesh);
 
-  // 2. Sculpted 5-Petal Joseon Meadow Wildflowers (Azalea Pink, Forsythia Gold, Mountain Ivory — zero octahedrons!)
+  // 2. Sculpted Stemmed 5-Petal Joseon Meadow Wildflowers (grounded stems + blossoms — zero floating petals!)
   function createFivePetalFlowerGeo() {
     const pos = [];
     const nrm = [];
+    // Slender crossed stem from ground y = 0 up to blossom base y = 0.24
+    const sw = 0.018;
+    const sh = 0.24;
+    for (const [ax, az] of [
+      [1, 0],
+      [0, 1]
+    ]) {
+      const b0 = [-sw * ax, 0, -sw * az];
+      const b1 = [sw * ax, 0, sw * az];
+      const t0 = [-sw * 0.7 * ax, sh, -sw * 0.7 * az];
+      const t1 = [sw * 0.7 * ax, sh, sw * 0.7 * az];
+      pos.push(...b0, ...b1, ...t1, ...b0, ...t1, ...t0);
+      for (let k = 0; k < 6; k++) nrm.push(az, 0.2, ax);
+    }
+    // 5 cupped flower petals crowning the stem tip at y = 0.24..0.285
     for (let p = 0; p < 5; p++) {
       const a = (p / 5) * Math.PI * 2;
       const ca = Math.cos(a);
       const sa = Math.sin(a);
       const px = -sa;
       const pz = ca;
-      const rIn = 0.025;
+      const rIn = 0.022;
       const rMid = 0.11;
-      const rTip = 0.18;
-      const w = 0.058;
-      const y0 = 0.02;
-      const y1 = 0.065;
-      const y2 = 0.05;
+      const rTip = 0.175;
+      const w = 0.056;
+      const y0 = 0.235;
+      const y1 = 0.282;
+      const y2 = 0.268;
       const v0 = [ca * rIn, y0, sa * rIn];
       const vL = [ca * rMid - px * w, y1, sa * rMid - pz * w];
       const vR = [ca * rMid + px * w, y1, sa * rMid + pz * w];
@@ -429,13 +504,13 @@ export function buildFoliageAndNature() {
   const flMesh = new THREE.InstancedMesh(flGeo, flMat, 280);
   const flowerPalette = [new THREE.Color(0xfce068), new THREE.Color(0xf79ec0), new THREE.Color(0xfff8ea)];
   let fi = 0;
-  for (let i = 0; i < 560 && fi < 280; i++) {
+  for (let i = 0; i < 900 && fi < 280; i++) {
     const x = (Math.random() - 0.5) * 165;
     const z = -42 + Math.random() * 114;
     const y = getGroundHeight(x, z);
-    if (y < 1.2 || Math.hypot(x, z - 22) < 13.2 || Math.abs(x) < 4.5) continue;
-    dummy.position.set(x, y + 0.22, z);
-    dummy.rotation.set((Math.random() - 0.5) * 0.25, Math.random() * 6, (Math.random() - 0.5) * 0.25);
+    if (y < 1.2 || (x > 34 && z < 8) || isProtectedZone(x, z, 0.3, false)) continue;
+    dummy.position.set(x, y - 0.02, z);
+    dummy.rotation.set((Math.random() - 0.5) * 0.18, Math.random() * 6, (Math.random() - 0.5) * 0.18);
     const s = 0.78 + Math.random() * 0.85;
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
@@ -447,7 +522,7 @@ export function buildFoliageAndNature() {
   if (flMesh.instanceColor) flMesh.instanceColor.needsUpdate = true;
   overworldGroup.add(flMesh);
 
-  // 3. Wind-Swaying Nodal Bamboo Groves in Whispering Woods
+  // 3. Wind-Swaying Nodal Bamboo Groves in Whispering Woods (strictly clear of road, Pagoda, Plinths, Waystone, Shrine & Ambush!)
   const bamGeo = new THREE.CylinderGeometry(0.085, 0.135, 8.8, 7, 5);
   bamGeo.translate(0, 4.4, 0);
   const bamLeafGeo = new THREE.DodecahedronGeometry(1.15, 1);
@@ -463,10 +538,10 @@ export function buildFoliageAndNature() {
   const bamMesh = new THREE.InstancedMesh(bamGeo, bamMat, 240);
   const bamCrownMesh = new THREE.InstancedMesh(bamLeafGeo, bamCrownMat, 240);
   let bi = 0;
-  for (let i = 0; i < 420 && bi < 240; i++) {
+  for (let i = 0; i < 620 && bi < 240; i++) {
     const x = -46 - Math.random() * 60;
     const z = 4 - Math.random() * 52;
-    if (Math.hypot(x + 64, z + 24) < 11) continue;
+    if (isProtectedZone(x, z, 0.8, false)) continue;
     const y = getGroundHeight(x, z);
     if (y < 1.5) continue;
     dummy.position.set(x, y, z);
@@ -541,7 +616,7 @@ export function buildFoliageAndNature() {
 
     // Curved gnarled Sonamu / Sakura trunk using CatmullRomCurve3 + TubeGeometry
     const trunkCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, -0.25, 0),
+      new THREE.Vector3(0, -0.35, 0),
       new THREE.Vector3(leanX * 0.55, 1.35, leanZ * 0.5),
       new THREE.Vector3(leanX * 0.95, 2.85, leanZ * 0.8),
       new THREE.Vector3(leanX * 0.45, 4.35, leanZ * 0.35)
@@ -611,19 +686,19 @@ export function buildFoliageAndNature() {
     addCircleCol(x, z, 0.58);
   }
 
-  // Iconic Sculpted Hero Cherry Blossoms & Red Pines cleanly framing Miryang Village (zero Hanok clipping!)
+  // Iconic Sculpted Hero Cherry Blossoms & Red Pines cleanly framing Miryang Village (zero Hanok/Herb/Portal clipping!)
   [
     [21.5, 24.0, true, 1.1],
     [-20.5, 24.5, true, 2.3],
-    [18.5, 6.5, true, 3.4],
+    [21.2, 7.2, true, 3.4],
     [-18.5, 6.5, true, 4.7],
     [8.8, 37.5, true, 5.2],
-    [-9.2, 37.5, true, 6.1],
+    [-14.2, 39.0, true, 6.1],
     [22.5, 13.0, false, 7.5],
     [-21.5, 13.5, false, 8.9]
   ].forEach(([tx, tz, isBlossom, sd]) => placeHeroSculptedTree(tx, tz, isBlossom, sd));
 
-  // Instanced Outer Forest Trees (organic sculpted canopies with subtle wind sway)
+  // Instanced Outer Forest Trees (organic sculpted canopies, strict landmark/biome exclusions!)
   const fTrunkGeo = new THREE.CylinderGeometry(0.18, 0.42, 4.9, 8);
   fTrunkGeo.translate(0, 2.45, 0);
   const fLowCanGeo = makeOrganicFoliageGeo(2.35);
@@ -640,22 +715,15 @@ export function buildFoliageAndNature() {
   let piI = 0;
   let blI = 0;
 
-  for (let i = 0; i < 120 && trI < 96; i++) {
+  for (let i = 0; i < 240 && trI < 96; i++) {
     const x = (Math.random() - 0.5) * 230;
     const z = (Math.random() - 0.5) * 220;
     const y = getGroundHeight(x, z);
-    if (
-      y < 1.3 ||
-      Math.abs(x) < 10 ||
-      (Math.abs(x) < 32 && z < -54) ||
-      Math.hypot(x, z - 22) < 25 ||
-      Math.hypot(x - 70, z + 30) < 20 ||
-      Math.hypot(x + 64, z + 24) < 13 ||
-      Math.hypot(x + 54, z + 56) < 11
-    ) {
+    if (y < 1.3 || Math.abs(x) < 10 || isProtectedZone(x, z, 2.2, true)) {
       continue;
     }
-    const isBlossom = z > -25 && Math.random() < 0.36 && blI < 45;
+    const inScorchedOrAsh = (x > 34 && z < 10) || z < -98;
+    const isBlossom = !inScorchedOrAsh && z > -25 && Math.random() < 0.36 && blI < 45;
     if (!isBlossom && piI >= 80) continue;
 
     dummy.position.set(x, y, z);
@@ -704,11 +772,11 @@ export function buildFoliageAndNature() {
   boulderGeo.computeVertexNormals();
   const rockInst = new THREE.InstancedMesh(boulderGeo, rockMat, 48);
   let ri = 0;
-  for (let i = 0; i < 70 && ri < 48; i++) {
+  for (let i = 0; i < 150 && ri < 48; i++) {
     const x = (Math.random() - 0.5) * 220;
     const z = (Math.random() - 0.5) * 220;
     const y = getGroundHeight(x, z);
-    if (y < 1.1 || Math.abs(x) < 10 || Math.hypot(x, z - 22) < 23) continue;
+    if (y < 1.1 || Math.abs(x) < 10 || isProtectedZone(x, z, 2.5, true)) continue;
     const r = 0.85 + Math.random() * 1.15;
     dummy.position.set(x, y + r * 0.25, z);
     dummy.rotation.set(Math.random() * 0.4, Math.random() * 6.28, Math.random() * 0.4);
@@ -720,13 +788,13 @@ export function buildFoliageAndNature() {
   rockInst.count = ri;
   overworldGroup.add(rockInst);
 
-  // Instanced Riverside Reeds lining both riverbanks (with GPU wind sway)
+  // Instanced Riverside Reeds lining both riverbanks (clear of Hongyegyo Bridge z=-2 & River Dock z=6!)
   const reedMat = new THREE.MeshStandardMaterial({ color: 0x4b7440, roughness: 0.85 });
   applyWindSway(reedMat, 0.16);
   const reedInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.075, 1.5, 6), reedMat, 64);
   let rdi = 0;
   for (let z = -64; z <= 64 && rdi < 62; z += 4.5) {
-    if (Math.abs(z + 2) < 4 || Math.abs(z - 6) < 3) continue;
+    if (Math.abs(z + 2) < 5.8 || Math.abs(z - 6) < 4.8) continue;
     for (const side of [-1, 1]) {
       const rx = riverCenterX(z) + side * (5.6 + Math.random() * 0.8);
       const ry = getGroundHeight(rx, z);
@@ -1084,7 +1152,7 @@ export function buildFoliageAndNature() {
     const wGrp = new THREE.Group();
     const lean = -ws.side * 1.45; // Arches lovingly over the river water!
     const wCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, -0.2, 0),
+      new THREE.Vector3(0, -0.75, 0),
       new THREE.Vector3(lean * 0.35, 1.8, 0.2),
       new THREE.Vector3(lean * 0.85, 3.6, -0.15),
       new THREE.Vector3(lean * 1.15, 4.9, 0.1)
@@ -1127,7 +1195,7 @@ export function buildFoliageAndNature() {
     let ri = 0;
     let rki = 0;
     for (let rz = -38; rz <= 42; rz += 2.6) {
-      if (Math.abs(rz - 6) < 4.5 || Math.abs(rz - 22) < 4.2) continue; // Keep Hongyegyo Bridge & River Dock clear!
+      if (Math.abs(rz - 6) < 4.8 || Math.abs(rz + 2) < 5.8) continue; // Keep Hongyegyo Bridge (z=-2) & River Dock (z=6) clear!
       const side = (Math.round(rz * 3) & 1) ? 1 : -1;
       const rx = riverCenterX(rz) + side * (5.3 + Math.abs(Math.sin(rz * 1.7)) * 1.6);
       const ry = getGroundHeight(rx, rz);

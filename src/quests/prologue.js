@@ -250,7 +250,7 @@ export const PROLOGUE_STEPS = [
     tag: 'PROLOGUE 5/6',
     title: 'Anvil, Alchemy & Skills',
     obj: 'Craft or Temper gear in CRAFT (C), then learn a Martial Art in BAG (I) → SKILLS.',
-    target: { x: -10, z: 16 },
+    target: { x: -9.6, z: 16.2 },
     briefing: {
       name: 'Master Jang',
       role: 'Master Blacksmith · Chapter 5/6',
@@ -284,7 +284,7 @@ export const PROLOGUE_STEPS = [
     tag: 'PROLOGUE 6/6',
     title: 'Lantern Eve Twilight',
     obj: 'Return to Healer Seo-yeon at Miryang Clinic as golden Lantern Eve dusk settles over the valley.',
-    target: { x: 10, z: 19 },
+    target: { x: 10.2, z: 19.2 },
     briefing: {
       name: 'Lantern Eve Bell',
       role: 'Chapter 6/6 · Dusk Over Miryang Valley',
@@ -325,7 +325,7 @@ export function getActiveObjectiveTarget() {
         return d2 < d1 ? { x: 18, z: 4 } : { x: -10, z: 38 };
       }
       if (!state.prologueChecks.mine_ore) return { x: -17, z: 24 };
-      if (!state.prologueChecks.catch_fish) return { x: -25.5, z: 6 };
+      if (!state.prologueChecks.catch_fish) return { x: -28.8, z: 6 };
     }
     return ch.target;
   }
