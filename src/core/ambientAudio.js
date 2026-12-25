@@ -1,4 +1,4 @@
-import { ensureAudio, isMuted } from './audio.js';
+import { ensureAudio, getAmbientGain, isMuted } from './audio.js';
 import { state } from './state.js';
 import { riverCenterX } from '../world/topography.js';
 
@@ -64,7 +64,8 @@ export function updateAmbientAudio() {
     if (!initialized) return;
   }
   const ctx = ensureAudio();
-  if (!ctx || isMuted()) {
+  const ambVol = getAmbientGain() * 1.42;
+  if (!ctx || isMuted() || ambVol <= 0.01) {
     const t = ctx ? ctx.currentTime + 0.15 : 0;
     if (riverGain && ctx) riverGain.gain.setTargetAtTime(0.0001, t, 0.15);
     if (forgeGain && ctx) forgeGain.gain.setTargetAtTime(0.0001, t, 0.15);
@@ -78,29 +79,29 @@ export function updateAmbientAudio() {
 
   if (state.activeDungeon) {
     // Subterranean vault acoustic echo rumble
-    riverGain.gain.setTargetAtTime(0.004, now, 0.3);
-    forgeGain.gain.setTargetAtTime(state.activeDungeon === 'd_foundry' ? 0.04 : 0.014, now, 0.3);
-    windGain.gain.setTargetAtTime(0.012, now, 0.3);
+    riverGain.gain.setTargetAtTime(Math.max(0.0001, 0.004 * ambVol), now, 0.3);
+    forgeGain.gain.setTargetAtTime(Math.max(0.0001, (state.activeDungeon === 'd_foundry' ? 0.04 : 0.014) * ambVol), now, 0.3);
+    windGain.gain.setTargetAtTime(Math.max(0.0001, 0.012 * ambVol), now, 0.3);
     rainGain.gain.setTargetAtTime(0.0001, now, 0.25);
     return;
   }
 
   // 1. River rushing proximity
   const distRiver = Math.abs(p.x - riverCenterX(p.z));
-  const riverVol = Math.max(0.0001, (1 - Math.min(1, distRiver / 26)) * 0.048);
+  const riverVol = Math.max(0.0001, (1 - Math.min(1, distRiver / 26)) * 0.048 * ambVol);
   riverGain.gain.setTargetAtTime(riverVol, now, 0.25);
 
   // 2. Master Jang's Forge hearth crackle proximity (-9.4, 13.0) + Sunken Kilns
   const distForge = Math.hypot(p.x + 9.4, p.z - 13.0);
   const distKiln = Math.hypot(p.x - 68, p.z + 24);
   const fireProx = Math.max(1 - Math.min(1, distForge / 18), 1 - Math.min(1, distKiln / 26));
-  forgeGain.gain.setTargetAtTime(Math.max(0.0001, fireProx * 0.05), now, 0.25);
+  forgeGain.gain.setTargetAtTime(Math.max(0.0001, fireProx * 0.05 * ambVol), now, 0.25);
 
   // 3. Bamboo Woods rustling wind & Ashfall storm gale
   const inWoods = p.x < -34 ? 0.032 : 0.008;
   const stormBoost = state.weather === 'ashstorm' ? 0.038 : state.weather === 'autumn' ? 0.016 : 0;
-  windGain.gain.setTargetAtTime(inWoods + stormBoost, now, 0.35);
+  windGain.gain.setTargetAtTime(Math.max(0.0001, (inWoods + stormBoost) * ambVol), now, 0.35);
 
   // 4. Misty Mountain Rain pattering
-  rainGain.gain.setTargetAtTime(state.weather === 'rain' ? 0.024 : 0.0001, now, 0.35);
+  rainGain.gain.setTargetAtTime(state.weather === 'rain' ? Math.max(0.0001, 0.024 * ambVol) : 0.0001, now, 0.35);
 }

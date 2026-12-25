@@ -1,13 +1,15 @@
 import * as THREE from 'three';
+import { playSfx } from '../core/audio.js';
 import { updateRigClothAndSprings } from '../core/clothPhysics.js';
 import { dungeonGroup, overworldGroup } from '../core/scene.js';
-import { state } from '../core/state.js';
+import { ensureRapportState, getInGameDayIndex, state } from '../core/state.js';
 import { BOSS_DEFS } from '../bosses/bossDefs.js';
 import { triggerBossAoePattern } from '../bosses/bossPhases.js';
 import { createEnemyMesh } from '../models/enemyBuilder.js';
 import { resolveWorldCollision } from '../world/collision.js';
 import { getTerrainHeight } from '../world/topography.js';
-import { spawnEnemyProjectile, spawnSlashVfx } from './vfx.js';
+import { popWorldText, showBanner, toast } from '../ui/notifications.js';
+import { spawnBurstVfx, spawnEnemyProjectile, spawnSlashVfx } from './vfx.js';
 
 export const overworldEnemies = [];
 export const dungeonEnemies = [];
@@ -57,6 +59,11 @@ function createEnemyEntity(def, targetGroup, list, isDungeon) {
     projCd: 2.3,
     swingCount: 0,
     unblockable: false,
+    chainHitsLeft: 0,
+    chainCount: 0,
+    statusDragonTimer: 0,
+    statusTigerTimer: 0,
+    burnTick: 0,
     hitFlash: 0,
     phase: 1,
     invuln: 0,
@@ -305,6 +312,58 @@ export function syncDefeatedBosses() {
 
 export function updateEnemies(dt, onDamagePlayer) {
   const p = state.player;
+
+  // Dynamic Night Mini-Event: Midnight Dokkaebi Bridge Ambush (밤 도깨비 매복, 20:00–04:00 near Hongyegyo Bridge)
+  if (!state.activeDungeon && state.prologueStep >= 7 && (state.timeOfDay >= 20.0 || state.timeOfDay < 4.0)) {
+    const distBridge = Math.hypot(p.x - -27, p.z - 6);
+    if (distBridge < 14.5) {
+      const rap = ensureRapportState();
+      const nightKey = getInGameDayIndex();
+      if (rap.ambushNight !== nightKey) {
+        rap.ambushNight = nightKey;
+        const existing = overworldEnemies.find((x) => x.id === 'night_ambush_dokkaebi');
+        if (existing) {
+          existing.dead = false;
+          existing.maxHp = Math.round((275 + p.lvl * 32) * (1 + (state.ngPlus || 0) * 0.45));
+          existing.hp = existing.maxHp;
+          existing.atk = Math.round((28 + p.lvl * 3) * (1 + (state.ngPlus || 0) * 0.3));
+          existing.lvl = Math.max(4, p.lvl);
+          existing.x = -27.5;
+          existing.z = 6.2;
+          existing.rig.root.rotation.x = 0;
+          existing.rig.root.visible = true;
+          existing.aiState = 'chase';
+          if (existing.rig.auraRing) existing.rig.auraRing.visible = true;
+        } else {
+          const marshal = spawnEnemy({
+            id: 'night_ambush_dokkaebi',
+            name: 'Midnight Dokkaebi Marshal',
+            archetype: 'dokkaebi',
+            isNightAmbush: true,
+            lvl: Math.max(4, p.lvl),
+            maxHp: 275 + p.lvl * 32,
+            atk: 28 + p.lvl * 3,
+            def: 8,
+            xp: 120,
+            gold: 85,
+            color: 0x3b1e54,
+            emissive: 0x4c1d95,
+            trim: 0xc084fc,
+            scale: 1.2,
+            tag: 'dokkaebi',
+            x: -27.5,
+            z: 6.2
+          });
+          if (marshal.rig.auraRing) marshal.rig.auraRing.visible = true;
+        }
+        playSfx('shrine');
+        spawnBurstVfx(-27.5, getTerrainHeight(-27.5, 6.2) + 1.4, 6.2, 0xc084fc, 16);
+        showBanner('밤 도깨비 매복 · MIDNIGHT AMBUSH', 'Dokkaebi Marshal Blocks Hongyegyo Bridge!');
+        toast('Midnight Dokkaebi Marshal ambushes the bridge! Defeat it for a Moonlight Pearl & Rare loot!', '#c084fc');
+      }
+    }
+  }
+
   const activeList = getActiveEnemies();
   let activeBoss = null;
   let anyParryAlert = false;
@@ -368,6 +427,22 @@ export function updateEnemies(dt, onDamagePlayer) {
     e.atkCd = Math.max(0, e.atkCd - dt);
     e.aoeCd = Math.max(0, e.aoeCd - dt);
     e.projCd = Math.max(0, e.projCd - dt);
+    if (e.statusDragonTimer > 0) e.statusDragonTimer = Math.max(0, e.statusDragonTimer - dt);
+    if (e.statusTigerTimer > 0) {
+      e.statusTigerTimer = Math.max(0, e.statusTigerTimer - dt);
+      e.burnTick = (e.burnTick || 0) + dt;
+      if (e.burnTick >= 1.15) {
+        e.burnTick = 0;
+        const burn = Math.max(4, Math.round(e.maxHp * 0.02));
+        if (e.hp > 1) {
+          e.hp = Math.max(1, e.hp - burn);
+          spawnBurstVfx(e.x, e.y + 1.3, e.z, 0xff6a33, 5);
+          popWorldText(e.x, e.y + 2.35, e.z, `-${burn} 🔥`, '#ff9b42', 13);
+        }
+      }
+    } else {
+      e.burnTick = 0;
+    }
     e.animT += dt;
     if (e.stridePhase === undefined) e.stridePhase = Math.random() * 6.28;
 
@@ -502,6 +577,8 @@ export function updateEnemies(dt, onDamagePlayer) {
       if (e.stateTimer <= 0) e.aiState = 'chase';
     } else if (e.aiState === 'staggered') {
       e.stateTimer -= dt;
+      e.chainHitsLeft = 0;
+      e.chainCount = 0;
       targetTorsoY = baseTorsoY * 0.72;
       targetTorsoX = 0.18;
       targetChestX = 0.34;
@@ -622,16 +699,30 @@ export function updateEnemies(dt, onDamagePlayer) {
         targetLForeX = e.hasShield ? -0.58 : -0.40;
       }
       if (e.stateTimer <= 0) {
-        e.aiState = 'chase';
-        e.unblockable = false;
-        const isAgile = e.archetype === 'stalker' || e.archetype === 'assassin' || isTiger;
-        e.atkCd = e.phase === 3 ? 0.78 : e.phase === 2 ? 0.96 : isAgile ? 1.08 : 1.32;
+        if (e.chainHitsLeft > 0 && dist < 6.0) {
+          // Rhythmic Boss Parry Chain follow-up!
+          e.chainHitsLeft--;
+          e.unblockable = false;
+          e.aiState = 'windup';
+          e.stateTimer = 0.46;
+        } else {
+          e.chainHitsLeft = 0;
+          e.chainCount = 0;
+          e.aiState = 'chase';
+          e.unblockable = false;
+          const isAgile = e.archetype === 'stalker' || e.archetype === 'assassin' || isTiger;
+          e.atkCd = e.phase === 3 ? 0.78 : e.phase === 2 ? 0.96 : isAgile ? 1.08 : 1.32;
+        }
       }
     } else if (dist < aggroR) {
       e.aiState = 'chase';
       e.facing = smoothTurn(e.facing, angToPlayer, turnSmooth);
       const isAgile = e.archetype === 'stalker' || e.archetype === 'assassin' || isTiger;
-      const spd = (e.isBoss ? 4.4 : isTiger ? 5.6 : isAgile ? 5.0 : 3.75) * (e.phase === 3 ? 1.32 : e.phase === 2 ? 1.18 : 1.0);
+      const frostSlow = e.statusDragonTimer > 0 ? 0.76 : 1.0;
+      const spd =
+        (e.isBoss ? 4.4 : isTiger ? 5.6 : isAgile ? 5.0 : 3.75) *
+        (e.phase === 3 ? 1.32 : e.phase === 2 ? 1.18 : 1.0) *
+        frostSlow;
       const stopR = e.isBoss ? 2.8 : isTiger ? 2.6 : 2.15;
 
       // Ranged ember/cinnabar/Dokkaebibul orb volleys for Cultists, Apothecary & Dokkaebi
@@ -714,6 +805,14 @@ export function updateEnemies(dt, onDamagePlayer) {
         e.unblockable =
           (isTiger && e.swingCount % 2 === 0) ||
           (e.isBoss && e.phase >= 2 && e.swingCount % 3 === 0);
+        // Phase II+ bosses initiate rhythmic 2–3 hit Parry Chains on 40% of parryable assaults!
+        if (e.isBoss && e.phase >= 2 && !e.unblockable && Math.random() < 0.42) {
+          e.chainHitsLeft = e.phase >= 3 ? 2 : 1;
+          e.chainCount = 0;
+        } else {
+          e.chainHitsLeft = 0;
+          e.chainCount = 0;
+        }
         e.aiState = 'windup';
         e.stateTimer = e.unblockable ? 0.66 : e.isBoss ? 0.56 : isAgile ? 0.44 : 0.52;
       }

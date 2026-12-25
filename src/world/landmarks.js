@@ -14,6 +14,7 @@ export const interactables = [];
 
 let nightMarketGroup = null;
 let vigilLanternGroup = null;
+let quarantineBlightGroup = null;
 let festivalLanternGroup = null;
 let royalBannersGroup = null;
 let mooredBoat = null;
@@ -1843,7 +1844,46 @@ export function buildOpenWorldLandmarks() {
   addRoyalBanner(royalBannersGroup, -5.2, 13.5, 0x1d4468);
   addRoyalBanner(royalBannersGroup, 5.2, 13.5, 0x1d4468);
   royalBannersGroup.visible = false;
-  overworldGroup.add(vigilLanternGroup, festivalLanternGroup, royalBannersGroup);
+
+  // Dynamic 7-Day Plague Escalation Props: Quarantine Bujeok Talisman Wards & Smoldering Ash Braziers (Days 4–6 while patients remain uncured!)
+  quarantineBlightGroup = new THREE.Group();
+  const bujeokMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({
+      color: 0xe6b83c,
+      emissive: 0x6b2812,
+      emissiveIntensity: 0.35,
+      roughness: 0.65,
+      side: THREE.DoubleSide
+    }),
+    { rimStrength: 0.3, celBlend: 0.4 }
+  );
+  const sealStripeMat = new THREE.MeshBasicMaterial({ color: 0xc83b32 });
+  for (const [qx, qz] of [
+    [6.8, 12.2],
+    [-7.2, 17.5],
+    [4.4, 24.5],
+    [-4.8, 7.6]
+  ]) {
+    const qy = getGroundHeight(qx, qz);
+    const wardGrp = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 2.35, 7), woodMat);
+    pole.position.y = 1.18;
+    const talisman = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.72), bujeokMat);
+    talisman.position.set(0, 1.85, 0.08);
+    const glyph = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.02), sealStripeMat);
+    glyph.position.set(0, 1.85, 0.095);
+    const brazier = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.36, 10), stoneMat);
+    brazier.position.set(0.42, 0.18, 0.18);
+    const ashFlame = createSculptedSpiritFlame(0xff5224, 0.62);
+    ashFlame.position.set(0.42, 0.38, 0.18);
+    addRisingSmoke(wardGrp, 0.42, 0.72, 0.18, 0x9ca3af, 2, 1.9, 0.24);
+    wardGrp.add(pole, talisman, glyph, brazier, ashFlame);
+    wardGrp.position.set(qx, qy, qz);
+    quarantineBlightGroup.add(wardGrp);
+  }
+  quarantineBlightGroup.visible = false;
+
+  overworldGroup.add(vigilLanternGroup, quarantineBlightGroup, festivalLanternGroup, royalBannersGroup);
 
   // Hongyegyo Bridge, Miryang River Dock + Sloped Bank Timber Ramp & Sculpted Moored Joseon Sampan Skiff!
   addHongyegyoBridge();
@@ -2217,12 +2257,52 @@ export function buildOpenWorldLandmarks() {
     { kind: 'ore', mat: 'coal', name: 'Kiln Cinder Coal Vein', x: 46, z: -14, color: 0xfb923c },
     { kind: 'ore', mat: 'jade', name: 'Celadon Jade Vein', x: -58, z: -38, color: 0x2dd4bf },
     { kind: 'ore', mat: 'jade', name: 'Celadon Jade Vein', x: 52, z: -36, color: 0x2dd4bf },
-    { kind: 'fish', mat: 'koi', name: 'Miryang River Dock', x: DOCK_X - 2.6, z: DOCK_Z, color: 0x38bdf8 }
+    { kind: 'fish', mat: 'koi', name: 'Miryang River Dock', x: DOCK_X - 2.6, z: DOCK_Z, color: 0x38bdf8 },
+    { kind: 'moon_lotus', mat: 'mugwort', name: 'Moon-Lotus Bloom (달연꽃)', x: -19.5, z: 22.0, color: 0xa5f3fc, rainOnly: true },
+    { kind: 'moon_lotus', mat: 'mugwort', name: 'Moon-Lotus Bloom (달연꽃)', x: -23.5, z: -6.0, color: 0xa5f3fc, rainOnly: true },
+    { kind: 'moon_lotus', mat: 'mugwort', name: 'Moon-Lotus Bloom (달연꽃)', x: -19.5, z: -28.0, color: 0xa5f3fc, rainOnly: true }
   ];
   for (const n of nodes) {
     const ny = getGroundHeight(n.x, n.z);
     const nodeGrp = new THREE.Group();
-    if (n.kind === 'herb') {
+    if (n.kind === 'moon_lotus') {
+      const padMat = applyAnimeStylize(
+        new THREE.MeshStandardMaterial({ color: 0x1f6e5c, roughness: 0.45, side: THREE.DoubleSide }),
+        { rimStrength: 0.35, celBlend: 0.4 }
+      );
+      const petalMat = applyAnimeStylize(
+        new THREE.MeshStandardMaterial({
+          color: 0xe0f7fa,
+          emissive: 0x67e8f9,
+          emissiveIntensity: 0.72,
+          roughness: 0.22,
+          side: THREE.DoubleSide
+        }),
+        { rimStrength: 0.65, celBlend: 0.35 }
+      );
+      const pad = new THREE.Mesh(new THREE.CircleGeometry(0.46, 12), padMat);
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.y = 0.06;
+      nodeGrp.add(pad);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const pet = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.36, 5), petalMat);
+        pet.scale.set(1.0, 1.0, 0.38);
+        pet.position.set(Math.cos(a) * 0.16, 0.22, Math.sin(a) * 0.16);
+        pet.rotation.set(0.55, -a + Math.PI / 2, 0);
+        nodeGrp.add(pet);
+      }
+      const pearlCore = new THREE.Mesh(
+        new THREE.SphereGeometry(0.1, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xa5f3fc, emissiveIntensity: 1.1, roughness: 0.12 })
+      );
+      pearlCore.position.y = 0.26;
+      const mGlow = makeGlowHalo(0xa5f3fc, 1.65, 0.56);
+      mGlow.position.y = 0.42;
+      nodeGrp.add(pearlCore, mGlow);
+      nodeGrp.position.set(n.x, ny, n.z);
+      nodeGrp.visible = false;
+    } else if (n.kind === 'herb') {
       const leafMat = applyAnimeStylize(
         new THREE.MeshStandardMaterial({
           color: n.mat === 'ginseng' ? 0x2f8249 : 0x466b52,
@@ -2490,9 +2570,16 @@ export function updateInteractables(dt) {
   const windGust = state.weather === 'rain' || state.weather === 'ashstorm' ? 1.85 : 1.0;
 
   // Dynamic 7-Day World State & Night Market visibility
+  const curedCount = Object.values(state.triage || {}).filter((t) => t?.cured).length;
   if (nightMarketGroup) nightMarketGroup.visible = isNightMarketOpen();
   if (vigilLanternGroup) vigilLanternGroup.visible = state.prologueStep >= 7 && state.storyStep >= 1 && state.storyStep < 12;
-  if (festivalLanternGroup) festivalLanternGroup.visible = state.storyStep >= 12 || state.prologueStep === 5;
+  if (quarantineBlightGroup) {
+    quarantineBlightGroup.visible = state.prologueStep >= 7 && state.storyStep >= 4 && state.storyStep < 12 && curedCount < 3;
+  }
+  if (festivalLanternGroup) {
+    festivalLanternGroup.visible =
+      state.storyStep >= 12 || state.prologueStep === 5 || (state.prologueStep >= 7 && curedCount >= 3);
+  }
   if (royalBannersGroup) royalBannersGroup.visible = state.standing.court >= 12 || state.storyStep >= 6;
 
   // Smooth multi-frequency wind gusts on Joseon royal banners, shop flags, hanging silk lanterns & wares
@@ -2539,9 +2626,16 @@ export function updateInteractables(dt) {
   }
 
   for (const it of interactables) {
-    if (it.type === 'gather' && it.cd > 0) {
-      it.cd -= dt;
-      if (it.cd <= 0) it.mesh.visible = true;
+    if (it.type === 'gather') {
+      if (it.cd > 0) {
+        it.cd -= dt;
+        if (it.cd <= 0 && (!it.rainOnly || state.weather === 'rain')) it.mesh.visible = true;
+      }
+      if (it.rainOnly && it.mesh) {
+        const shouldShow = state.weather === 'rain' && it.cd <= 0;
+        if (it.mesh.visible !== shouldShow) it.mesh.visible = shouldShow;
+        if (shouldShow) it.mesh.rotation.y += dt * 0.85;
+      }
     }
     if (it.mesh && (it.type === 'waystone' || it.type === 'clue' || it.type === 'shrine')) {
       it.mesh.rotation.y += dt * 1.15;

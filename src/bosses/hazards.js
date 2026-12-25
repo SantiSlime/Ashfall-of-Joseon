@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { playSfx } from '../core/audio.js';
+import { triggerGamepadRumble } from '../core/gamepad.js';
 import { effectsGroup } from '../core/scene.js';
 import { state } from '../core/state.js';
 import { addCameraShake, spawnBurstVfx, spawnSlashVfx } from '../combat/vfx.js';
@@ -54,6 +55,7 @@ export function updateBossHazards(dt, onDamagePlayer) {
     if (h.elapsed >= h.delay) {
       playSfx('boom');
       addCameraShake(0.32);
+      triggerGamepadRumble(0.55, 0.35, 160);
       const hy = getTerrainHeight(h.x, h.z);
       spawnBurstVfx(h.x, hy + 0.6, h.z, h.color, 10);
       const d = Math.hypot(p.x - h.x, p.z - h.z);
@@ -64,6 +66,7 @@ export function updateBossHazards(dt, onDamagePlayer) {
           p.qi = Math.min(p.maxQi, p.qi + 18);
           p.st = Math.min(p.maxSt, p.st + 26);
           playSfx('shadowstep');
+          triggerGamepadRumble(0.25, 0.65, 110);
           popWorldText(p.x, p.y + 2.35, p.z, 'SHADOWSTEP!', '#7ee0c3', 19);
         } else {
           if (p.ashWardTimer <= 0) {

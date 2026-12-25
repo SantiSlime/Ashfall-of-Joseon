@@ -1,5 +1,6 @@
 import { MATS, RARITY } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
+import { triggerGamepadRumble } from '../core/gamepad.js';
 import { emitPrologueEvent, gainXp, notifyHudUpdate, saveGame, state } from '../core/state.js';
 import { popWorldText, toast } from '../ui/notifications.js';
 import { craftRecipe } from './craftingSystem.js';
@@ -151,6 +152,7 @@ export function triggerMinigameAction() {
       gainXp(25);
       gainMasteryXp('fishing', 38);
       playSfx('chime');
+      triggerGamepadRumble(0.25, 0.55, 130);
       toast(
         bonusKoi > 0 ? `Mastery Double Catch! Caught ${totalKoi}× Spirit Koi!` : 'Caught a Spirit Koi!',
         RARITY.rare.color
@@ -163,6 +165,7 @@ export function triggerMinigameAction() {
       saveGame();
     } else {
       playSfx('hit');
+      triggerGamepadRumble(0.35, 0.15, 90);
       toast('The Spirit Koi slipped off the hook — try again!', '#f27268');
     }
     finishMinigame(true);
@@ -180,6 +183,7 @@ export function triggerMinigameAction() {
       gainXp(inZone ? 30 : 18);
       gainMasteryXp('mining', inZone ? 48 : 26);
       playSfx('mine');
+      triggerGamepadRumble(inZone ? 0.65 : 0.35, inZone ? 0.45 : 0.2, inZone ? 140 : 90);
 
       const p = state.player;
       popWorldText(
@@ -214,8 +218,10 @@ export function triggerMinigameAction() {
     if (inZone) {
       strikesHit++;
       playSfx('anvil');
+      triggerGamepadRumble(0.65, 0.55, 130);
     } else {
       playSfx('hit');
+      triggerGamepadRumble(0.3, 0.15, 80);
     }
 
     syncProgressUi(true, (strikesDone / 3) * 100, 'linear-gradient(90deg, #ff6a33, #fbbf24)');

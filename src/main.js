@@ -100,6 +100,7 @@ import {
   updateCombatContextHud,
   updateHud,
   updateInteractButton,
+  updateOffscreenThreats,
   updateParryAlert
 } from './ui/hud.js';
 import { drawMinimap } from './ui/minimap.js';
@@ -736,6 +737,10 @@ function boot() {
       if (playerRig.relicAuraGroup && playerRig.relicAuraGroup.visible) {
         playerRig.relicAuraGroup.rotation.y += dt * 1.45;
       }
+      if (playerRig.talismanOrb && playerRig.talismanOrb.visible) {
+        playerRig.talismanOrb.rotation.y += dt * 2.1;
+        playerRig.talismanOrb.position.y = 1.06 + Math.sin(p.animTime * 2.6) * 0.08;
+      }
 
       // Save transient combat leap/spin offsets for visual root placement below
       p._visualHop = atkVisualHop;
@@ -837,7 +842,10 @@ function boot() {
       }
       camera.position.copy(smoothCamPos);
       camera.lookAt(smoothCamLook);
-      if (!state.photoMode) updateWorldTags();
+      if (!state.photoMode) {
+        updateWorldTags();
+        updateOffscreenThreats(camera, getActiveEnemies());
+      }
     }
 
     renderFrame();

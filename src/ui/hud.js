@@ -1,6 +1,16 @@
+import * as THREE from 'three';
+import { setAudioVolumes } from '../core/audio.js';
 import { STANCES, WEAPON_CLASSES, WEATHER_TYPES } from '../core/constants.js';
 import { applyGraphicsQuality } from '../core/scene.js';
-import { clearSavedGame, getEquippedWeaponClass, hasSavedGame, state } from '../core/state.js';
+import {
+  clearSavedGame,
+  getActiveSaveSlot,
+  getEquippedWeaponClass,
+  getSaveSlotSummary,
+  hasSavedGame,
+  setActiveSaveSlot,
+  state
+} from '../core/state.js';
 import { getActiveAssistDef } from '../combat/companionAssist.js';
 import { BUFF_ORDER } from '../crafting/buffs.js';
 import { formatGauntletTime, getActiveDungeonDef, getGauntletStatus } from '../dungeons/dungeonSystem.js';
@@ -15,12 +25,23 @@ import { WEAPON_ICONS } from './icons.js';
 import { toast } from './notifications.js';
 
 let lastAtkWeaponId = '';
+const _threatVec = new THREE.Vector3();
+const threatPool = [];
 
 export function applyMobileSettings() {
-  const s = state.settings || { quality: 'high', antiAliasing: 'msaa_fxaa', hudScale: 1.0, leftHanded: false };
+  const s = state.settings || {
+    quality: 'high',
+    antiAliasing: 'msaa_fxaa',
+    hudScale: 1.0,
+    textScale: 1.0,
+    audio: { music: 0.7, sfx: 0.85, ambient: 0.7 },
+    leftHanded: false
+  };
   applyGraphicsQuality(s.quality, s.antiAliasing || 'msaa_fxaa');
+  if (s.audio) setAudioVolumes(s.audio);
   document.body.classList.toggle('left-handed', Boolean(s.leftHanded));
   document.documentElement.style.setProperty('--user-hud-scale', String(s.hudScale || 1.0));
+  document.documentElement.style.setProperty('--dlg-font-scale', String(s.textScale || 1.0));
   const cluster = document.getElementById('combat-cluster');
   if (cluster) {
     cluster.style.transform = '';
@@ -41,6 +62,8 @@ export function togglePhotoMode(forceVal = null) {
   if (ib && next) ib.style.display = 'none';
   document.getElementById('hud-drawer')?.classList.remove('open');
   document.getElementById('world-labels').style.display = display;
+  const tl = document.getElementById('threat-indicator-layer');
+  if (tl) tl.style.display = display;
   document.getElementById('btn-photo-exit').style.display = next ? 'inline-flex' : 'none';
   updatePrologueCoachHud();
   toast(next ? 'Photo Mode Active — Drag to orbit camera! Press P to exit.' : 'Exited Photo Mode', '#f6d58e');
@@ -257,6 +280,67 @@ export function updateInteractButton(near) {
   }
 }
 
+export function updateOffscreenThreats(camera, enemies) {
+  const layer = document.getElementById('threat-indicator-layer');
+  if (!layer) return;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  let used = 0;
+
+  if (state.started && !state.paused && !state.photoMode && Array.isArray(enemies)) {
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e || e.dead || e.isDummy || e.aiState !== 'windup') continue;
+      const dist = Math.hypot(e.x - state.player.x, e.z - state.player.z);
+      if (dist > 22) continue;
+
+      _threatVec.set(e.x, (e.y || 0) + 1.45, e.z).project(camera);
+      const behind = _threatVec.z > 1;
+      const onScreen = !behind && Math.abs(_threatVec.x) <= 0.92 && Math.abs(_threatVec.y) <= 0.9;
+      if (onScreen) continue;
+
+      let nx = behind ? -_threatVec.x : _threatVec.x;
+      let ny = behind ? -_threatVec.y : _threatVec.y;
+      if (Math.hypot(nx, ny) < 0.001) {
+        nx = 0;
+        ny = -1;
+      }
+      const ang = Math.atan2(-ny, nx);
+      const padX = Math.min(48, w * 0.09);
+      const padY = Math.min(62, h * 0.11);
+      const rx = w * 0.5 - padX;
+      const ry = h * 0.5 - padY;
+      const cosA = Math.cos(ang);
+      const sinA = Math.sin(ang);
+      const sx = w * 0.5 + cosA * rx;
+      const sy = h * 0.5 + sinA * ry;
+
+      let el = threatPool[used];
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'threat-chevron';
+        el.innerHTML =
+          '<svg width="26" height="26" viewBox="0 0 26 26"><path d="M23 13L5 4L10 13L5 22Z" fill="currentColor" stroke="#fff5e0" stroke-width="1.3"/></svg>';
+        layer.appendChild(el);
+        threatPool.push(el);
+      }
+      el.style.display = 'block';
+      el.style.left = `${sx.toFixed(1)}px`;
+      el.style.top = `${sy.toFixed(1)}px`;
+      el.style.transform = `rotate(${(ang * 180) / Math.PI}deg)`;
+      el.style.color = e.unblockable ? '#ef4444' : '#fbbf24';
+      el.classList.toggle('parryable', !e.unblockable);
+      used++;
+    }
+  }
+
+  for (let i = used; i < threatPool.length; i++) {
+    if (threatPool[i].style.display !== 'none') {
+      threatPool[i].style.display = 'none';
+    }
+  }
+}
+
 export function showGameHud() {
   document.getElementById('interact-svg').innerHTML =
     '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff6e5" stroke-width="2"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>';
@@ -270,13 +354,44 @@ export function showGameHud() {
 }
 
 export function setupTitleScreen(onStartGame) {
-  if (hasSavedGame()) {
-    const cBtn = document.getElementById('btn-continue');
-    cBtn.style.display = 'inline-block';
-    cBtn.onclick = () => onStartGame(true);
-  }
-  document.getElementById('btn-new-game').onclick = () => {
-    clearSavedGame();
-    onStartGame(false);
+  const slotsWrap = document.getElementById('title-save-slots');
+  const cBtn = document.getElementById('btn-continue');
+  const newBtn = document.getElementById('btn-new-game');
+
+  const renderSlotPills = () => {
+    const active = getActiveSaveSlot();
+    if (slotsWrap) {
+      slotsWrap.innerHTML = [1, 2, 3]
+        .map((s) => {
+          const info = getSaveSlotSummary(s);
+          const isCur = s === active;
+          const desc = info.exists ? `LV.${info.lvl} · ${info.dayLabel}` : 'Empty';
+          return `<button data-title-slot="${s}" class="${isCur ? 'vermilion-btn' : 'gilded-btn'} font-cinzel" style="padding:5px 10px; border-radius:7px; font-size:10px; font-weight:700; opacity:${isCur ? 1 : 0.78};">SLOT ${s} · ${desc}</button>`;
+        })
+        .join('');
+      slotsWrap.querySelectorAll('[data-title-slot]').forEach((b) => {
+        b.onclick = () => {
+          setActiveSaveSlot(Number(b.dataset.titleSlot));
+          renderSlotPills();
+        };
+      });
+    }
+    const exists = hasSavedGame(active);
+    if (cBtn) {
+      cBtn.style.display = exists ? 'inline-block' : 'none';
+      cBtn.textContent = `CONTINUE SLOT ${active}`;
+      cBtn.onclick = () => onStartGame(true);
+    }
+    if (newBtn) {
+      newBtn.textContent = exists ? `NEW JOURNEY (SLOT ${active})` : `BEGIN JOURNEY (SLOT ${active})`;
+    }
   };
+
+  renderSlotPills();
+  if (newBtn) {
+    newBtn.onclick = () => {
+      clearSavedGame(getActiveSaveSlot());
+      onStartGame(false);
+    };
+  }
 }

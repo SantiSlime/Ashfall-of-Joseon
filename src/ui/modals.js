@@ -8,6 +8,7 @@ import {
   SHRINE_DEFS,
   SKILL_TREE,
   WAYSTONES,
+  WEAPON_BRANCHES,
   WEAPON_CLASSES,
   WEATHER_TYPES
 } from '../core/constants.js';
@@ -16,15 +17,22 @@ import { getGamepadName, isGamepadConnected, setTrackedModalType } from '../core
 import {
   addCompanionBond,
   ensureRapportState,
+  exportSaveJson,
+  getActiveSaveSlot,
   getBondTier,
   getCompanionGateInfo,
   getInGameDayIndex,
+  getSaveSlotSummary,
+  importSaveJson,
+  loadGame,
   notifyAppearanceUpdate,
   notifyHudUpdate,
   notifySettingsApply,
   saveGame,
+  setActiveSaveSlot,
   startNewGamePlus,
   state,
+  unlockOrSelectBranch,
   unlockSkillNode
 } from '../core/state.js';
 import { setActiveCompanion } from '../combat/companionAssist.js';
@@ -72,7 +80,7 @@ import { setWeatherMode } from '../world/weather.js';
 import { getItemIconSvg } from './icons.js';
 import { showBanner, toast } from './notifications.js';
 import { getPortraitSvg } from './portraits.js';
-import { renderDaedongMap } from './worldMap.js';
+
 
 let bondEventRunner = null;
 let counselRunner = null;
@@ -326,10 +334,49 @@ function renderInventoryModal(body, title, seal, subTab) {
       html += '</div>';
     }
 
+    // Active Weapon Art Mastery Branches (Hwando / Jangchang / Gakgung)
+    html += `<div class="lacquer-panel" style="padding:10px 12px; border-radius:8px; margin:14px 0 8px; border-left:3px solid var(--gold);">
+      <div class="font-cinzel" style="font-size:12px; color:var(--gold-bright);">무예 특화 · WEAPON ART MASTERY BRANCHES</div>
+      <div style="font-size:12px; color:var(--hanji-dim);">Unlock weapon-specific combat styles (1 SP each) and swap freely between unlocked arts per weapon class.</div>
+    </div>`;
+
+    for (const clsKey of ['hwando', 'jangchang', 'gakgung']) {
+      const wc = WEAPON_CLASSES[clsKey];
+      const opts = WEAPON_BRANCHES[clsKey] || [];
+      const activeId = state.weaponBranches?.[clsKey] || null;
+      html += `<div class="font-cinzel" style="font-size:11px; color:var(--gold-bright); margin:8px 0 5px; letter-spacing:0.08em;">⚔ ${wc.name.toUpperCase()} (${wc.kr})</div>`;
+      html += '<div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(215px,1fr)); gap:8px; margin-bottom:6px;">';
+      for (const br of opts) {
+        const unlocked = Boolean(state.branchesUnlocked?.[br.id]);
+        const active = activeId === br.id;
+        const canBuy = unlocked || state.skillPoints > 0;
+        html += `<div class="lacquer-panel" style="padding:10px; border-radius:8px; border-color:${active ? 'var(--jade-bright)' : unlocked ? 'rgba(217,174,89,0.55)' : 'rgba(217,174,89,0.22)'}; display:flex; flex-direction:column; justify-content:space-between; gap:8px;">
+          <div>
+            <div style="display:flex; align-items:center; gap:7px; margin-bottom:4px;">
+              <span class="dojang-seal" style="padding:3px 6px; font-size:11px; background:${active ? 'linear-gradient(135deg,#2b6e5c,#4fa890)' : ''};">${br.seal}</span>
+              <span class="font-cinzel" style="font-size:12px; font-weight:700; color:${active ? 'var(--jade-bright)' : 'var(--gold-bright)'};">${br.name} <span class="font-kr" style="font-size:10.5px; color:var(--hanji-dim);">${br.kr}</span></span>
+            </div>
+            <div style="font-size:11.5px; color:var(--hanji-dim); line-height:1.35;">${br.desc}</div>
+          </div>
+          ${
+            active
+              ? '<div class="font-cinzel" style="font-size:10px; color:var(--jade-bright); font-weight:700;">✦ ACTIVE STYLE</div>'
+              : `<button data-branch-cls="${clsKey}" data-branch-id="${br.id}" class="${canBuy ? 'vermilion-btn' : 'gilded-btn'} font-cinzel" style="padding:6px 10px; border-radius:6px; font-size:10px; font-weight:700; opacity:${canBuy ? 1 : 0.45};">${unlocked ? 'EQUIP STYLE' : 'UNLOCK ART (1 SP)'}</button>`
+          }
+        </div>`;
+      }
+      html += '</div>';
+    }
+
     body.innerHTML = html;
     body.querySelectorAll('[data-unlock-skill]').forEach((btn) => {
       btn.onclick = () => {
         if (unlockSkillNode(btn.dataset.unlockSkill)) openModal('inventory', 'skills');
+      };
+    });
+    body.querySelectorAll('[data-branch-id]').forEach((btn) => {
+      btn.onclick = () => {
+        if (unlockOrSelectBranch(btn.dataset.branchCls, btn.dataset.branchId)) openModal('inventory', 'skills');
       };
     });
   } else if (tab === 'wardrobe') {
@@ -1212,7 +1259,13 @@ function renderMapModal(body, title, seal, subTab) {
       toast(`Traveled to ${ws.name}`, '#7ee0c3');
     };
     const mapCanvas = document.getElementById('daedong-map-canvas');
-    renderDaedongMap(mapCanvas, travelToWaystone);
+    import('./worldMap.js')
+      .then(({ renderDaedongMap }) => {
+        if (mapCanvas && mapCanvas.isConnected) {
+          renderDaedongMap(mapCanvas, travelToWaystone);
+        }
+      })
+      .catch(() => {});
     body.querySelectorAll('[data-tp-quick]').forEach((btn) => {
       btn.onclick = () => {
         const w = WAYSTONES.find((x) => x.id === btn.dataset.tpQuick);
@@ -1299,6 +1352,9 @@ function renderSettingsModal(body, title, seal) {
   const btnCls = (cond) => (cond ? 'vermilion-btn' : 'gilded-btn') + ' font-cinzel';
 
   const aaMode = s.antiAliasing || 'msaa_fxaa';
+  const audio = Object.assign({ music: 0.7, sfx: 0.85, ambient: 0.7 }, s.audio || {});
+  const textScale = s.textScale || 1.0;
+
   let html = `<div class="lacquer-panel" style="padding:12px; border-radius:9px; margin-bottom:10px;">
     <div class="font-cinzel" style="font-size:12px; color:var(--gold-bright); margin-bottom:6px;">GRAPHICS QUALITY (iPhone 18 Pro Max &amp; PC)</div>
     <div style="display:flex; gap:7px; flex-wrap:wrap; margin-bottom:10px;">
@@ -1315,17 +1371,71 @@ function renderSettingsModal(body, title, seal) {
   </div>`;
 
   html += `<div class="lacquer-panel" style="padding:12px; border-radius:9px; margin-bottom:10px;">
-    <div class="font-cinzel" style="font-size:12px; color:var(--gold-bright); margin-bottom:6px;">HUD &amp; TOUCH CONTROL SCALE</div>
+    <div class="font-cinzel" style="font-size:12px; color:var(--gold-bright); margin-bottom:8px;">음향 조율 · AUDIO VOLUME MIXER</div>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px;">
+      <div>
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--hanji); margin-bottom:3px;"><span>Music (Gayageum / Janggu)</span><strong id="vol-lbl-music" style="color:var(--gold-bright);">${Math.round(audio.music * 100)}%</strong></div>
+        <input id="vol-slider-music" class="joseon-range" type="range" min="0" max="100" value="${Math.round(audio.music * 100)}" />
+      </div>
+      <div>
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--hanji); margin-bottom:3px;"><span>Combat &amp; Craft SFX</span><strong id="vol-lbl-sfx" style="color:var(--gold-bright);">${Math.round(audio.sfx * 100)}%</strong></div>
+        <input id="vol-slider-sfx" class="joseon-range" type="range" min="0" max="100" value="${Math.round(audio.sfx * 100)}" />
+      </div>
+      <div>
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--hanji); margin-bottom:3px;"><span>Ambient World Soundscape</span><strong id="vol-lbl-ambient" style="color:var(--gold-bright);">${Math.round(audio.ambient * 100)}%</strong></div>
+        <input id="vol-slider-ambient" class="joseon-range" type="range" min="0" max="100" value="${Math.round(audio.ambient * 100)}" />
+      </div>
+    </div>
+  </div>`;
+
+  html += `<div class="lacquer-panel" style="padding:12px; border-radius:9px; margin-bottom:10px;">
+    <div class="font-cinzel" style="font-size:12px; color:var(--gold-bright); margin-bottom:6px;">HUD, ACCESSIBILITY &amp; TOUCH SCALE</div>
+    <div style="display:flex; gap:7px; flex-wrap:wrap; margin-bottom:8px;">
+      <button data-set-scale="0.85" class="${btnCls(s.hudScale === 0.85)}" style="padding:7px 13px; border-radius:7px; font-size:11px;">HUD 85%</button>
+      <button data-set-scale="1" class="${btnCls(s.hudScale === 1)}" style="padding:7px 13px; border-radius:7px; font-size:11px;">HUD 100%</button>
+      <button data-set-scale="1.15" class="${btnCls(s.hudScale === 1.15)}" style="padding:7px 13px; border-radius:7px; font-size:11px;">HUD 115%</button>
+    </div>
+    <div class="font-cinzel" style="font-size:10.5px; color:var(--jade-bright); margin-bottom:5px;">DIALOGUE &amp; CHRONICLE TEXT SIZE</div>
     <div style="display:flex; gap:7px; flex-wrap:wrap; margin-bottom:10px;">
-      <button data-set-scale="0.85" class="${btnCls(s.hudScale === 0.85)}" style="padding:7px 13px; border-radius:7px; font-size:11px;">COMPACT (85%)</button>
-      <button data-set-scale="1" class="${btnCls(s.hudScale === 1)}" style="padding:7px 13px; border-radius:7px; font-size:11px;">STANDARD (100%)</button>
-      <button data-set-scale="1.15" class="${btnCls(s.hudScale === 1.15)}" style="padding:7px 13px; border-radius:7px; font-size:11px;">LARGE (115%)</button>
+      <button data-set-txt="1" class="${btnCls(textScale === 1)}" style="padding:6px 12px; border-radius:7px; font-size:10.5px;">NORMAL (100%)</button>
+      <button data-set-txt="1.15" class="${btnCls(textScale === 1.15)}" style="padding:6px 12px; border-radius:7px; font-size:10.5px;">LARGE (115%)</button>
+      <button data-set-txt="1.3" class="${btnCls(textScale === 1.3)}" style="padding:6px 12px; border-radius:7px; font-size:10.5px;">EXTRA LARGE (130%)</button>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
       <button id="btn-toggle-lh" class="${btnCls(s.leftHanded)}" style="padding:7px 13px; border-radius:7px; font-size:11px;">LEFT-HANDED LAYOUT: ${s.leftHanded ? 'ON' : 'OFF'}</button>
       <button id="btn-toggle-aim" class="${btnCls(s.autoAim)}" style="padding:7px 13px; border-radius:7px; font-size:11px;">AUTO-AIM ASSIST: ${s.autoAim ? 'ON' : 'OFF'}</button>
       <button id="btn-toggle-mmrot" class="${btnCls(s.minimapRotate !== false)}" style="padding:7px 13px; border-radius:7px; font-size:11px;">MINIMAP: ${s.minimapRotate !== false ? 'ROTATE WITH CAM' : 'LOCK NORTH-UP'}</button>
     </div>
+  </div>`;
+
+  // 3 Save Slots & JSON Backup Export/Import
+  const activeSlot = getActiveSaveSlot();
+  const slotsHtml = [1, 2, 3]
+    .map((slotNum) => {
+      const info = getSaveSlotSummary(slotNum);
+      const isCur = slotNum === activeSlot;
+      return `<div class="lacquer-panel" style="padding:9px 10px; border-radius:8px; border-color:${isCur ? 'var(--jade-bright)' : 'rgba(217,174,89,0.28)'}; display:flex; flex-direction:column; gap:5px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong class="font-cinzel" style="font-size:11.5px; color:${isCur ? 'var(--jade-bright)' : 'var(--gold-bright)'};">SLOT ${slotNum} ${isCur ? '● ACTIVE' : ''}</strong>
+          <span style="font-size:10.5px; color:var(--hanji-dim);">${info.exists ? info.dayLabel : 'Empty'}</span>
+        </div>
+        <div style="font-size:11px; color:var(--hanji-dim);">${info.exists ? `LV.${info.lvl} · ${info.gold} 냥${info.ngPlus ? ` · NG+${info.ngPlus}` : ''}` : 'No journey recorded yet.'}</div>
+        <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:2px;">
+          <button data-save-slot="${slotNum}" class="vermilion-btn font-cinzel" style="padding:4px 9px; border-radius:5px; font-size:9.5px; flex:1;">SAVE HERE</button>
+          ${info.exists ? `<button data-load-slot="${slotNum}" class="gilded-btn font-cinzel" style="padding:4px 9px; border-radius:5px; font-size:9.5px; flex:1;">LOAD</button>` : ''}
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  html += `<div class="lacquer-panel" style="padding:12px; border-radius:9px; margin-bottom:10px;">
+    <div class="font-cinzel" style="font-size:12px; color:var(--gold-bright); margin-bottom:7px;">기록첩 · SAVE SLOTS (1–3) &amp; JSON BACKUP</div>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:8px; margin-bottom:9px;">${slotsHtml}</div>
+    <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center; margin-bottom:7px;">
+      <button id="btn-export-save" class="gilded-btn font-cinzel" style="padding:6px 12px; border-radius:6px; font-size:10.5px;">EXPORT SLOT ${activeSlot} JSON</button>
+      <button id="btn-import-save" class="vermilion-btn font-cinzel" style="padding:6px 12px; border-radius:6px; font-size:10.5px;">IMPORT JSON TO SLOT ${activeSlot}</button>
+    </div>
+    <textarea id="save-json-box" rows="2" placeholder="Exported save JSON appears here — or paste a backup JSON and click IMPORT." style="width:100%; box-sizing:border-box; background:rgba(10,8,7,0.88); color:var(--hanji); border:1px solid rgba(217,174,89,0.38); border-radius:6px; padding:6px 8px; font-family:monospace; font-size:10.5px; resize:vertical;"></textarea>
   </div>`;
 
   html += `<div class="lacquer-panel" style="padding:12px; border-radius:9px; margin-bottom:10px;">
@@ -1391,6 +1501,23 @@ function renderSettingsModal(body, title, seal) {
       openModal('settings');
     };
   });
+  for (const ch of ['music', 'sfx', 'ambient']) {
+    const sl = document.getElementById(`vol-slider-${ch}`);
+    const lb = document.getElementById(`vol-lbl-${ch}`);
+    if (sl) {
+      sl.oninput = () => {
+        const pct = Number(sl.value);
+        if (lb) lb.textContent = `${pct}%`;
+        if (!state.settings.audio) state.settings.audio = { music: 0.7, sfx: 0.85, ambient: 0.7 };
+        state.settings.audio[ch] = pct / 100;
+        notifySettingsApply();
+      };
+      sl.onchange = () => {
+        if (ch === 'sfx') playSfx('chime');
+        saveGame();
+      };
+    }
+  }
   body.querySelectorAll('[data-set-scale]').forEach((b) => {
     b.onclick = () => {
       state.settings.hudScale = parseFloat(b.dataset.setScale);
@@ -1399,6 +1526,66 @@ function renderSettingsModal(body, title, seal) {
       openModal('settings');
     };
   });
+  body.querySelectorAll('[data-set-txt]').forEach((b) => {
+    b.onclick = () => {
+      state.settings.textScale = parseFloat(b.dataset.setTxt);
+      notifySettingsApply();
+      saveGame();
+      toast(`Dialogue Text Size set to ${Math.round(state.settings.textScale * 100)}%`, '#7ee0c3');
+      openModal('settings');
+    };
+  });
+  body.querySelectorAll('[data-save-slot]').forEach((b) => {
+    b.onclick = () => {
+      const slot = Number(b.dataset.saveSlot);
+      setActiveSaveSlot(slot);
+      saveGame(slot);
+      playSfx('chime');
+      toast(`Saved current saga to Slot ${slot}!`, '#7ee0c3');
+      openModal('settings');
+    };
+  });
+  body.querySelectorAll('[data-load-slot]').forEach((b) => {
+    b.onclick = () => {
+      const slot = Number(b.dataset.loadSlot);
+      setActiveSaveSlot(slot);
+      if (loadGame(slot)) {
+        playSfx('chime');
+        notifyHudUpdate();
+        notifyAppearanceUpdate();
+        toast(`Loaded journey from Slot ${slot}!`, '#f6d58e');
+        openModal('settings');
+      }
+    };
+  });
+  const expBtn = document.getElementById('btn-export-save');
+  const impBtn = document.getElementById('btn-import-save');
+  const jsonBox = document.getElementById('save-json-box');
+  if (expBtn && jsonBox) {
+    expBtn.onclick = () => {
+      const json = exportSaveJson(getActiveSaveSlot());
+      jsonBox.value = json;
+      jsonBox.select();
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(json).catch(() => {});
+      }
+      playSfx('chime');
+      toast(`Exported Slot ${getActiveSaveSlot()} JSON backup (copied if permitted)!`, '#7ee0c3');
+    };
+  }
+  if (impBtn && jsonBox) {
+    impBtn.onclick = () => {
+      const res = importSaveJson(jsonBox.value, getActiveSaveSlot());
+      if (res.ok) {
+        playSfx('chime');
+        notifyAppearanceUpdate();
+        toast(res.msg, '#7ee0c3');
+        openModal('settings');
+      } else {
+        toast(res.msg, '#f27268');
+      }
+    };
+  }
   document.getElementById('btn-toggle-lh').onclick = () => {
     state.settings.leftHanded = !state.settings.leftHanded;
     notifySettingsApply();

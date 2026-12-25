@@ -4,6 +4,7 @@ import {
   SAVE_KEY,
   SHRINE_DEFS,
   SKILL_TREE,
+  WEAPON_BRANCHES,
   WEAPON_CLASSES
 } from './constants.js';
 import { playSfx } from './audio.js';
@@ -87,6 +88,8 @@ export const state = {
     quality: 'high', // 'high' | 'balanced' | 'battery'
     antiAliasing: 'msaa_fxaa', // 'msaa_fxaa' | 'fxaa' | 'off'
     hudScale: 1.0, // 0.85 | 1.0 | 1.15
+    textScale: 1.0, // 1.0 | 1.15 | 1.3
+    audio: { music: 0.7, sfx: 0.85, ambient: 0.7 },
     leftHanded: false,
     autoAim: true,
     minimapRotate: true
@@ -108,6 +111,8 @@ export const state = {
   standing: { village: 10, court: 0 },
   skillPoints: 1,
   skillsUnlocked: {},
+  weaponBranches: { hwando: null, jangchang: null, gakgung: null },
+  branchesUnlocked: {},
   gold: 75,
   elixirs: 3,
   buffElixirs: { atk: 0, def: 0, qi: 0 },
@@ -356,6 +361,42 @@ export function unlockSkillNode(skillId) {
   return true;
 }
 
+export function getActiveWeaponBranch(weaponClassId) {
+  const cls = weaponClassId || state.equipped.weapon?.weaponClass || 'hwando';
+  return state.weaponBranches?.[cls] || null;
+}
+
+export function unlockOrSelectBranch(weaponClassId, branchId) {
+  const list = WEAPON_BRANCHES[weaponClassId];
+  const node = list?.find((b) => b.id === branchId);
+  if (!node) return false;
+  if (!state.weaponBranches) state.weaponBranches = { hwando: null, jangchang: null, gakgung: null };
+  if (!state.branchesUnlocked) state.branchesUnlocked = {};
+
+  if (state.branchesUnlocked[branchId]) {
+    state.weaponBranches[weaponClassId] = branchId;
+    playSfx('stance');
+    toast(`Active Weapon Art: ${node.name} (${node.kr})`, '#7ee0c3');
+    recalcStats();
+    notifyHudUpdate();
+    saveGame();
+    return true;
+  }
+  if (state.skillPoints <= 0) {
+    toast('Need 1 Martial Skill Point to unlock this Weapon Art Branch!', '#f27268');
+    return false;
+  }
+  state.skillPoints--;
+  state.branchesUnlocked[branchId] = true;
+  state.weaponBranches[weaponClassId] = branchId;
+  playSfx('chime');
+  toast(`Mastered Weapon Art: ${node.name} (${node.kr})!`, '#f6d58e');
+  recalcStats();
+  notifyHudUpdate();
+  saveGame();
+  return true;
+}
+
 export function recalcStats() {
   const p = state.player;
   const eq = state.equipped;
@@ -538,87 +579,184 @@ export function gainXp(amount) {
   notifyHudUpdate();
 }
 
-export function hasSavedGame() {
+const ACTIVE_SLOT_KEY = 'ashfall_joseon_active_slot';
+let activeSaveSlot = 1;
+try {
+  const stored = Number(localStorage.getItem(ACTIVE_SLOT_KEY));
+  if (stored >= 1 && stored <= 3) activeSaveSlot = stored;
+} catch (e) {
+  // Ignore in non-browser/private contexts
+}
+
+export function getSaveKeyForSlot(slot = activeSaveSlot) {
+  const s = Math.max(1, Math.min(3, Number(slot) || 1));
+  return s === 1 ? SAVE_KEY : `${SAVE_KEY}_slot${s}`;
+}
+
+export function getActiveSaveSlot() {
+  return activeSaveSlot;
+}
+
+export function setActiveSaveSlot(slot) {
+  const s = Math.max(1, Math.min(3, Number(slot) || 1));
+  activeSaveSlot = s;
   try {
-    return Boolean(localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY));
+    localStorage.setItem(ACTIVE_SLOT_KEY, String(s));
+  } catch (e) {
+    // Ignore
+  }
+  return activeSaveSlot;
+}
+
+export function getSaveSlotSummary(slot = activeSaveSlot) {
+  const s = Math.max(1, Math.min(3, Number(slot) || 1));
+  try {
+    const key = getSaveKeyForSlot(s);
+    const raw = localStorage.getItem(key) || (s === 1 ? localStorage.getItem(LEGACY_SAVE_KEY) : null);
+    if (!raw) return { slot: s, exists: false };
+    const d = JSON.parse(raw);
+    const storyStep = d.storyStep ?? 0;
+    const prologueDone = (d.prologueStep ?? 7) >= 7;
+    return {
+      slot: s,
+      exists: true,
+      lvl: d.player?.lvl ?? 1,
+      gold: d.gold ?? 0,
+      storyStep,
+      prologueDone,
+      ngPlus: d.ngPlus || 0,
+      dayLabel: !prologueDone ? 'Eve of Ash' : storyStep >= 12 ? 'Epilogue' : `Day ${Math.min(7, Math.floor(storyStep / 2) + 1)}/7`
+    };
+  } catch (e) {
+    return { slot: s, exists: false };
+  }
+}
+
+export function hasSavedGame(slot = activeSaveSlot) {
+  try {
+    const s = Math.max(1, Math.min(3, Number(slot) || 1));
+    const key = getSaveKeyForSlot(s);
+    return Boolean(localStorage.getItem(key) || (s === 1 && localStorage.getItem(LEGACY_SAVE_KEY)));
   } catch (e) {
     return false;
   }
 }
 
-export function clearSavedGame() {
+export function clearSavedGame(slot = activeSaveSlot) {
   try {
-    localStorage.removeItem(SAVE_KEY);
-    localStorage.removeItem(LEGACY_SAVE_KEY);
+    const s = Math.max(1, Math.min(3, Number(slot) || 1));
+    localStorage.removeItem(getSaveKeyForSlot(s));
+    if (s === 1) localStorage.removeItem(LEGACY_SAVE_KEY);
   } catch (e) {
     // Ignore
   }
 }
 
-export function saveGame() {
+function buildSaveSnapshot() {
+  const savePos = state.activeDungeon ? state.dungeonReturn : { x: state.player.x, z: state.player.z };
+  return {
+    version: 4,
+    savedAt: Date.now(),
+    ngPlus: state.ngPlus,
+    prologueStep: state.prologueStep,
+    prologueChecks: state.prologueChecks,
+    timeOfDay: state.timeOfDay,
+    totalHoursElapsed: state.totalHoursElapsed,
+    weather: state.weather,
+    weatherOverride: state.weatherOverride,
+    storyStep: state.storyStep,
+    clues: state.clues,
+    loreUnlocked: state.loreUnlocked,
+    bondEventsDone: state.bondEventsDone,
+    shrinesFound: state.shrinesFound,
+    endingSeen: state.endingSeen,
+    gauntletBestTime: state.gauntletBestTime,
+    relicAura: state.relicAura,
+    puzzles: state.puzzles,
+    sideQuests: state.sideQuests,
+    bounties: state.bounties,
+    triage: state.triage,
+    deductionsDone: state.deductionsDone,
+    equippedDye: state.equippedDye,
+    unlockedDyes: state.unlockedDyes,
+    gardenPlots: state.gardenPlots,
+    activeCompanion: state.activeCompanion,
+    settings: state.settings,
+    waystones: state.waystones,
+    dungeonsCleared: state.dungeonsCleared,
+    bonds: state.bonds,
+    greetedVillagers: state.greetedVillagers,
+    rapport: state.rapport,
+    standing: state.standing,
+    skillPoints: state.skillPoints,
+    skillsUnlocked: state.skillsUnlocked,
+    weaponBranches: state.weaponBranches,
+    branchesUnlocked: state.branchesUnlocked,
+    gold: state.gold,
+    elixirs: state.elixirs,
+    buffElixirs: state.buffElixirs,
+    activeBuffs: state.activeBuffs,
+    mastery: state.mastery,
+    materials: state.materials,
+    inventory: state.inventory,
+    equipped: state.equipped,
+    player: {
+      x: savePos.x,
+      z: savePos.z,
+      lvl: state.player.lvl,
+      xp: state.player.xp,
+      xpNext: state.player.xpNext,
+      hp: state.player.hp,
+      stance: state.player.stance
+    }
+  };
+}
+
+export function saveGame(slot = activeSaveSlot) {
   try {
-    const savePos = state.activeDungeon ? state.dungeonReturn : { x: state.player.x, z: state.player.z };
-    const data = {
-      ngPlus: state.ngPlus,
-      prologueStep: state.prologueStep,
-      prologueChecks: state.prologueChecks,
-      timeOfDay: state.timeOfDay,
-      totalHoursElapsed: state.totalHoursElapsed,
-      weather: state.weather,
-      weatherOverride: state.weatherOverride,
-      storyStep: state.storyStep,
-      clues: state.clues,
-      loreUnlocked: state.loreUnlocked,
-      bondEventsDone: state.bondEventsDone,
-      shrinesFound: state.shrinesFound,
-      endingSeen: state.endingSeen,
-      gauntletBestTime: state.gauntletBestTime,
-      relicAura: state.relicAura,
-      puzzles: state.puzzles,
-      sideQuests: state.sideQuests,
-      bounties: state.bounties,
-      triage: state.triage,
-      deductionsDone: state.deductionsDone,
-      equippedDye: state.equippedDye,
-      unlockedDyes: state.unlockedDyes,
-      gardenPlots: state.gardenPlots,
-      activeCompanion: state.activeCompanion,
-      settings: state.settings,
-      waystones: state.waystones,
-      dungeonsCleared: state.dungeonsCleared,
-      bonds: state.bonds,
-      greetedVillagers: state.greetedVillagers,
-      rapport: state.rapport,
-      standing: state.standing,
-      skillPoints: state.skillPoints,
-      skillsUnlocked: state.skillsUnlocked,
-      gold: state.gold,
-      elixirs: state.elixirs,
-      buffElixirs: state.buffElixirs,
-      activeBuffs: state.activeBuffs,
-      mastery: state.mastery,
-      materials: state.materials,
-      inventory: state.inventory,
-      equipped: state.equipped,
-      player: {
-        x: savePos.x,
-        z: savePos.z,
-        lvl: state.player.lvl,
-        xp: state.player.xp,
-        xpNext: state.player.xpNext,
-        hp: state.player.hp,
-        stance: state.player.stance
-      }
-    };
-    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    const data = buildSaveSnapshot();
+    localStorage.setItem(getSaveKeyForSlot(slot), JSON.stringify(data));
   } catch (e) {
     // Ignore
   }
 }
 
-export function loadGame() {
+export function exportSaveJson(slot = activeSaveSlot) {
   try {
-    const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY);
+    const s = Math.max(1, Math.min(3, Number(slot) || 1));
+    const existing = localStorage.getItem(getSaveKeyForSlot(s));
+    if (existing) return existing;
+  } catch (e) {
+    // Fall back to live snapshot
+  }
+  return JSON.stringify(buildSaveSnapshot());
+}
+
+export function importSaveJson(rawJson, slot = activeSaveSlot) {
+  try {
+    if (typeof rawJson !== 'string' || !rawJson.trim()) {
+      return { ok: false, msg: 'Paste a valid Ashfall of Joseon JSON backup first.' };
+    }
+    const parsed = JSON.parse(rawJson.trim());
+    if (!parsed || typeof parsed !== 'object' || !parsed.player || typeof parsed.player.lvl !== 'number') {
+      return { ok: false, msg: 'Invalid save JSON format — missing player record.' };
+    }
+    const s = Math.max(1, Math.min(3, Number(slot) || 1));
+    localStorage.setItem(getSaveKeyForSlot(s), JSON.stringify(parsed));
+    if (s === activeSaveSlot) {
+      loadGame(s);
+      notifyHudUpdate();
+    }
+    return { ok: true, msg: `Imported backup into Slot ${s} (LV.${parsed.player.lvl})!` };
+  } catch (e) {
+    return { ok: false, msg: 'Could not parse JSON — check for missing braces or truncation.' };
+  }
+}
+
+export function loadGame(slot = activeSaveSlot) {
+  try {
+    const s = Math.max(1, Math.min(3, Number(slot) || 1));
+    const raw = localStorage.getItem(getSaveKeyForSlot(s)) || (s === 1 ? localStorage.getItem(LEGACY_SAVE_KEY) : null);
     if (!raw) return false;
     const d = JSON.parse(raw);
     state.ngPlus = d.ngPlus || 0;
@@ -646,7 +784,10 @@ export function loadGame() {
     state.unlockedDyes = d.unlockedDyes || ['celadon'];
     if (Array.isArray(d.gardenPlots) && d.gardenPlots.length === 3) state.gardenPlots = d.gardenPlots;
     state.activeCompanion = d.activeCompanion || 'seoyeon';
-    if (d.settings) state.settings = Object.assign(state.settings, d.settings);
+    if (d.settings) {
+      const mergedAudio = Object.assign({ music: 0.7, sfx: 0.85, ambient: 0.7 }, d.settings.audio || {});
+      state.settings = Object.assign(state.settings, d.settings, { audio: mergedAudio });
+    }
     state.waystones = d.waystones || { ws_miryang: true };
     state.dungeonsCleared = d.dungeonsCleared || {};
     state.bonds = Object.assign({ seoyeon: 20, jang: 15, jinho: 15, yihwan: 10, yoon: 15 }, d.bonds || {});
@@ -657,11 +798,14 @@ export function loadGame() {
       counseledDay: d.rapport?.counseledDay || {},
       assistDay: d.rapport?.assistDay || {},
       knownTastes: d.rapport?.knownTastes || {},
+      ambushNight: d.rapport?.ambushNight ?? -1,
       deeds: Object.assign({ seoyeon: 0, jang: 0, jinho: 0, yoon: 0, yihwan: 0 }, d.rapport?.deeds || {})
     };
     state.standing = Object.assign({ village: 10, court: 0 }, d.standing || {});
     state.skillPoints = d.skillPoints ?? 1;
     state.skillsUnlocked = d.skillsUnlocked || {};
+    state.weaponBranches = Object.assign({ hwando: null, jangchang: null, gakgung: null }, d.weaponBranches || {});
+    state.branchesUnlocked = d.branchesUnlocked || {};
     state.gold = d.gold ?? 75;
     state.elixirs = d.elixirs ?? 3;
     state.buffElixirs = Object.assign({ atk: 0, def: 0, qi: 0 }, d.buffElixirs || {});
@@ -675,15 +819,15 @@ export function loadGame() {
       ...it
     }));
     if (d.equipped) {
-      for (const slot of ['weapon', 'secondaryWeapon', 'armor', 'talisman']) {
-        if (d.equipped[slot]) {
-          state.equipped[slot] = {
+      for (const slotKey of ['weapon', 'secondaryWeapon', 'armor', 'talisman']) {
+        if (d.equipped[slotKey]) {
+          state.equipped[slotKey] = {
             temper: 0,
             affix: null,
-            ...((slot === 'weapon' || slot === 'secondaryWeapon') && !d.equipped[slot].weaponClass
+            ...((slotKey === 'weapon' || slotKey === 'secondaryWeapon') && !d.equipped[slotKey].weaponClass
               ? { weaponClass: 'hwando' }
               : {}),
-            ...d.equipped[slot]
+            ...d.equipped[slotKey]
           };
         }
       }

@@ -603,9 +603,63 @@
   margin-left: 2px;
 }
 
+.pc-key.gp-only {
+  display: none;
+}
+
 @media (pointer: coarse) {
   .pc-key {
     display: none !important;
+  }
+}
+
+/* Live Controller Glyph Swap whenever a gamepad is connected (works on Desktop AND Mobile Backbone/MFi!) */
+body.gp-connected .pc-key[data-gp-key] {
+  display: inline-flex !important;
+  font-size: 0;
+  padding: 0 4px;
+  border-color: rgba(126, 224, 195, 0.85);
+  background: rgba(10, 26, 22, 0.94);
+  box-shadow: 0 0 8px rgba(126, 224, 195, 0.35);
+}
+
+body.gp-connected .pc-key[data-gp-key]::after {
+  content: attr(data-gp-key);
+  font-size: 8.5px;
+  color: #7ee0c3;
+  letter-spacing: 0.02em;
+}
+
+/* Off-Screen Directional Enemy Attack Warning Chevrons */
+#threat-indicator-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 18;
+  overflow: hidden;
+}
+
+.threat-chevron {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  margin-top: -13px;
+  pointer-events: none;
+  filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.85));
+  animation: threatPulse 0.45s ease-in-out infinite alternate;
+}
+
+.threat-chevron.parryable {
+  filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.9));
+}
+
+@keyframes threatPulse {
+  from {
+    opacity: 0.65;
+  }
+  to {
+    opacity: 1;
   }
 }
 

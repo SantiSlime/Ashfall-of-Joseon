@@ -608,6 +608,40 @@ export function buildFoliageAndNature() {
   }
   const heroCloudGeo = makeOrganicFoliageGeo(1.48);
 
+  // Painterly crossed anime blossom/pine-needle sprig accent cluster to break up rounded canopy edges
+  function makeFoliageSprigGeo() {
+    const pos = [];
+    const nrm = [];
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const w = 0.52;
+      const h = 0.44;
+      const v0 = [-ca * w, 0, -sa * w];
+      const v1 = [ca * w, 0, sa * w];
+      const v2 = [ca * w * 0.65, h, sa * w * 0.65];
+      const v3 = [-ca * w * 0.65, h, -sa * w * 0.65];
+      pos.push(...v0, ...v1, ...v2, ...v0, ...v2, ...v3);
+      for (let k = 0; k < 6; k++) nrm.push(0, 1, 0);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    return g;
+  }
+  const heroSprigGeo = makeFoliageSprigGeo();
+  const blossomSprigMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ color: 0xffd1e2, roughness: 0.65, side: THREE.DoubleSide }),
+    { rimStrength: 0.58, celBlend: 0.5, rimColor: 0xffffff }
+  );
+  const pineSprigMat = applyAnimeStylize(
+    new THREE.MeshStandardMaterial({ color: 0x438a4e, roughness: 0.78, side: THREE.DoubleSide }),
+    { rimStrength: 0.42, celBlend: 0.45 }
+  );
+  applyWindSway(blossomSprigMat, 0.085);
+  applyWindSway(pineSprigMat, 0.065);
+
   function placeHeroSculptedTree(x, z, isBlossom, seed = 1) {
     const y = getGroundHeight(x, z);
     const grp = new THREE.Group();
@@ -638,9 +672,10 @@ export function buildFoliageAndNature() {
 
     const mA = isBlossom ? blossomPink : pineDark;
     const mB = isBlossom ? blossomPale : pineLight;
+    const sprigMat = isBlossom ? blossomSprigMat : pineSprigMat;
     const topOrigin = new THREE.Vector3(leanX * 0.55, 3.85, leanZ * 0.42);
 
-    // 4 spreading curved limbs each topped by paired layered foliage clouds
+    // 4 spreading curved limbs each topped by paired layered foliage clouds + painterly silhouette sprigs
     for (let b = 0; b < 4; b++) {
       const ang = (b / 4) * Math.PI * 2 + seed * 0.7;
       const reach = 1.85 + (b % 2) * 0.45;
@@ -670,6 +705,20 @@ export function buildFoliageAndNature() {
       subCloud.position.copy(endPt).add(new THREE.Vector3(Math.cos(ang + 0.5) * 0.65, 0.62, Math.sin(ang + 0.5) * 0.65));
       subCloud.scale.setScalar(0.66);
       grp.add(subCloud);
+
+      // Painterly silhouette accent sprig tufts protruding softly past the main canopy rim
+      for (const sOff of [-0.45, 0.45]) {
+        const sa = ang + sOff;
+        const sprig = new THREE.Mesh(heroSprigGeo, sprigMat);
+        sprig.position.set(
+          endPt.x + Math.cos(sa) * 1.15,
+          endPt.y + 0.34 + (sOff > 0 ? 0.22 : -0.08),
+          endPt.z + Math.sin(sa) * 1.15
+        );
+        sprig.rotation.set(Math.sin(sa) * 0.32, sa, -Math.cos(sa) * 0.32);
+        sprig.scale.setScalar(0.85 + (b % 2) * 0.22);
+        grp.add(sprig);
+      }
     }
 
     // Layered crown cap
@@ -679,7 +728,10 @@ export function buildFoliageAndNature() {
     const crownB = new THREE.Mesh(heroCloudGeo, mB);
     crownB.position.set(leanX * 0.4 + 0.35, 5.95, leanZ * 0.3 - 0.25);
     crownB.scale.set(0.78, 0.82, 0.78);
-    grp.add(crownA, crownB);
+    const crownSprig = new THREE.Mesh(heroSprigGeo, sprigMat);
+    crownSprig.position.set(leanX * 0.4 + 0.15, 6.22, leanZ * 0.3);
+    crownSprig.scale.setScalar(1.15);
+    grp.add(crownA, crownB, crownSprig);
 
     grp.position.set(x, y, z);
     overworldGroup.add(grp);

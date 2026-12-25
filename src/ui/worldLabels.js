@@ -138,10 +138,17 @@ export function updateWorldTags() {
           `<div class="font-cinzel" style="font-size:9.5px; font-weight:700; color:#f6d58e;">◈ ${it.label}</div>`,
           13
         );
-      } else if (it.type === 'gather' && it.cd <= 0 && dist < 11.5) {
+      } else if (it.type === 'gather' && it.cd <= 0 && (!it.rainOnly || state.weather === 'rain') && dist < 11.5) {
         const gy = (it.mesh?.position?.y || 1.5) + (it.kind === 'fish' ? 1.15 : 1.35);
-        const gCol = it.kind === 'fish' ? '#7dd3fc' : it.kind === 'ore' ? '#cbd5e1' : '#6ee7b7';
-        const gIcon = it.kind === 'fish' ? '🎣' : it.kind === 'ore' ? '⛏' : '🌿';
+        const gCol =
+          it.kind === 'moon_lotus'
+            ? '#a5f3fc'
+            : it.kind === 'fish'
+              ? '#7dd3fc'
+              : it.kind === 'ore'
+                ? '#cbd5e1'
+                : '#6ee7b7';
+        const gIcon = it.kind === 'moon_lotus' ? '🌸' : it.kind === 'fish' ? '🎣' : it.kind === 'ore' ? '⛏' : '🌿';
         drawTag(
           'ga_' + it.mat + '_' + Math.round(it.x) + '_' + Math.round(it.z),
           it.x,
@@ -180,12 +187,18 @@ export function updateWorldTags() {
     const hard = e.lvl > p.lvl + 1;
     const pct = Math.max(0, (e.hp / e.maxHp) * 100);
     const locked = p.lockedEnemyId === e.id;
+    const primeBadge =
+      (e.statusDragonTimer || 0) > 0
+        ? '<span style="color:#7ee0c3; font-weight:700; margin-left:4px;">청룡</span>'
+        : (e.statusTigerTimer || 0) > 0
+          ? '<span style="color:#ff9b42; font-weight:700; margin-left:4px;">백호</span>'
+          : '';
     drawTag(
       'e_' + e.id,
       e.x,
       e.y + 2.4,
       e.z,
-      `<div class="font-cinzel" style="font-size:10px; color:${locked ? '#7ee0c3' : hard ? '#f87171' : '#f0e2c8'};">${locked ? '◎ ' : ''}${hard ? '☠ ' : ''}LV.${e.lvl} ${e.name}</div>
+      `<div class="font-cinzel" style="font-size:10px; color:${locked ? '#7ee0c3' : hard ? '#f87171' : '#f0e2c8'};">${locked ? '◎ ' : ''}${hard ? '☠ ' : ''}LV.${e.lvl} ${e.name}${primeBadge}</div>
        <div style="width:56px; height:4px; background:#111; margin:2px auto 0; border-radius:2px; overflow:hidden;"><div style="width:${pct}%; height:100%; background:#dc2626;"></div></div>`
     );
   }

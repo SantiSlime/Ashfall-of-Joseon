@@ -1,8 +1,10 @@
 import { rollItemAffix, STANCES } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
+import { triggerGamepadRumble } from '../core/gamepad.js';
 import {
   emitPrologueEvent,
   gainXp,
+  getActiveWeaponBranch,
   getEquippedWeaponClass,
   notifyAppearanceUpdate,
   notifyHudUpdate,
@@ -152,6 +154,7 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
     p.qi = Math.min(p.maxQi, p.qi + 18);
     p.st = Math.min(p.maxSt, p.st + 26);
     playSfx('shadowstep');
+    triggerGamepadRumble(0.25, 0.65, 110);
     spawnAfterimageVfx(p.x, p.y, p.z, p.facing, 0x7ee0c3);
     spawnParryFlashVfx(p.x, p.y + 1.25, p.z, 0x7ee0c3);
     spawnBurstVfx(p.x, p.y + 1.1, p.z, 0x7ee0c3, 10);
@@ -168,7 +171,6 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
     p.hitstop = Math.max(p.hitstop || 0, 0.055);
     if (navigator.vibrate) navigator.vibrate(18);
     p.parryTimer = 0;
-    p.parryCd = 0.25;
     p.stRegenDelay = 0;
     p.counterBuff = 4.5;
     p.qi = Math.min(p.maxQi, p.qi + 26);
@@ -178,14 +180,44 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
     const clashZ = p.z + Math.cos(p.facing) * 0.65;
     spawnParryFlashVfx(clashX, p.y + 1.32, clashZ, 0xf6d58e);
     spawnBurstVfx(clashX, p.y + 1.3, clashZ, 0xf6d58e, 14);
-    popWorldText(p.x, p.y + 2.35, p.z, 'DEFLECT!', '#f6d58e', 20);
-    if (attacker) {
-      attacker.posture += Math.round(58 * p.postureBonus);
-      if (attacker.posture >= attacker.maxPosture) {
-        attacker.posture = 0;
-        attacker.aiState = 'staggered';
-        attacker.stateTimer = 3.0;
-        popWorldText(attacker.x, attacker.y + 2.6, attacker.z, 'STAGGERED!', '#fbbf24', 19);
+
+    if (attacker && attacker.chainHitsLeft > 0) {
+      // Rhythmic Boss Parry Chain: queue immediate next follow-up & shorten parry CD!
+      attacker.chainCount = (attacker.chainCount || 0) + 1;
+      attacker.chainHitsLeft--;
+      attacker.aiState = 'windup';
+      attacker.stateTimer = 0.48;
+      attacker.unblockable = false;
+      p.parryCd = 0.14;
+      triggerGamepadRumble(0.55, 0.72, 130);
+      popWorldText(p.x, p.y + 2.4, p.z, `DEFLECT CHAIN ×${attacker.chainCount}!`, '#fbbf24', 21);
+      attacker.posture += Math.round(40 * p.postureBonus);
+    } else if (attacker && (attacker.chainCount || 0) > 0) {
+      // Final hit of the rhythmic Parry Chain deflected -> massive CHAIN BREAK!
+      const totalHits = attacker.chainCount + 1;
+      attacker.chainCount = 0;
+      p.parryCd = 0.22;
+      playSfx('execute');
+      addFovPunch(4.0);
+      triggerGamepadRumble(0.95, 0.8, 220);
+      spawnShockwaveVfx(attacker.x, attacker.y + 0.35, attacker.z, 5.2, 0xfbbf24);
+      popWorldText(p.x, p.y + 2.55, p.z, `CHAIN BREAK ×${totalHits}!`, '#fbbf24', 23);
+      attacker.posture = 0;
+      attacker.aiState = 'staggered';
+      attacker.stateTimer = 3.6;
+      popWorldText(attacker.x, attacker.y + 2.8, attacker.z, 'STAGGERED!', '#fbbf24', 21);
+    } else {
+      p.parryCd = 0.25;
+      triggerGamepadRumble(0.45, 0.55, 110);
+      popWorldText(p.x, p.y + 2.35, p.z, 'DEFLECT!', '#f6d58e', 20);
+      if (attacker) {
+        attacker.posture += Math.round(58 * p.postureBonus);
+        if (attacker.posture >= attacker.maxPosture) {
+          attacker.posture = 0;
+          attacker.aiState = 'staggered';
+          attacker.stateTimer = 3.0;
+          popWorldText(attacker.x, attacker.y + 2.6, attacker.z, 'STAGGERED!', '#fbbf24', 19);
+        }
       }
     }
     notifyHudUpdate();
@@ -207,6 +239,7 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
   }
   playSfx('hit');
   addCameraShake(0.28);
+  triggerGamepadRumble(0.65, 0.35, 160);
   flashScreen('rgba(200,59,50,0.46)', 0.44);
   popWorldText(p.x, p.y + 2.1, p.z, `-${dmg}`, '#f87171', 17);
   if (p.hp <= 0) {
@@ -245,6 +278,7 @@ export function updateAshHeat(dt) {
     const burn = Math.max(12, Math.round(p.maxHp * 0.12));
     p.hp = Math.max(1, p.hp - burn);
     flashScreen('rgba(255,106,51,0.48)', 0.48);
+    triggerGamepadRumble(0.55, 0.35, 170);
     popWorldText(p.x, p.y + 2.2, p.z, `ASH BURN -${burn}`, '#ff6a33', 16);
     toast('Ash Heat erupted! Drink a Blight-Ward Elixir (Q) or cast Lotus Ward!', '#ff6a33');
   }
@@ -254,7 +288,7 @@ export function handleEnemyDeath(e) {
   e.dead = true;
   e.aiState = 'death';
   e.stateTimer = 1.0;
-  e.respawnTimer = e.isBoss ? 9999 : 26;
+  e.respawnTimer = e.isBoss || e.isNightAmbush ? 9999 : 26;
   if (state.player.lockedEnemyId === e.id) state.player.lockedEnemyId = null;
 
   const goldMult = 1 + Math.min(0.3, (state.bonds.yihwan || 0) * 0.003) + (state.ngPlus || 0) * 0.35;
@@ -263,22 +297,29 @@ export function handleEnemyDeath(e) {
   spawnBurstVfx(e.x, e.y + 1.2, e.z, e.isBoss ? 0xfbbf24 : 0x7ee0c3, e.isBoss ? 18 : 10);
   popWorldText(e.x, e.y + 2.4, e.z, `+${e.xp} XP`, '#7ee0c3', 15);
 
+  if (e.isNightAmbush) {
+    state.materials.pearl = (state.materials.pearl || 0) + 1;
+    toast('Midnight Dokkaebi Marshal vanquished! Claimed +1 Moonlight Pearl!', '#c084fc');
+  }
+
   // Loot Drop (Pure Color-Coded Name + Rare+ Affix + Set ID + NG+ Relic boost)
-  if (!e.isGauntletWave && (e.isBoss || Math.random() < 0.56)) {
+  if (!e.isGauntletWave && (e.isBoss || e.isNightAmbush || Math.random() < 0.56)) {
     const ngRelicBoost = (state.ngPlus || 0) > 0 && Math.random() < 0.14;
     const tier = ngRelicBoost
       ? 'relic'
-      : e.isBoss
-        ? e.bossType === 'censer'
-          ? 'relic'
-          : e.bossType === 'kiln' || e.bossType === 'assassin'
-            ? 'masterwork'
-            : 'rare'
-        : Math.random() < 0.24
-          ? 'rare'
-          : Math.random() < 0.48
-            ? 'uncommon'
-            : 'common';
+      : e.isNightAmbush
+        ? 'rare'
+        : e.isBoss
+          ? e.bossType === 'censer'
+            ? 'relic'
+            : e.bossType === 'kiln' || e.bossType === 'assassin'
+              ? 'masterwork'
+              : 'rare'
+          : Math.random() < 0.24
+            ? 'rare'
+            : Math.random() < 0.48
+              ? 'uncommon'
+              : 'common';
     const slots = ['weapon', 'armor', 'talisman'];
     const slot = slots[Math.floor(Math.random() * slots.length)];
     const mult = { common: 1, uncommon: 1.35, rare: 1.8, masterwork: 2.35, relic: 3.15 }[tier] * (1 + (state.ngPlus || 0) * 0.25);
@@ -342,10 +383,11 @@ export function handleEnemyDeath(e) {
   saveGame();
 }
 
-function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
+function resolveHitOnEnemy(e, mult, color, bypassShield = false, hitOpts = null) {
   const p = state.player;
   const st = STANCES[p.stance] || STANCES.dragon;
   const wClass = getEquippedWeaponClass();
+  const branch = getActiveWeaponBranch(wClass.id);
 
   // Formidable Bangpae frontal shield guard (blocks 82% of Hwando/Gakgung hits — rewards Jangchang, Parry, or Shadowstep!)
   let shieldBlocked = false;
@@ -360,7 +402,10 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
   }
 
   const isStaggered = e.aiState === 'staggered';
-  const isCrit = !shieldBlocked && (isStaggered || p.counterBuff > 0 || p.shadowstepBuff > 0 || Math.random() < p.critChance);
+  const extraCrit = branch === 'bow_sniper' && hitOpts?.piercing ? 0.28 : 0;
+  const isCrit =
+    !shieldBlocked &&
+    (isStaggered || p.counterBuff > 0 || p.shadowstepBuff > 0 || Math.random() < p.critChance + extraCrit);
   let dmg = p.atk * mult * st.atkMult;
   let didExecute = false;
   let didCrit = false;
@@ -368,7 +413,7 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
   if (shieldBlocked) {
     dmg *= 0.18;
   } else if (isStaggered) {
-    dmg *= 2.25;
+    dmg *= branch === 'hwando_exec' ? 2.25 * 1.35 : 2.25;
     didExecute = true;
   } else if (p.counterBuff > 0 || p.shadowstepBuff > 0) {
     dmg *= 1.62;
@@ -383,8 +428,63 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
 
   e.hp -= dmg;
   e.hitFlash = 0.14;
-  const postureGain = Math.round((shieldBlocked ? 4 : 15) * mult * st.postureMult * p.postureBonus);
+  const coilPostureMult = branch === 'spear_coil' && wClass.id === 'jangchang' ? 1.35 : 1.0;
+  const postureGain = Math.round((shieldBlocked ? 4 : 15) * mult * st.postureMult * p.postureBonus * coilPostureMult);
   e.posture = Math.min(e.maxPosture, e.posture + postureGain);
+
+  // Weapon Art Mastery Branch Procs
+  if (!shieldBlocked) {
+    if (branch === 'hwando_exec' && (didCrit || didExecute)) {
+      p.st = Math.min(p.maxSt, p.st + 25);
+    } else if (branch === 'hwando_gale' && wClass.id === 'hwando') {
+      p.qi = Math.min(p.maxQi, p.qi + 5);
+    } else if (branch === 'spear_tempest' && hitOpts?.isSweep) {
+      const heal = Math.max(4, Math.round(p.maxHp * 0.06));
+      p.hp = Math.min(p.maxHp, p.hp + heal);
+      if (!e.isBoss) e.stunTimer = Math.max(e.stunTimer || 0, 0.55);
+    } else if (branch === 'bow_sniper' && hitOpts?.piercing) {
+      p.qi = Math.min(p.maxQi, p.qi + 12);
+    }
+  }
+
+  // Elemental Stance Synergy: Prime Dragon Frost (청룡) / Tiger Scorch (백호) & Detonate TAEGUK (태극 폭발)!
+  if (!shieldBlocked && !e.isDummy && !hitOpts?.noElemental) {
+    if (p.stance === 'dragon') {
+      if ((e.statusTigerTimer || 0) > 0) {
+        e.statusTigerTimer = 0;
+        const burst = Math.max(12, Math.round(p.atk * 1.15));
+        e.hp -= burst;
+        e.posture = Math.min(e.maxPosture, e.posture + 45);
+        spawnShockwaveVfx(e.x, e.y + 0.35, e.z, 4.4, 0x7ee0c3);
+        spawnShockwaveVfx(e.x, e.y + 0.65, e.z, 3.4, 0xff9b42);
+        spawnImpactCrossVfx(e.x, e.y + 1.4, e.z, 0xfbbf24, 1.6);
+        addCameraShake(0.32);
+        addFovPunch(3.5);
+        playSfx('execute');
+        triggerGamepadRumble(0.85, 0.65, 200);
+        popWorldText(e.x, e.y + 2.9, e.z, `태극 폭발 · TAEGUK +${burst}!`, '#7ee0c3', 21);
+      } else {
+        e.statusDragonTimer = 6.5;
+      }
+    } else if (p.stance === 'tiger') {
+      if ((e.statusDragonTimer || 0) > 0) {
+        e.statusDragonTimer = 0;
+        const burst = Math.max(12, Math.round(p.atk * 1.15));
+        e.hp -= burst;
+        e.posture = Math.min(e.maxPosture, e.posture + 45);
+        spawnShockwaveVfx(e.x, e.y + 0.35, e.z, 4.4, 0xff9b42);
+        spawnShockwaveVfx(e.x, e.y + 0.65, e.z, 3.4, 0x7ee0c3);
+        spawnImpactCrossVfx(e.x, e.y + 1.4, e.z, 0xfbbf24, 1.6);
+        addCameraShake(0.32);
+        addFovPunch(3.5);
+        playSfx('execute');
+        triggerGamepadRumble(0.85, 0.65, 200);
+        popWorldText(e.x, e.y + 2.9, e.z, `태극 폭발 · TAEGUK +${burst}!`, '#ff9b42', 21);
+      } else {
+        e.statusTigerTimer = 6.5;
+      }
+    }
+  }
 
   // Poise / Hyper-Armor: enemies committed to windup/strike (or heavy Tiger/Halberdier/Bosses) will NOT flinch-lock from basic spam!
   const hasHyperArmor =
@@ -397,10 +497,13 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
   if (e.posture >= e.maxPosture && !isStaggered) {
     e.posture = 0;
     e.unblockable = false;
+    e.chainHitsLeft = 0;
+    e.chainCount = 0;
     e.aiState = 'staggered';
     e.stateTimer = 2.8;
     p.hitstop = Math.max(p.hitstop || 0, 0.055);
     addFovPunch(2.6);
+    triggerGamepadRumble(0.6, 0.5, 140);
     spawnParryFlashVfx(e.x, e.y + 1.4, e.z, 0xfbbf24);
     if (navigator.vibrate) navigator.vibrate(22);
     popWorldText(e.x, e.y + 2.75, e.z, 'POSTURE BROKEN!', '#fbbf24', 18);
@@ -413,10 +516,12 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
     p.hitstop = Math.max(p.hitstop || 0, 0.072);
     addFovPunch(3.4);
     flashScreen('rgba(251,191,36,0.30)', 0.30);
+    triggerGamepadRumble(0.85, 0.6, 190);
     if (navigator.vibrate) navigator.vibrate(26);
   } else if (didCrit && !shieldBlocked) {
     p.hitstop = Math.max(p.hitstop || 0, 0.038);
     addFovPunch(1.5);
+    triggerGamepadRumble(0.32, 0.42, 90);
     if (navigator.vibrate) navigator.vibrate(10);
   }
 
@@ -447,7 +552,20 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false) {
 export function applyPlayerArrowHit(e, pr) {
   const p = state.player;
   const st = STANCES[p.stance] || STANCES.dragon;
-  const { didExecute, didCrit, shieldBlocked } = resolveHitOnEnemy(e, pr.dmgMult, pr.color, pr.piercing);
+  const branch = getActiveWeaponBranch('gakgung');
+  const { didExecute, didCrit, shieldBlocked } = resolveHitOnEnemy(e, pr.dmgMult, pr.color, pr.piercing, {
+    piercing: pr.piercing
+  });
+  // Starburst Volley Branch: piercing/finisher arrows burst into surrounding foes!
+  if (branch === 'bow_ricochet' && pr.piercing && !shieldBlocked) {
+    spawnShockwaveVfx(e.x, e.y + 1.0, e.z, 3.2, pr.color);
+    for (const other of getActiveEnemies()) {
+      if (other === e || other.dead) continue;
+      if (Math.hypot(other.x - e.x, other.z - e.z) <= 3.3) {
+        resolveHitOnEnemy(other, pr.dmgMult * 0.55, pr.color, true, { noElemental: true });
+      }
+    }
+  }
   if (!shieldBlocked) playSfx(didExecute ? 'execute' : didCrit ? 'crit' : 'hit');
   addCameraShake(didExecute ? 0.36 : didCrit ? 0.16 : 0.08);
   p.qi = Math.min(p.maxQi, p.qi + Math.round((8 + p.qiOnHit) * st.qiMult));
@@ -489,7 +607,7 @@ export function hitEnemiesInCone(range, halfAngleRad, mult, color, useThrust = f
     const dot = (dx * fx + dz * fz) / Math.max(0.001, d);
     if (dot < Math.cos(halfAngleRad) && d > 1.25) continue;
 
-    const res = resolveHitOnEnemy(e, mult, color, bypassShield);
+    const res = resolveHitOnEnemy(e, mult, color, bypassShield, { isSweep: Boolean(slashOpts?.isSweep) });
     if (res.didExecute) didExecute = true;
     if (res.didCrit) didCrit = true;
     hitAny = true;
@@ -541,6 +659,7 @@ export function doAttack() {
   if (p.atkCd > 0) return;
 
   const wClass = getEquippedWeaponClass();
+  const branch = getActiveWeaponBranch(wClass.id);
   const stCost = wClass.ranged ? 7 : wClass.id === 'jangchang' ? 10 : 8;
   if (p.st < stCost) {
     popWorldText(p.x, p.y + 2.1, p.z, 'LOW STAMINA', '#fbbf24', 13);
@@ -607,6 +726,7 @@ export function doAttack() {
   // Class 2: Jangchang War Spear — Thrust -> Sweeping Halberd Crescent -> Rising Dragon-Coil Triple-Lance & Ground Fissure!
   if (wClass.id === 'jangchang') {
     const cd = (isFinisher ? 0.48 : 0.33) / st.speedMult;
+    const coilBonus = branch === 'spear_coil' ? 1.2 : 0;
     const lunge = isFinisher ? 1.25 : 0.78;
     p.x += fx * lunge;
     p.z += fz * lunge;
@@ -616,10 +736,10 @@ export function doAttack() {
     if (isFinisher) {
       setAttackAnim('spear_fin', cd, Math.PI * 2, 0.42);
       // Triple helical Dragon-Lance fan + elemental ground fissure!
-      spawnThrustVfx(p.x + Math.sin(p.facing - 0.16) * 0.5, p.y + 1.22, p.z + Math.cos(p.facing - 0.16) * 0.5, p.facing - 0.16, 4.9, st.hex, false);
-      spawnThrustVfx(p.x + Math.sin(p.facing + 0.16) * 0.5, p.y + 1.22, p.z + Math.cos(p.facing + 0.16) * 0.5, p.facing + 0.16, 4.9, st.hex, false);
-      spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 5.2, isTiger ? 0xff9b42 : 0xf6d58e);
-      hitEnemiesInCone(5.3, 1.15, 1.62, 0xf6d58e, true, true, { heavy: true });
+      spawnThrustVfx(p.x + Math.sin(p.facing - 0.16) * 0.5, p.y + 1.22, p.z + Math.cos(p.facing - 0.16) * 0.5, p.facing - 0.16, 4.9 + coilBonus, st.hex, false);
+      spawnThrustVfx(p.x + Math.sin(p.facing + 0.16) * 0.5, p.y + 1.22, p.z + Math.cos(p.facing + 0.16) * 0.5, p.facing + 0.16, 4.9 + coilBonus, st.hex, false);
+      spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 5.2 + coilBonus, isTiger ? 0xff9b42 : 0xf6d58e);
+      hitEnemiesInCone(5.3 + coilBonus, 1.15, 1.62, 0xf6d58e, true, true, { heavy: true });
       addCameraShake(0.24);
       addFovPunch(3.2);
     } else if (p.combo === 2) {
@@ -630,12 +750,13 @@ export function doAttack() {
         reverse: true,
         arcSpan: Math.PI * 1.32,
         accentColor: accentCol,
-        sparks: 10
+        sparks: 10,
+        isSweep: true
       });
     } else {
       // Piercing corkscrew Dragon-Lance thrust
       setAttackAnim('spear_thrust', cd, 0, 0);
-      hitEnemiesInCone(4.65, 0.76, 1.06, st.hex, true, true, { heavy: isTiger });
+      hitEnemiesInCone(4.65 + coilBonus, 0.76, 1.06, st.hex, true, true, { heavy: isTiger });
     }
     emitPrologueEvent('strike_hwando');
     return;
@@ -643,6 +764,7 @@ export function doAttack() {
 
   // Class 1: Joseon Hwando Saber — Rising Diagonal -> Backhand Reverse -> 360° Dragon Whirlwind -> Leaping Moon-Split X-Cross!
   const cd = (isFinisher ? 0.46 : 0.29) / st.speedMult;
+  const galeBonus = branch === 'hwando_gale' ? 0.85 : 0;
   const lunge = isFinisher ? 1.05 : 0.68;
   p.x += fx * lunge;
   p.z += fz * lunge;
@@ -652,7 +774,7 @@ export function doAttack() {
 
   if (isFinisher) {
     setAttackAnim('slash_fin', cd, 0, 0.52);
-    hitEnemiesInCone(3.65, 1.32, 1.58, 0xf6d58e, false, false, {
+    hitEnemiesInCone(3.65 + galeBonus, 1.32, 1.58, 0xf6d58e, false, false, {
       tiltZ: 1.46,
       reverse: false,
       arcSpan: Math.PI * 1.24,
@@ -661,19 +783,27 @@ export function doAttack() {
       life: 0.34
     });
     // Intersecting horizontal shock-crescent + ground fissure slam!
-    spawnSlashVfx(p.x + fx * 0.68, p.y + 1.16, p.z + fz * 0.68, p.facing, 3.45, st.hex, -0.22, true, {
+    spawnSlashVfx(p.x + fx * 0.68, p.y + 1.16, p.z + fz * 0.68, p.facing, 3.45 + galeBonus, st.hex, -0.22, true, {
       arcSpan: Math.PI * 1.34,
       accentColor: 0xfbbf24,
       sparks: 10,
       life: 0.32
     });
-    spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 4.1, isTiger ? 0xff7b33 : 0x7ee0c3);
+    if (branch === 'hwando_gale') {
+      spawnSlashVfx(p.x + fx * 1.25, p.y + 1.24, p.z + fz * 1.25, p.facing, 4.3, 0x7ee0c3, 0.12, false, {
+        arcSpan: Math.PI * 1.4,
+        accentColor: 0xf6d58e,
+        sparks: 12,
+        life: 0.36
+      });
+    }
+    spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 4.1 + galeBonus * 0.6, isTiger ? 0xff7b33 : 0x7ee0c3);
     addCameraShake(0.24);
     addFovPunch(3.1);
   } else if (p.combo === 3) {
     // Blue Dragon 3rd step: Flashy 360° Spinning Whirlwind Cut!
     setAttackAnim('slash3', cd, Math.PI * 2, 0.22);
-    hitEnemiesInCone(3.45, Math.PI, 1.24, st.hex, false, false, {
+    hitEnemiesInCone(3.45 + galeBonus, Math.PI, 1.24, st.hex, false, false, {
       tiltZ: 0.14,
       reverse: false,
       arcSpan: Math.PI * 1.88,
@@ -722,6 +852,7 @@ export function doUltimate() {
   const fz = Math.cos(p.facing);
   playSfx('ultimate');
   addCameraShake(0.68);
+  triggerGamepadRumble(1.0, 0.85, 360);
   flashScreen('rgba(251,191,36,0.52)', 0.52);
 
   if (wClass.ranged) {
@@ -932,7 +1063,7 @@ export function doSkill(idx) {
         dashCol,
         false,
         true,
-        { tiltZ: -0.22, reverse: false, arcSpan: Math.PI * 1.88, accentColor: dashAcc, sparks: 15, life: 0.36 }
+        { tiltZ: -0.22, reverse: false, arcSpan: Math.PI * 1.88, accentColor: dashAcc, sparks: 15, life: 0.36, isSweep: true }
       );
       addCameraShake(0.34);
       addFovPunch(3.6);

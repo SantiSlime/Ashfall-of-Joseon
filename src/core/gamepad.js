@@ -32,6 +32,24 @@ export function getGamepadName() {
   return padName;
 }
 
+export function triggerGamepadRumble(strong = 0.45, weak = 0.25, durationMs = 120) {
+  try {
+    const pad = readActiveGamepad();
+    const act = pad?.vibrationActuator;
+    if (!act || typeof act.playEffect !== 'function') return false;
+    const p = act.playEffect('dual-rumble', {
+      startDelay: 0,
+      duration: Math.max(20, Math.min(800, Math.round(durationMs))),
+      strongMagnitude: Math.max(0, Math.min(1, strong)),
+      weakMagnitude: Math.max(0, Math.min(1, weak))
+    });
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 export function setTrackedModalType(type) {
   if (MODAL_CYCLE.includes(type)) activeModalType = type;
 }

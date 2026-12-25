@@ -143,6 +143,58 @@ export const SKILL_TREE = [
   }
 ];
 
+// Mutually-Exclusive Active Weapon Mastery Branches (1 SP to unlock, freely toggleable once learned!)
+export const WEAPON_BRANCHES = {
+  hwando: [
+    {
+      id: 'hwando_gale',
+      name: 'Wind-Petal Echo',
+      kr: '풍화잔영',
+      seal: '풍',
+      desc: '3rd combo & finishers project a bonus Celadon crescent echo (+0.85m reach & +5 Qi per strike).'
+    },
+    {
+      id: 'hwando_exec',
+      name: 'Crimson Executioner',
+      kr: '적혈처단',
+      seal: '처',
+      desc: 'Posture-break Executions deal +35% damage & Crits/Executions immediately restore +25 Stamina.'
+    }
+  ],
+  jangchang: [
+    {
+      id: 'spear_coil',
+      name: 'Dragon-Coil Reach',
+      kr: '용권창술',
+      seal: '권',
+      desc: 'Spear thrusts extend +1.2m farther and inflict +35% bonus Posture damage through guards.'
+    },
+    {
+      id: 'spear_tempest',
+      name: 'Tempest Lifedrain',
+      kr: '폭풍흡기',
+      seal: '흡',
+      desc: 'Halberd sweeps & cyclone skills restore 6% Max HP on hit and stun non-boss foes briefly.'
+    }
+  ],
+  gakgung: [
+    {
+      id: 'bow_ricochet',
+      name: 'Starburst Volley',
+      kr: '성화폭발',
+      seal: '폭',
+      desc: 'Piercing & finisher arrows detonate on impact in a 3.2m Qi burst dealing 55% splash damage.'
+    },
+    {
+      id: 'bow_sniper',
+      name: 'Heart-Seeker Focus',
+      kr: '관통심안',
+      seal: '심',
+      desc: 'Piercing & finisher arrows gain +28% Crit Chance and grant +12 bonus Qi on target impact.'
+    }
+  ]
+};
+
 // 4 Hidden Jangseung Exploration Shrines across Joseon
 export const SHRINE_DEFS = [
   {

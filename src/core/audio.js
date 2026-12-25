@@ -1,6 +1,8 @@
 // Procedural Web Audio Synthesizer — Joseon martial, artisan & musical SFX (no external URLs)
 let audioCtx = null;
+let sfxBus = null;
 let muted = false;
+const volumes = { music: 0.7, sfx: 0.85, ambient: 0.7 };
 
 export function isMuted() {
   return muted;
@@ -11,27 +13,63 @@ export function toggleMute() {
   return muted;
 }
 
+export function setAudioVolumes(v = {}) {
+  if (typeof v.music === 'number' && !Number.isNaN(v.music)) {
+    volumes.music = Math.max(0, Math.min(1, v.music));
+  }
+  if (typeof v.sfx === 'number' && !Number.isNaN(v.sfx)) {
+    volumes.sfx = Math.max(0, Math.min(1, v.sfx));
+    if (sfxBus && audioCtx) {
+      sfxBus.gain.setTargetAtTime(volumes.sfx, audioCtx.currentTime, 0.03);
+    }
+  }
+  if (typeof v.ambient === 'number' && !Number.isNaN(v.ambient)) {
+    volumes.ambient = Math.max(0, Math.min(1, v.ambient));
+  }
+}
+
+export function getAudioVolumes() {
+  return { ...volumes };
+}
+
+export function getSfxGain() {
+  return volumes.sfx;
+}
+
+export function getMusicGain() {
+  return volumes.music;
+}
+
+export function getAmbientGain() {
+  return volumes.ambient;
+}
+
 export function ensureAudio() {
   if (muted) return null;
   if (!audioCtx) {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const AudioCtx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
     if (!AudioCtx) return null;
     audioCtx = new AudioCtx();
+    sfxBus = audioCtx.createGain();
+    sfxBus.gain.value = volumes.sfx;
+    sfxBus.connect(audioCtx.destination);
   }
   if (audioCtx.state === 'suspended') audioCtx.resume();
   return audioCtx;
 }
 
 export function playSfx(type) {
+  if (volumes.sfx <= 0.01) return;
   const ctx = ensureAudio();
   if (!ctx) return;
+  const out = sfxBus || ctx.destination;
   const now = ctx.currentTime;
 
   if (type === 'slash' || type === 'heavy_slash' || type === 'spear') {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.type = type === 'spear' ? 'triangle' : 'sawtooth';
     const startF = type === 'heavy_slash' ? 230 : type === 'spear' ? 480 : 340;
     const endF = type === 'heavy_slash' ? 58 : type === 'spear' ? 140 : 95;
@@ -47,7 +85,7 @@ export function playSfx(type) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(210, now);
     osc.frequency.exponentialRampToValueAtTime(620, now + 0.09);
@@ -62,7 +100,7 @@ export function playSfx(type) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(out);
       osc.type = 'sine';
       osc.frequency.setValueAtTime(f, now);
       osc.frequency.exponentialRampToValueAtTime(f * 0.96, now + 0.28);
@@ -77,7 +115,7 @@ export function playSfx(type) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(out);
       osc.type = 'sine';
       osc.frequency.setValueAtTime(f, now);
       gain.gain.setValueAtTime(0.13 / (idx + 1), now);
@@ -89,7 +127,7 @@ export function playSfx(type) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(type === 'crit' ? 260 : 165, now);
     osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
@@ -103,7 +141,7 @@ export function playSfx(type) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(out);
       osc.type = 'sine';
       osc.frequency.setValueAtTime(f, now + idx * 0.025);
       osc.frequency.exponentialRampToValueAtTime(f * 1.42, now + 0.24);
@@ -116,7 +154,7 @@ export function playSfx(type) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.type = 'sine';
     osc.frequency.setValueAtTime(type === 'shadowstep' ? 420 : 330, now);
     osc.frequency.exponentialRampToValueAtTime(type === 'shadowstep' ? 880 : 523.25, now + 0.16);
@@ -129,7 +167,7 @@ export function playSfx(type) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.type = 'sine';
     notes.forEach((n, i) => osc.frequency.setValueAtTime(n, now + i * 0.09));
     gain.gain.setValueAtTime(0.12, now);
@@ -140,7 +178,7 @@ export function playSfx(type) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(118, now);
     osc.frequency.exponentialRampToValueAtTime(34, now + 0.58);
@@ -152,7 +190,7 @@ export function playSfx(type) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.type = 'square';
     osc.frequency.setValueAtTime(98, now);
     osc.frequency.exponentialRampToValueAtTime(26, now + 0.32);
@@ -166,7 +204,7 @@ export function playSfx(type) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(out);
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(f, now);
       osc.frequency.exponentialRampToValueAtTime(f * 0.88, now + 0.16);
@@ -181,7 +219,7 @@ export function playSfx(type) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(out);
       osc.type = idx === 0 ? 'sawtooth' : 'sine';
       osc.frequency.setValueAtTime(f, now + idx * 0.03);
       osc.frequency.exponentialRampToValueAtTime(f * 1.03, now + 0.72);

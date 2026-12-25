@@ -8,8 +8,75 @@ import { RIVER_HALF_W, getTerrainHeight, isOnBridge, isOnDock, riverCenterX } fr
 export const worldColliders = []; // { type: 'circle', x, z, r } | { type: 'box', x, z, hx, hz, rot }
 export const worldBarriers = []; // { id, minStep, x, z, hx, hz, mesh, msg }
 
+const CELL_SIZE = 16;
+const spatialGrid = new Map();
+const _querySeen = new Set();
+const _queryBuf = [];
+
 let dungeonColliders = [];
 let dungeonBounds = { minX: -14, maxX: 14, minZ: -38, maxZ: 12 };
+
+function cellKey(cx, cz) {
+  return `${cx},${cz}`;
+}
+
+function indexCollider(c) {
+  let ex;
+  let ez;
+  if (c.type === 'circle') {
+    ex = c.r;
+    ez = c.r;
+  } else {
+    const ca = Math.abs(Math.cos(c.rot || 0));
+    const sa = Math.abs(Math.sin(c.rot || 0));
+    ex = c.hx * ca + c.hz * sa;
+    ez = c.hx * sa + c.hz * ca;
+  }
+  const minCx = Math.floor((c.x - ex) / CELL_SIZE);
+  const maxCx = Math.floor((c.x + ex) / CELL_SIZE);
+  const minCz = Math.floor((c.z - ez) / CELL_SIZE);
+  const maxCz = Math.floor((c.z + ez) / CELL_SIZE);
+  for (let cx = minCx; cx <= maxCx; cx++) {
+    for (let cz = minCz; cz <= maxCz; cz++) {
+      const k = cellKey(cx, cz);
+      let bucket = spatialGrid.get(k);
+      if (!bucket) {
+        bucket = [];
+        spatialGrid.set(k, bucket);
+      }
+      bucket.push(c);
+    }
+  }
+}
+
+export function querySpatialColliders(x, z, radius) {
+  _querySeen.clear();
+  _queryBuf.length = 0;
+  const pad = radius + 0.5;
+  const minCx = Math.floor((x - pad) / CELL_SIZE);
+  const maxCx = Math.floor((x + pad) / CELL_SIZE);
+  const minCz = Math.floor((z - pad) / CELL_SIZE);
+  const maxCz = Math.floor((z + pad) / CELL_SIZE);
+  for (let cx = minCx; cx <= maxCx; cx++) {
+    for (let cz = minCz; cz <= maxCz; cz++) {
+      const bucket = spatialGrid.get(cellKey(cx, cz));
+      if (!bucket) continue;
+      for (let i = 0; i < bucket.length; i++) {
+        const c = bucket[i];
+        if (!_querySeen.has(c)) {
+          _querySeen.add(c);
+          _queryBuf.push(c);
+        }
+      }
+    }
+  }
+  return _queryBuf;
+}
+
+export function clearStaticColliders() {
+  worldColliders.length = 0;
+  spatialGrid.clear();
+}
 
 export function setDungeonCollision(bounds, colliders) {
   dungeonBounds = bounds;
@@ -21,11 +88,15 @@ export function clearDungeonCollision() {
 }
 
 export function addCircleCol(x, z, r, when = null) {
-  worldColliders.push({ type: 'circle', x, z, r, when });
+  const c = { type: 'circle', x, z, r, when };
+  worldColliders.push(c);
+  indexCollider(c);
 }
 
 export function addBoxCol(x, z, hx, hz, rot = 0, when = null) {
-  worldColliders.push({ type: 'box', x, z, hx, hz, rot, when });
+  const c = { type: 'box', x, z, hx, hz, rot, when };
+  worldColliders.push(c);
+  indexCollider(c);
 }
 
 export function addBarrier(id, minStep, x, z, hx, hz, msg) {
@@ -115,7 +186,8 @@ export function resolveWorldCollision(entity, radius = 0.72, isPlayer = false) {
   z = Math.max(-WORLD_BOUND, Math.min(WORLD_BOUND, z));
 
   for (let iter = 0; iter < 3; iter++) {
-    const res = solveColliderList(x, z, radius, worldColliders);
+    const nearby = querySpatialColliders(x, z, radius);
+    const res = solveColliderList(x, z, radius, nearby);
     x = res.x;
     z = res.z;
 

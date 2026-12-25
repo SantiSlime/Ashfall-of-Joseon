@@ -406,6 +406,14 @@ export function updateAmbientNpcs(dt, player) {
       n.stridePhase += dt * (4.8 + (n.curSpeed / Math.max(1, n.speed)) * 3.2);
     }
 
+    // Distance LOD (>44m): preserve smooth 24h patrol movement while skipping fine joint/blink/cloth springs
+    if (distP > 44) {
+      n.y = getTerrainHeight(n.x, n.z);
+      n.rig.root.position.set(n.x, n.y, n.z);
+      n.rig.root.rotation.y = n.facing;
+      continue;
+    }
+
     const speedNorm = Math.min(1.1, n.curSpeed / Math.max(1.2, n.speed));
     const sw = Math.sin(n.stridePhase) * 0.56 * speedNorm;
     const isTalking = n.speechShowTimer > 0;

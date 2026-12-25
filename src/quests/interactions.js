@@ -82,6 +82,7 @@ export function getNearestInteraction() {
     if (it.type === 'clue' && state.clues.includes(it.id)) continue;
     if (it.type === 'shrine' && state.shrinesFound.includes(it.id)) continue;
     if (it.type === 'gather' && it.cd > 0) continue;
+    if (it.rainOnly && state.weather !== 'rain') continue;
     const d = Math.hypot(it.x - p.x, it.z - p.z);
     if (d < bestD) {
       bestD = d;
@@ -249,6 +250,18 @@ export function triggerInteraction() {
       startFishing();
     } else if (act.obj.kind === 'ore') {
       startMinigame('mine', { node: act.obj });
+    } else if (act.obj.kind === 'moon_lotus') {
+      act.obj.cd = 38;
+      act.obj.mesh.visible = false;
+      state.materials.mugwort = (state.materials.mugwort || 0) + 1;
+      state.materials.pearl = (state.materials.pearl || 0) + 1;
+      gainXp(36);
+      gainMasteryXp('herbalism', 45);
+      playSfx('shrine');
+      spawnBurstVfx(act.obj.x, state.player.y + 0.9, act.obj.z, 0xa5f3fc, 14);
+      toast('Rain Harvest! Plucked Moon-Lotus Bloom (+1 Ash-Bloom Mugwort & +1 Moonlight Pearl)!', '#a5f3fc');
+      emitPrologueEvent('gather_herb');
+      saveGame();
     } else {
       act.obj.cd = 18;
       act.obj.mesh.visible = false;

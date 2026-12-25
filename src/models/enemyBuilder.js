@@ -11,7 +11,10 @@ function getEnemyShadowMat() {
     color: 0x09070a,
     transparent: true,
     opacity: 0.54,
-    depthWrite: false
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
   });
   return enemyShadowMat;
 }

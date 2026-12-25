@@ -208,6 +208,7 @@ export function updateNpcs(dt, player) {
     const dx = player.x - n.x;
     const dz = player.z - n.z;
     const d = Math.hypot(dx, dz);
+    if (d > 44) continue;
     const angleToPlayer = Math.atan2(dx, dz);
 
     // Smooth shortest-arc body orientation when protagonist approaches

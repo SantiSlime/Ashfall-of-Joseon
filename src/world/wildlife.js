@@ -222,6 +222,22 @@ function createDeerMesh(hasAntlers = false) {
   bodyRoot.position.y = 0.84;
   grp.add(bodyRoot);
 
+  // Soft ground contact shadow blob so deer stay grounded even when dynamic shadow maps are disabled
+  const deerShadowMat = new THREE.MeshBasicMaterial({
+    map: TEX.glow,
+    color: 0x09070a,
+    transparent: true,
+    opacity: 0.48,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
+  });
+  const deerShadow = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 1.72), deerShadowMat);
+  deerShadow.rotation.x = -Math.PI / 2;
+  deerShadow.position.y = 0.035;
+  grp.add(deerShadow);
+
   // Sculpted graceful quadruped torso (LatheGeometry with defined chest, slender waist & muscular haunches!)
   const torsoPts = [
     new THREE.Vector2(0.01, -0.58),
@@ -462,18 +478,21 @@ export function updateWildlife(dt) {
     c.leftOuter.rotation.z = outerLag;
     c.rightOuter.rotation.z = -outerLag;
 
-    // Articulated Crane neck stabilization (counter-pitches wingbeat bob + scans Miryang River) & aerodynamic tail plumes!
-    if (c.neckPivot) {
-      c.neckPivot.rotation.x = THREE.MathUtils.lerp(
-        c.neckPivot.rotation.x,
-        -Math.cos(c.flapPhase) * 0.09 * (1 - glideMix * 0.65) - c.root.rotation.x * 0.45,
-        Math.min(1, dt * 8)
-      );
-      c.neckPivot.rotation.y = Math.sin(c.angle * 2.0 + c.glidePhase) * 0.16;
-    }
-    if (c.tailPivot) {
-      c.tailPivot.rotation.x = Math.sin(c.flapPhase - 0.5) * 0.14 + c.root.rotation.x * 0.55;
-      c.tailPivot.rotation.z = -c.root.rotation.z * 0.35;
+    // Articulated Crane neck stabilization & aerodynamic tail plumes (LOD skipped beyond 65m)
+    const distC = Math.hypot(p.x - x, p.z - z);
+    if (distC <= 65) {
+      if (c.neckPivot) {
+        c.neckPivot.rotation.x = THREE.MathUtils.lerp(
+          c.neckPivot.rotation.x,
+          -Math.cos(c.flapPhase) * 0.09 * (1 - glideMix * 0.65) - c.root.rotation.x * 0.45,
+          Math.min(1, dt * 8)
+        );
+        c.neckPivot.rotation.y = Math.sin(c.angle * 2.0 + c.glidePhase) * 0.16;
+      }
+      if (c.tailPivot) {
+        c.tailPivot.rotation.x = Math.sin(c.flapPhase - 0.5) * 0.14 + c.root.rotation.x * 0.55;
+        c.tailPivot.rotation.z = -c.root.rotation.z * 0.35;
+      }
     }
     void prevX;
     void prevZ;
@@ -483,6 +502,35 @@ export function updateWildlife(dt) {
   for (const d of deerList) {
     d.animT += dt;
     const distP = Math.hypot(p.x - d.x, p.z - d.z);
+    if (distP > 48) {
+      // Distant LOD: coarse grazing patrol position only, skip fine leg/neck/ear micro-lerps
+      const dx = d.tx - d.x;
+      const dz = d.tz - d.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.65) {
+        const yaw = Math.atan2(dx, dz);
+        d.facing = lerpAngle(d.facing, yaw, Math.min(1, dt * 4));
+        const stepped = clampDeerDryPos(
+          d.x + Math.sin(d.facing) * 1.45 * dt,
+          d.z + Math.cos(d.facing) * 1.45 * dt,
+          d.homeX
+        );
+        d.x = stepped.x;
+        d.z = stepped.z;
+      } else {
+        d.wait -= dt;
+        if (d.wait <= 0) {
+          d.wait = 4.5 + Math.random() * 5.5;
+          const safe = clampDeerDryPos(d.homeX + (Math.random() - 0.5) * 15, d.homeZ + (Math.random() - 0.5) * 15, d.homeX);
+          d.tx = safe.x;
+          d.tz = safe.z;
+        }
+      }
+      d.root.position.set(d.x, getGroundHeight(d.x, d.z), d.z);
+      d.root.rotation.y = d.facing;
+      continue;
+    }
+
     if (distP < 7.2) {
       const away = Math.atan2(d.x - p.x, d.z - p.z);
       const safe = clampDeerDryPos(d.x + Math.sin(away) * 9.5, d.z + Math.cos(away) * 9.5, d.homeX);

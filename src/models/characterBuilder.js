@@ -15,7 +15,10 @@ function getContactShadowMat() {
     color: 0x09070a,
     transparent: true,
     opacity: 0.54,
-    depthWrite: false
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
   });
   return sharedContactShadowMat;
 }
@@ -1343,6 +1346,37 @@ export function createPlayerRig() {
   playerRig.root.add(relicAuraGroup);
   playerRig.relicAuraGroup = relicAuraGroup;
 
+  // 3D Gear-Tier Spirit-Talisman Crystal hovering beside waist (manifests for Rare / Masterwork / Relic talismans!)
+  const talismanOrb = new THREE.Group();
+  talismanOrb.position.set(0.56, 1.06, -0.14);
+  const talCoreMat = new THREE.MeshStandardMaterial({
+    color: 0x60a5fa,
+    emissive: 0x3b82f6,
+    emissiveIntensity: 0.78,
+    metalness: 0.35,
+    roughness: 0.18
+  });
+  const talCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), talCoreMat);
+  const talRingMat = new THREE.MeshBasicMaterial({ color: 0xf6d58e, transparent: true, opacity: 0.8 });
+  const talRing = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.014, 6, 18), talRingMat);
+  talRing.rotation.x = Math.PI * 0.35;
+  const talHaloMat = new THREE.SpriteMaterial({
+    map: TEX.glow,
+    color: 0x60a5fa,
+    transparent: true,
+    opacity: 0.58,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const talHalo = new THREE.Sprite(talHaloMat);
+  talHalo.scale.set(0.58, 0.58, 1);
+  talismanOrb.add(talCore, talRing, talHalo);
+  talismanOrb.visible = false;
+  playerRig.root.add(talismanOrb);
+  playerRig.talismanOrb = talismanOrb;
+  playerRig.talismanCoreMat = talCoreMat;
+  playerRig.talismanHaloMat = talHaloMat;
+
   // Sculpted Target Lock-On Reticle Ring with 4 Cardinal Joseon Diamonds (oriented in XY plane with rotation.x = -PI/2 so rotation.z spins flat on ground)
   const lockRing = new THREE.Group();
   lockRing.rotation.x = -Math.PI / 2;
@@ -1371,6 +1405,7 @@ export function updatePlayerAppearance() {
   const eq = state.equipped;
   const wRar = eq.weapon?.rarity || 'common';
   const aRar = eq.armor?.rarity || 'common';
+  const tRar = eq.talisman?.rarity || 'common';
   const temper = eq.weapon?.temper || 0;
   const wClass = getEquippedWeaponClass().id;
 
@@ -1383,7 +1418,7 @@ export function updatePlayerAppearance() {
     wm.quiver.visible = wClass === 'gakgung';
   }
 
-  // Show riveted Dujeonggap scale shoulder pauldrons when equipped with Uncommon+ armor!
+  // Show riveted Dujeonggap scale shoulder pauldrons when equipped with Uncommon+ armor (enhanced sheen & glow at higher tiers!)
   if (cachedPlayerRig.armorPauldrons) {
     const showArmor = aRar !== 'common';
     cachedPlayerRig.armorPauldrons.visible = showArmor;
@@ -1391,6 +1426,22 @@ export function updatePlayerAppearance() {
       const tint =
         aRar === 'relic' ? 0xf6d58e : aRar === 'masterwork' ? 0xd9b8ff : aRar === 'rare' ? 0x8ec5fc : 0xa3d9c5;
       cachedPlayerRig.armorScaleMat.color.setHex(tint);
+      cachedPlayerRig.armorScaleMat.emissive.setHex(aRar === 'relic' ? 0xd99b26 : aRar === 'masterwork' ? 0x7e22ce : aRar === 'rare' ? 0x1d4ed8 : 0x000000);
+      cachedPlayerRig.armorScaleMat.emissiveIntensity = aRar === 'relic' ? 0.36 : aRar === 'masterwork' ? 0.24 : aRar === 'rare' ? 0.14 : 0;
+      cachedPlayerRig.armorScaleMat.metalness = aRar === 'relic' ? 0.85 : aRar === 'masterwork' ? 0.72 : 0.56;
+    }
+  }
+
+  // Luminous Spirit-Talisman Crystal manifests beside waist for Rare / Masterwork / Relic talismans
+  if (cachedPlayerRig.talismanOrb) {
+    const showTal = tRar === 'rare' || tRar === 'masterwork' || tRar === 'relic';
+    cachedPlayerRig.talismanOrb.visible = showTal;
+    if (showTal) {
+      const tHex = tRar === 'relic' ? 0xfbbf24 : tRar === 'masterwork' ? 0xc084fc : 0x60a5fa;
+      cachedPlayerRig.talismanCoreMat.color.setHex(tHex);
+      cachedPlayerRig.talismanCoreMat.emissive.setHex(tHex);
+      cachedPlayerRig.talismanCoreMat.emissiveIntensity = tRar === 'relic' ? 1.15 : tRar === 'masterwork' ? 0.9 : 0.68;
+      cachedPlayerRig.talismanHaloMat.color.setHex(tHex);
     }
   }
 

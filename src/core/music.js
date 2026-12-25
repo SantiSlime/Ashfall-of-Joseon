@@ -1,4 +1,4 @@
-import { ensureAudio, isMuted } from './audio.js';
+import { ensureAudio, getMusicGain, isMuted } from './audio.js';
 import { state } from './state.js';
 
 // Generative Korean Traditional Web Audio Soundtrack
@@ -17,6 +17,9 @@ export function startMusic() {
 }
 
 function playGayageum(ctx, freq, vol = 0.045, dur = 1.1) {
+  const mv = getMusicGain();
+  if (mv <= 0.01) return;
+  const effVol = Math.max(0.001, vol * mv * 1.42);
   const now = ctx.currentTime;
   const osc = ctx.createOscillator();
   const overtone = ctx.createOscillator();
@@ -37,7 +40,7 @@ function playGayageum(ctx, freq, vol = 0.045, dur = 1.1) {
   filter.frequency.exponentialRampToValueAtTime(480, now + dur);
 
   gain.gain.setValueAtTime(0.001, now);
-  gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+  gain.gain.linearRampToValueAtTime(effVol, now + 0.015);
   gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
 
   osc.connect(filter);
@@ -52,6 +55,9 @@ function playGayageum(ctx, freq, vol = 0.045, dur = 1.1) {
 }
 
 function playDaegeum(ctx, freq, vol = 0.032, dur = 1.9) {
+  const mv = getMusicGain();
+  if (mv <= 0.01) return;
+  const effVol = Math.max(0.001, vol * mv * 1.42);
   const now = ctx.currentTime;
   const osc = ctx.createOscillator();
   const vib = ctx.createOscillator();
@@ -68,8 +74,8 @@ function playDaegeum(ctx, freq, vol = 0.032, dur = 1.9) {
   vibGain.connect(osc.frequency);
 
   gain.gain.setValueAtTime(0.0008, now);
-  gain.gain.linearRampToValueAtTime(vol, now + 0.35);
-  gain.gain.linearRampToValueAtTime(vol * 0.75, now + dur * 0.72);
+  gain.gain.linearRampToValueAtTime(effVol, now + 0.35);
+  gain.gain.linearRampToValueAtTime(effVol * 0.75, now + dur * 0.72);
   gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
 
   osc.connect(gain);
@@ -82,6 +88,9 @@ function playDaegeum(ctx, freq, vol = 0.032, dur = 1.9) {
 }
 
 function playJanggu(ctx, isAccent) {
+  const mv = getMusicGain();
+  if (mv <= 0.01) return;
+  const scale = mv * 1.42;
   const now = ctx.currentTime;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -93,7 +102,7 @@ function playJanggu(ctx, isAccent) {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(104, now);
     osc.frequency.exponentialRampToValueAtTime(44, now + 0.18);
-    gain.gain.setValueAtTime(0.095, now);
+    gain.gain.setValueAtTime(Math.max(0.001, 0.095 * scale), now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
     osc.start(now);
     osc.stop(now + 0.24);
@@ -102,7 +111,7 @@ function playJanggu(ctx, isAccent) {
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(340, now);
     osc.frequency.exponentialRampToValueAtTime(160, now + 0.06);
-    gain.gain.setValueAtTime(0.045, now);
+    gain.gain.setValueAtTime(Math.max(0.001, 0.045 * scale), now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
     osc.start(now);
     osc.stop(now + 0.09);
@@ -110,7 +119,7 @@ function playJanggu(ctx, isAccent) {
 }
 
 export function updateMusic(dt, inCombat) {
-  if (!musicActive || !state.started || isMuted()) return;
+  if (!musicActive || !state.started || isMuted() || getMusicGain() <= 0.01) return;
   const ctx = ensureAudio();
   if (!ctx || ctx.state !== 'running') return;
 
