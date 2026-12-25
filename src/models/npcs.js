@@ -10,7 +10,7 @@ import { getFollowingCompanionId } from './companionFollower.js';
 export const npcs = [];
 
 export function spawnNpc(def) {
-  const rig = createJoseonCharacter(def.look);
+  const rig = createJoseonCharacter({ ...def.look, lowDetail: !def.isStory });
   const y = getTerrainHeight(def.x, def.z);
   rig.root.position.set(def.x, y, def.z);
   rig.root.rotation.y = def.rot || 0;

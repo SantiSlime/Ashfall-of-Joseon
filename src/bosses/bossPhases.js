@@ -1,5 +1,6 @@
 import { playSfx } from '../core/audio.js';
 import { addCameraShake, flashScreen, spawnBurstVfx } from '../combat/vfx.js';
+import { getEnemyRingMat } from '../models/enemyBuilder.js';
 import { toast } from '../ui/notifications.js';
 import { spawnBossHazard } from './hazards.js';
 
@@ -31,7 +32,7 @@ export function checkBossPhaseTransition(e, onSummonUrns = null) {
     e.posture = 0;
     e.aiState = 'phase_roar';
     e.stateTimer = 1.5;
-    e.rig.auraRing.material.color.setHex(0xef4444);
+    e.rig.auraRing.material = getEnemyRingMat('aura_red');
     playSfx('roar');
     addCameraShake(0.9);
     flashScreen('rgba(200,59,50,0.6)', 0.6);

@@ -247,7 +247,7 @@
         </div>
         <div id="sparring-hud" class="lacquer-panel">
           <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:8px;">
-            <span class="font-cinzel" style="font-size:10.5px; color:var(--jade-bright); font-weight:700; letter-spacing:0.08em;">⚔️ MARTIAL SPARRING TRIAL</span>
+            <span id="sparring-title" class="font-cinzel" style="font-size:10.5px; color:var(--jade-bright); font-weight:700; letter-spacing:0.08em;">⚔️ MARTIAL SPARRING TRIAL</span>
             <span style="display:inline-flex; align-items:center; gap:6px;">
               <strong id="sparring-timer" class="font-cinzel" style="font-size:11.5px; color:var(--gold-bright);">30.0s</strong>
               <button id="btn-stop-sparring" class="gilded-btn font-cinzel" style="padding:2px 7px; border-radius:5px; font-size:9px;">END</button>
@@ -255,6 +255,22 @@
           </div>
           <div id="sparring-metrics" class="sparring-metrics font-cinzel"></div>
         </div>
+      </div>
+
+      <!-- FLOATING JOSEON MARTIAL COMBO RANK METER (연격 · COMBO) -->
+      <div id="combo-hud" class="lacquer-panel" style="display:none;">
+        <div class="combo-head">
+          <span id="combo-grade" class="font-cinzel combo-grade">C</span>
+          <div class="combo-meta">
+            <div class="combo-hits-line">
+              <strong id="combo-hits" class="font-cinzel">0</strong>
+              <span class="font-cinzel combo-lbl">HITS</span>
+            </div>
+            <div id="combo-rank-kr" class="font-kr combo-kr">기세 · MOMENTUM</div>
+          </div>
+        </div>
+        <div class="combo-decay-track"><div id="combo-decay-fill" class="combo-decay-fill" style="width:100%"></div></div>
+        <div id="combo-bonus" class="font-cinzel combo-bonus">+15% QI · +10% GOLD</div>
       </div>
 
       <div class="top-right-wrap hud-interactive">
@@ -336,11 +352,38 @@
     </div>
   </div>
 
-  <!-- PHOTO MODE EXIT PILL -->
+  <!-- PHOTO MODE EXIT PILL & INTERACTIVE PHOTO STUDIO BAR -->
   <button id="btn-photo-exit" class="vermilion-btn font-cinzel" style="display:none; align-items:center; gap:7px;">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff8ea" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5C4 7.4 4.9 6.5 6 6.5H8.5L10 4.5H14L15.5 6.5H18C19.1 6.5 20 7.4 20 8.5V17.5C20 18.6 19.1 19.5 18 19.5H6C4.9 19.5 4 18.6 4 17.5V8.5Z"/><circle cx="12" cy="13" r="3.2"/></svg>
     <span>EXIT PHOTO MODE (P)</span>
   </button>
+  <button id="btn-photo-show-ui" class="lacquer-panel font-cinzel" style="display:none;" title="Restore Photo Studio Controls">SHOW STUDIO</button>
+  <div id="photo-studio-bar" class="lacquer-panel" style="display:none;">
+    <div class="photo-studio-row">
+      <div class="photo-ctrl">
+        <span class="font-cinzel photo-lbl">TIME <strong id="photo-time-val">08:30</strong></span>
+        <input id="photo-time" class="photo-slider" type="range" min="0" max="23.75" step="0.25" value="8.5" />
+      </div>
+      <div class="photo-ctrl">
+        <span class="font-cinzel photo-lbl">FOV <strong id="photo-fov-val">46°</strong></span>
+        <input id="photo-fov" class="photo-slider" type="range" min="34" max="74" step="1" value="46" />
+      </div>
+      <button id="btn-photo-hide-ui" class="gilded-btn font-cinzel photo-pill" title="Hide Studio Bar for Clean Screenshot">HIDE UI</button>
+    </div>
+    <div class="photo-studio-row">
+      <div id="photo-weather-pills" class="photo-pill-group">
+        <button class="gilded-btn font-cinzel photo-pill" data-weather="clear">☀ Clear</button>
+        <button class="gilded-btn font-cinzel photo-pill" data-weather="rain">🌧 Rain</button>
+        <button class="gilded-btn font-cinzel photo-pill" data-weather="autumn">🍁 Autumn</button>
+        <button class="gilded-btn font-cinzel photo-pill" data-weather="ashstorm">🔥 Ash</button>
+      </div>
+      <div id="photo-filter-pills" class="photo-pill-group">
+        <button class="gilded-btn font-cinzel photo-pill" data-filter="natural">Natural</button>
+        <button class="gilded-btn font-cinzel photo-pill" data-filter="golden">황혼 Golden</button>
+        <button class="gilded-btn font-cinzel photo-pill" data-filter="sumukhwa">수묵화 Ink</button>
+      </div>
+    </div>
+  </div>
 
   <!-- DEDICATED FLOATING CONTEXT INTERACT PILL (Completely separated from Combat Controls!) -->
   <button id="btn-interact" class="vermilion-btn context-glow interact-pill" style="display:none;">

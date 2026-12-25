@@ -164,7 +164,10 @@ export function getInkOutlineMaterial(thickness = 0.018, colorHex = 0x1a1311) {
 }
 
 function createClothInkOutlineMaterial(clothHandle, thickness = 0.017, colorHex = 0x191210) {
-  return new THREE.ShaderMaterial({
+  const key = `${thickness.toFixed(4)}_${colorHex}`;
+  if (!clothHandle._outlineCache) clothHandle._outlineCache = new Map();
+  if (clothHandle._outlineCache.has(key)) return clothHandle._outlineCache.get(key);
+  const mat = new THREE.ShaderMaterial({
     uniforms: {
       uThickness: { value: thickness },
       uColor: { value: new THREE.Color(colorHex) },
@@ -198,6 +201,8 @@ function createClothInkOutlineMaterial(clothHandle, thickness = 0.017, colorHex 
     side: THREE.BackSide,
     depthWrite: true
   });
+  clothHandle._outlineCache.set(key, mat);
+  return mat;
 }
 
 /**

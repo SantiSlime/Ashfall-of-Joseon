@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { applyAnimeStylize, attachInkOutline } from '../../core/animeShader.js';
 import { applyClothFlow } from '../../core/clothPhysics.js';
+import { getSharedMaterial } from '../../core/materialPool.js';
 import { nightLights, overworldGroup, windowMats } from '../../core/scene.js';
 import { addBoxCol, addCircleCol } from '../collision.js';
 import { mergeStaticGroupByMaterial } from '../geoMerge.js';
@@ -91,7 +92,8 @@ export function addRisingSmoke(parent, x, y, z, colorHex = 0xe8e4dc, count = 4, 
 }
 
 export function makeGlowHalo(colorHex, size = 1.8, opacity = 0.58) {
-  const sp = new THREE.Sprite(
+  const opKey = Math.round(opacity * 100);
+  const mat = getSharedMaterial(`sprite_glow_${colorHex}_${opKey}`, () =>
     new THREE.SpriteMaterial({
       map: TEX.glow,
       color: colorHex,
@@ -101,14 +103,17 @@ export function makeGlowHalo(colorHex, size = 1.8, opacity = 0.58) {
       depthWrite: false
     })
   );
+  const sp = new THREE.Sprite(mat);
   sp.scale.set(size, size, 1);
   return sp;
 }
 
 export function createSculptedSpiritFlame(colorHex, scale = 1.0) {
   const grp = new THREE.Group();
-  const outerMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9 });
-  const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
+  const outerMat = getSharedMaterial(`flame_outer_${colorHex}`, () =>
+    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9 })
+  );
+  const coreMat = getSharedMaterial('flame_core', () => new THREE.MeshBasicMaterial({ color: 0xfff8dc }));
   const mainPts = [
     new THREE.Vector2(0.01, 0),
     new THREE.Vector2(0.16, 0.08),
@@ -137,7 +142,7 @@ export function createSculptedSpiritFlame(colorHex, scale = 1.0) {
 export function createHangingJoseonLantern(silkHex, glowHex, tasselHex) {
   const grp = new THREE.Group();
   const { darkWoodLantern, goldTrimMat } = getHanokMats();
-  const silk = new THREE.MeshBasicMaterial({ color: silkHex });
+  const silk = getSharedMaterial(`lantern_silk_${silkHex}`, () => new THREE.MeshBasicMaterial({ color: silkHex }));
   // Curved hexagonal lantern roof cap
   const roof = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.16, 6), darkWoodLantern);
   roof.position.y = 0.24;
@@ -155,7 +160,7 @@ export function createHangingJoseonLantern(silkHex, glowHex, tasselHex) {
   collarBot.position.y = -0.19;
   const tassel = new THREE.Mesh(
     new THREE.ConeGeometry(0.055, 0.28, 6),
-    new THREE.MeshStandardMaterial({ color: tasselHex, roughness: 0.78 })
+    getSharedMaterial(`lantern_tassel_${tasselHex}`, () => new THREE.MeshStandardMaterial({ color: tasselHex, roughness: 0.78 }))
   );
   tassel.position.y = -0.34;
   const halo = makeGlowHalo(glowHex, 2.25, 0.56);
@@ -522,8 +527,14 @@ export function addHanok(x, z, w, d, h, rot = 0, isPalace = false, parent = over
     cord.position.y = -0.16;
     const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.045, 10), ridgeMat);
     capTop.position.y = -0.32;
-    const lanTop = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.24, 12), new THREE.MeshBasicMaterial({ color: 0xe64539 }));
-    const lanBot = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.24, 12), new THREE.MeshBasicMaterial({ color: 0x2665a0 }));
+    const lanTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.15, 0.17, 0.24, 12),
+      getSharedMaterial('eave_lantern_red', () => new THREE.MeshBasicMaterial({ color: 0xe64539 }))
+    );
+    const lanBot = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.17, 0.14, 0.24, 12),
+      getSharedMaterial('eave_lantern_blue', () => new THREE.MeshBasicMaterial({ color: 0x2665a0 }))
+    );
     lanTop.position.y = -0.45;
     lanBot.position.y = -0.68;
     const capBot = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.04, 10), ridgeMat);
@@ -668,8 +679,8 @@ export function addJangseung(x, z, rot = 0, parent = overworldGroup) {
   nose.position.set(0, 2.38, 0.31);
   const brow = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.075, 0.11), hatMat);
   brow.position.set(0, 2.66, 0.27);
-  const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
-  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x141010 });
+  const eyeWhiteMat = getSharedMaterial('jangseung_eye_white', () => new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+  const pupilMat = getSharedMaterial('jangseung_pupil', () => new THREE.MeshBasicMaterial({ color: 0x141010 }));
   for (const sx of [-0.12, 0.12]) {
     const eyeRing = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.05, 10), eyeWhiteMat);
     eyeRing.rotation.x = Math.PI / 2;
@@ -730,14 +741,18 @@ export function addHiddenShrine(def, parent = overworldGroup) {
   orbGrp.userData.dynamic = true;
   const pearl = new THREE.Mesh(
     new THREE.SphereGeometry(0.24, 14, 12),
-    applyAnimeStylize(
-      new THREE.MeshStandardMaterial({ color: 0x7ee0c3, emissive: 0x3ba88c, emissiveIntensity: 0.85, roughness: 0.15, metalness: 0.25 }),
-      { rimStrength: 0.55, celBlend: 0.3 }
+    getSharedMaterial('shrine_celadon_pearl', () =>
+      applyAnimeStylize(
+        new THREE.MeshStandardMaterial({ color: 0x7ee0c3, emissive: 0x3ba88c, emissiveIntensity: 0.85, roughness: 0.15, metalness: 0.25 }),
+        { rimStrength: 0.55, celBlend: 0.3 }
+      )
     )
   );
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(0.42, 0.036, 8, 22),
-    applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xf6d58e, metalness: 0.82, roughness: 0.2 }), { rimStrength: 0.52 })
+    getSharedMaterial('shrine_gold_ring', () =>
+      applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xf6d58e, metalness: 0.82, roughness: 0.2 }), { rimStrength: 0.52 })
+    )
   );
   ring.rotation.x = 0.55;
   orbGrp.add(pearl, ring);
@@ -780,13 +795,17 @@ export function addDungeonPortal(def, parent = overworldGroup) {
 
   const vortex = new THREE.Mesh(
     new THREE.TorusGeometry(1.08, 0.14, 12, 28),
-    new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.92 })
+    getSharedMaterial(`portal_vortex_${def.color}`, () =>
+      new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.92 })
+    )
   );
   vortex.position.y = 1.9;
   vortex.userData.dynamic = true;
   const core = new THREE.Mesh(
     new THREE.CircleGeometry(0.98, 24),
-    new THREE.MeshBasicMaterial({ color: def.color, side: THREE.DoubleSide, transparent: true, opacity: 0.36 })
+    getSharedMaterial(`portal_core_${def.color}`, () =>
+      new THREE.MeshBasicMaterial({ color: def.color, side: THREE.DoubleSide, transparent: true, opacity: 0.36 })
+    )
   );
   core.position.y = 1.9;
   core.userData.dynamic = true;

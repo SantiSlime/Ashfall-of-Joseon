@@ -1,0 +1,411 @@
+import { fillRoundRect, makeCanvasPair, makeGlowSpriteTex, makeRng } from './core.js';
+
+export function buildOrganicTextures() {
+  // 9. Woven Joseon Silk & Ramie Hanbok Cloth with Gureum-mun Cloud & Lotus Brocade Damask
+  const clothPair = makeCanvasPair(
+    256,
+    (g, b, s) => {
+      g.fillStyle = '#ece8e0';
+      g.fillRect(0, 0, s, s);
+      b.fillStyle = '#808080';
+      b.fillRect(0, 0, s, s);
+      // Fine warp/weft silk threads + subtle diagonal damask twill
+      for (let i = 0; i < s; i += 3) {
+        g.fillStyle = i % 6 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.07)';
+        g.fillRect(i, 0, 1.4, s);
+        g.fillRect(0, i, s, 1.4);
+        b.fillStyle = i % 6 === 0 ? '#a8a8a8' : '#666666';
+        b.fillRect(i, 0, 1.4, s);
+        b.fillRect(0, i, s, 1.4);
+      }
+      g.strokeStyle = 'rgba(255,255,255,0.06)';
+      g.lineWidth = 1;
+      for (let d = -s; d < s * 2; d += 12) {
+        g.beginPath();
+        g.moveTo(d, 0);
+        g.lineTo(d - s, s);
+        g.stroke();
+      }
+      // Delicate Joseon Gureum-mun (auspicious cloud & 6-petal lotus medallion) woven damask
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 4; col++) {
+          const cx = col * 64 + (row % 2 === 1 ? 32 : 0) + 16;
+          const cy = row * 64 + 32;
+          for (const ox of [cx, cx - s, cx + s]) {
+            // Outer delicate ring
+            g.strokeStyle = 'rgba(255,255,255,0.16)';
+            g.lineWidth = 1.6;
+            b.strokeStyle = '#c8c8c8';
+            b.lineWidth = 1.8;
+            g.beginPath();
+            g.arc(ox, cy, 17, 0, Math.PI * 2);
+            g.stroke();
+            b.beginPath();
+            b.arc(ox, cy, 17, 0, Math.PI * 2);
+            b.stroke();
+            // 6 lotus petals inside medallion
+            for (let p = 0; p < 6; p++) {
+              const ang = (p / 6) * Math.PI * 2;
+              const px = ox + Math.cos(ang) * 7.5;
+              const py = cy + Math.sin(ang) * 7.5;
+              g.fillStyle = 'rgba(255,252,244,0.12)';
+              g.beginPath();
+              g.arc(px, py, 4.4, 0, Math.PI * 2);
+              g.fill();
+              b.fillStyle = '#bababa';
+              b.beginPath();
+              b.arc(px, py, 4.2, 0, Math.PI * 2);
+              b.fill();
+            }
+            // Subtle cloud-scroll curls flanking each medallion
+            g.strokeStyle = 'rgba(255,255,255,0.12)';
+            g.lineWidth = 1.3;
+            g.beginPath();
+            g.arc(ox + 22, cy - 8, 5, Math.PI * 0.2, Math.PI * 1.65);
+            g.stroke();
+            g.beginPath();
+            g.arc(ox - 22, cy + 8, 5, Math.PI * 1.2, Math.PI * 2.65);
+            g.stroke();
+          }
+        }
+      }
+    },
+    3,
+    3,
+    { strength: 1.75, minR: 0.50, maxR: 0.86 }
+  );
+
+  // 10. Joseon Mountain Tiger Striped Fur Texture (organic tawny fur + dark stripes)
+  const tigerFurPair = makeCanvasPair(
+    256,
+    (g, b, s) => {
+      const rng = makeRng(909);
+      const gr = g.createLinearGradient(0, 0, 0, s);
+      gr.addColorStop(0, '#c86d28');
+      gr.addColorStop(0.65, '#df8838');
+      gr.addColorStop(1, '#ecd6b4');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, s, s);
+      b.fillStyle = '#808080';
+      b.fillRect(0, 0, s, s);
+
+      // Organic jagged dark tiger stripes
+      for (let x = 14; x < s; x += 28) {
+        g.strokeStyle = '#1b110c';
+        g.lineWidth = 7 + rng() * 5;
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.quadraticCurveTo(x + (rng() - 0.5) * 18, s * 0.45, x + (rng() - 0.5) * 14, s * 0.85);
+        g.stroke();
+      }
+      // Fine hair strokes
+      for (let i = 0; i < 1200; i++) {
+        const x = rng() * s;
+        const y = rng() * s;
+        g.fillStyle = i % 2 ? 'rgba(255,220,170,0.16)' : 'rgba(24,14,8,0.18)';
+        g.fillRect(x, y, 2, 7);
+        b.fillStyle = i % 2 ? '#a8a8a8' : '#585858';
+        b.fillRect(x, y, 2, 7);
+      }
+    },
+    1,
+    1,
+    { strength: 1.8, minR: 0.72, maxR: 0.94 }
+  );
+
+
+  // 13. Painted Kohaku/Sanke River Koi Calico Scale Texture (pearl white + vermilion saddles + sumi spots)
+  const koiCalicoPair = makeCanvasPair(
+    256,
+    (g, b, s) => {
+      const rng = makeRng(1313);
+      // Pearlescent ivory carp body
+      const gr = g.createLinearGradient(0, 0, 0, s);
+      gr.addColorStop(0, '#fff9ee');
+      gr.addColorStop(0.5, '#f6ebd4');
+      gr.addColorStop(1, '#fffaf2');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, s, s);
+      b.fillStyle = '#808080';
+      b.fillRect(0, 0, s, s);
+
+      // Vibrant vermilion-orange Kohaku dorsal blotches
+      g.fillStyle = '#eb4b1f';
+      const blotches = [
+        [s * 0.28, s * 0.28, 44, 30, 0.25],
+        [s * 0.62, s * 0.42, 52, 34, -0.18],
+        [s * 0.44, s * 0.72, 38, 28, 0.14],
+        [s * 0.84, s * 0.24, 28, 22, -0.22]
+      ];
+      for (const [cx, cy, rx, ry, rot] of blotches) {
+        g.beginPath();
+        g.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2);
+        g.fill();
+      }
+      // Deep sumi-ink Sanke spots
+      g.fillStyle = '#1b1716';
+      for (let i = 0; i < 6; i++) {
+        g.beginPath();
+        g.ellipse(24 + rng() * (s - 48), 24 + rng() * (s - 48), 9 + rng() * 8, 7 + rng() * 6, rng() * 3, 0, Math.PI * 2);
+        g.fill();
+      }
+      // Delicate translucent overlapping anime fish scales
+      g.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+      g.lineWidth = 1.4;
+      b.strokeStyle = '#bcbcbc';
+      b.lineWidth = 1.6;
+      for (let y = 0; y < s; y += 14) {
+        const off = ((y / 14) % 2) * 8;
+        for (let x = -8; x < s + 16; x += 16) {
+          g.beginPath();
+          g.arc(x + off, y, 8, 0, Math.PI);
+          g.stroke();
+          b.beginPath();
+          b.arc(x + off, y, 8, 0, Math.PI);
+          b.stroke();
+        }
+      }
+    },
+    1,
+    1,
+    { strength: 1.4, minR: 0.18, maxR: 0.42 }
+  );
+
+  // 14. Layered Snowy Crane Plumage Texture
+  const craneFeatherPair = makeCanvasPair(
+    256,
+    (g, b, s) => {
+      const gr = g.createLinearGradient(0, 0, 0, s);
+      gr.addColorStop(0, '#ffffff');
+      gr.addColorStop(0.75, '#eef3f7');
+      gr.addColorStop(1, '#dce5ee');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, s, s);
+      b.fillStyle = '#888888';
+      b.fillRect(0, 0, s, s);
+
+      for (let y = 0; y < s; y += 16) {
+        const off = ((y / 16) % 2) * 10;
+        for (let x = -10; x < s + 20; x += 20) {
+          g.strokeStyle = 'rgba(130, 154, 178, 0.28)';
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.arc(x + off, y, 10, 0.1 * Math.PI, 0.9 * Math.PI);
+          g.stroke();
+          b.strokeStyle = '#bababa';
+          b.lineWidth = 1.8;
+          b.beginPath();
+          b.arc(x + off, y, 10, 0.1 * Math.PI, 0.9 * Math.PI);
+          b.stroke();
+        }
+      }
+    },
+    1,
+    1,
+    { strength: 1.3, minR: 0.56, maxR: 0.84 }
+  );
+
+  // 15. Korean Mountain Roe Deer Tawny Dappled Fur Texture
+  const deerCoatPair = makeCanvasPair(
+    256,
+    (g, b, s) => {
+      const rng = makeRng(1515);
+      const gr = g.createLinearGradient(0, 0, 0, s);
+      gr.addColorStop(0, '#9c6334');
+      gr.addColorStop(0.55, '#b87d48');
+      gr.addColorStop(1, '#e8d7bc');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, s, s);
+      b.fillStyle = '#808080';
+      b.fillRect(0, 0, s, s);
+
+      // Subtle soft cream fawn dapples along the upper flanks
+      g.fillStyle = 'rgba(248, 236, 214, 0.52)';
+      for (let i = 0; i < 16; i++) {
+        g.beginPath();
+        g.ellipse(20 + rng() * (s - 40), 22 + rng() * (s * 0.45), 6 + rng() * 4, 4 + rng() * 3, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+      // Fine fur grain
+      for (let i = 0; i < 800; i++) {
+        const x = rng() * s;
+        const y = rng() * s;
+        g.fillStyle = i % 2 ? 'rgba(255,235,205,0.14)' : 'rgba(65,36,16,0.14)';
+        g.fillRect(x, y, 2, 6);
+        b.fillStyle = i % 2 ? '#9c9c9c' : '#646464';
+        b.fillRect(x, y, 2, 6);
+      }
+    },
+    1,
+    1,
+    { strength: 1.4, minR: 0.68, maxR: 0.92 }
+  );
+
+
+  // 17. Hand-Loomed Striped Joseon Market Awning Canvas (with gilded brocade trim band)
+  const awningStripePair = makeCanvasPair(
+    256,
+    (g, b, s) => {
+      g.fillStyle = '#f3e5c8';
+      g.fillRect(0, 0, s, s);
+      b.fillStyle = '#808080';
+      b.fillRect(0, 0, s, s);
+      // Alternating broad linen & woven stripe bands (white base tints cleanly via material color!)
+      const stripes = 8;
+      const sw = s / stripes;
+      for (let i = 0; i < stripes; i++) {
+        g.fillStyle = i % 2 === 0 ? '#ffffff' : '#d2c2a8';
+        g.fillRect(i * sw, 0, sw, s);
+        // Thin decorative stitching stripe along seam
+        g.fillStyle = 'rgba(235, 198, 116, 0.65)';
+        g.fillRect(i * sw, 0, 2, s);
+        b.fillStyle = i % 2 === 0 ? '#989898' : '#707070';
+        b.fillRect(i * sw, 0, sw, s);
+      }
+      // Fine cross-woven linen thread grid
+      for (let y = 0; y < s; y += 4) {
+        g.fillStyle = 'rgba(0,0,0,0.05)';
+        g.fillRect(0, y, s, 1);
+        b.fillStyle = y % 8 === 0 ? '#909090' : '#747474';
+        b.fillRect(0, y, s, 1);
+      }
+      // Decorative lower eave border stripe
+      g.fillStyle = '#e5be69';
+      g.fillRect(0, s - 22, s, 7);
+      g.fillStyle = '#f9efe0';
+      g.fillRect(0, s - 13, s, 4);
+    },
+    1,
+    1,
+    { strength: 1.5, minR: 0.68, maxR: 0.92 }
+  );
+
+  // 18. Mulberry Cloth Merchant Shop Banner (Calligraphic Emblem + Vermilion Dojang Stamp)
+  const shopBannerPair = makeCanvasPair(
+    256,
+    (g, b, s) => {
+      const gr = g.createLinearGradient(0, 0, 0, s);
+      gr.addColorStop(0, '#f4e6c8');
+      gr.addColorStop(1, '#dfd0ae');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, s, s);
+      b.fillStyle = '#828282';
+      b.fillRect(0, 0, s, s);
+      // Ink frame
+      g.strokeStyle = '#382a1e';
+      g.lineWidth = 10;
+      g.strokeRect(14, 14, s - 28, s - 28);
+      g.strokeStyle = '#a83226';
+      g.lineWidth = 3;
+      g.strokeRect(24, 24, s - 48, s - 48);
+      // Bold Sumukhwa calligraphic brush strokes (stylized Joseon market crest)
+      g.fillStyle = '#1c1714';
+      g.fillRect(58, 56, 140, 14);
+      g.fillRect(118, 42, 20, 128);
+      g.beginPath();
+      g.arc(128, 118, 44, 0, Math.PI * 2);
+      g.lineWidth = 14;
+      g.strokeStyle = '#1c1714';
+      g.stroke();
+      g.fillRect(68, 174, 120, 12);
+      // Vermilion Dojang square seal at lower right
+      g.fillStyle = '#be2e24';
+      g.fillRect(166, 196, 36, 36);
+      g.strokeStyle = '#f6dfcb';
+      g.lineWidth = 3;
+      g.strokeRect(171, 201, 26, 26);
+      // Woven cloth grain
+      for (let y = 0; y < s; y += 5) {
+        g.fillStyle = 'rgba(70,50,30,0.06)';
+        g.fillRect(0, y, s, 1);
+        b.fillStyle = y % 10 === 0 ? '#909090' : '#767676';
+        b.fillRect(0, y, s, 1);
+      }
+    },
+    1,
+    1,
+    { strength: 1.2, minR: 0.72, maxR: 0.94 }
+  );
+
+
+  // 20. Deeply Fissured Korean Red Pine (Sonamu / 소나무) Plated Bark
+  const barkPair = makeCanvasPair(
+    256,
+    (g, b, s) => {
+      const rng = makeRng(2020);
+      // Warm reddish-brown cinnamon inner bark base
+      g.fillStyle = '#4e2f20';
+      g.fillRect(0, 0, s, s);
+      b.fillStyle = '#2a2a2a';
+      b.fillRect(0, 0, s, s);
+
+      // Interlocking vertical bark plates with dark shadow fissures
+      const cols = 10;
+      const colW = s / cols;
+      for (let c = 0; c < cols; c++) {
+        let y = -16 + rng() * 16;
+        while (y < s + 20) {
+          const h = 34 + rng() * 52;
+          const w = colW * (0.76 + rng() * 0.2);
+          const px = c * colW + (colW - w) * 0.5 + (rng() - 0.5) * 3;
+          const warmR = 96 + Math.round(rng() * 44);
+          const warmG = 58 + Math.round(rng() * 28);
+          const warmB = 38 + Math.round(rng() * 18);
+          const gr = g.createLinearGradient(px, y, px + w, y + h);
+          gr.addColorStop(0, `rgb(${warmR + 18},${warmG + 12},${warmB + 6})`);
+          gr.addColorStop(0.55, `rgb(${warmR},${warmG},${warmB})`);
+          gr.addColorStop(1, `rgb(${warmR - 26},${warmG - 18},${warmB - 14})`);
+          g.fillStyle = gr;
+          fillRoundRect(g, px, y, w, h - 4, 4);
+
+          const bv = 165 + Math.round(rng() * 68);
+          b.fillStyle = `rgb(${bv},${bv},${bv})`;
+          fillRoundRect(b, px + 1, y + 1, w - 2, h - 6, 4);
+
+          // Horizontal peeling scale flecks on each pine plate
+          for (let f = 0; f < 5; f++) {
+            g.fillStyle = f % 2 ? 'rgba(22,12,8,0.28)' : 'rgba(182,128,84,0.22)';
+            g.fillRect(px + 2, y + 5 + rng() * Math.max(4, h - 12), Math.max(4, w - 4), 2);
+          }
+          y += h;
+        }
+      }
+      // Delicate jade-green lichen & mountain moss patches tucked in fissures
+      for (let m = 0; m < 18; m++) {
+        g.fillStyle = `rgba(82, 112, 64, ${0.18 + rng() * 0.22})`;
+        g.beginPath();
+        g.arc(rng() * s, rng() * s, 5 + rng() * 10, 0, Math.PI * 2);
+        g.fill();
+      }
+    },
+    2,
+    4,
+    { strength: 3.4, minR: 0.72, maxR: 0.96 }
+  );
+
+
+  const glowSpriteTex = makeGlowSpriteTex();
+
+  return {
+    bark: barkPair.map,
+    barkNormal: barkPair.normalMap,
+    barkRough: barkPair.roughnessMap,
+    cloth: clothPair.map,
+    clothBump: clothPair.bumpMap,
+    clothNormal: clothPair.normalMap,
+    clothRough: clothPair.roughnessMap,
+    awningStripe: awningStripePair.map,
+    awningStripeNormal: awningStripePair.normalMap,
+    shopBanner: shopBannerPair.map,
+    shopBannerNormal: shopBannerPair.normalMap,
+    tigerFur: tigerFurPair.map,
+    tigerFurNormal: tigerFurPair.normalMap,
+    koiCalico: koiCalicoPair.map,
+    koiCalicoNormal: koiCalicoPair.normalMap,
+    craneFeather: craneFeatherPair.map,
+    craneFeatherNormal: craneFeatherPair.normalMap,
+    deerCoat: deerCoatPair.map,
+    deerCoatNormal: deerCoatPair.normalMap,
+    glow: glowSpriteTex
+  };
+}

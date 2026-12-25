@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { applyAnimeStylize } from '../../core/animeShader.js';
 import { WATER_Y, WAYSTONES } from '../../core/constants.js';
+import { getSharedMaterial } from '../../core/materialPool.js';
 import { overworldGroup } from '../../core/scene.js';
 import { addBarrier, addCircleCol } from '../collision.js';
 import { mergeStaticGroupByMaterial } from '../geoMerge.js';
@@ -133,20 +134,25 @@ export function buildWorldInteractables() {
       nodeGrp.position.set(n.x, ny, n.z);
       nodeGrp.visible = false;
     } else if (n.kind === 'herb') {
-      const leafMat = applyAnimeStylize(
-        new THREE.MeshStandardMaterial({
-          color: n.mat === 'ginseng' ? 0x2f8249 : 0x466b52,
-          roughness: 0.62,
-          side: THREE.DoubleSide
-        }),
-        { rimStrength: 0.34, celBlend: 0.38 }
+      const leafColor = n.mat === 'ginseng' ? 0x2f8249 : 0x466b52;
+      const leafMat = getSharedMaterial(`gather_herb_leaf_${leafColor}`, () =>
+        applyAnimeStylize(
+          new THREE.MeshStandardMaterial({
+            color: leafColor,
+            roughness: 0.62,
+            side: THREE.DoubleSide
+          }),
+          { rimStrength: 0.34, celBlend: 0.38 }
+        )
       );
-      const bloomMat = new THREE.MeshStandardMaterial({
-        color: n.color,
-        emissive: n.color,
-        emissiveIntensity: 0.48,
-        roughness: 0.35
-      });
+      const bloomMat = getSharedMaterial(`gather_herb_bloom_${n.color}`, () =>
+        new THREE.MeshStandardMaterial({
+          color: n.color,
+          emissive: n.color,
+          emissiveIntensity: 0.48,
+          roughness: 0.35
+        })
+      );
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.56), leafMat);
@@ -173,15 +179,17 @@ export function buildWorldInteractables() {
       rockBase.position.y = 0.28;
       rockBase.castShadow = true;
       nodeGrp.add(rockBase);
-      const crystalMat = applyAnimeStylize(
-        new THREE.MeshStandardMaterial({
-          color: n.color,
-          emissive: n.color,
-          emissiveIntensity: 0.36,
-          metalness: n.mat === 'iron' ? 0.85 : 0.35,
-          roughness: n.mat === 'jade' ? 0.18 : 0.34
-        }),
-        { rimStrength: 0.46, celBlend: 0.35 }
+      const crystalMat = getSharedMaterial(`gather_ore_${n.mat}_${n.color}`, () =>
+        applyAnimeStylize(
+          new THREE.MeshStandardMaterial({
+            color: n.color,
+            emissive: n.color,
+            emissiveIntensity: 0.36,
+            metalness: n.mat === 'iron' ? 0.85 : 0.35,
+            roughness: n.mat === 'jade' ? 0.18 : 0.34
+          }),
+          { rimStrength: 0.46, celBlend: 0.35 }
+        )
       );
       const shards = [
         [0, 0.65, 0, 0.18, 0.72, 0.08, 0.05],
@@ -201,19 +209,27 @@ export function buildWorldInteractables() {
       nodeGrp.position.set(n.x, ny, n.z);
     } else {
       // Concentric rippling water rings + painted red-and-white Joseon fishing bobber
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: 0x7dd3fc,
-        transparent: true,
-        opacity: 0.75,
-        side: THREE.DoubleSide
-      });
+      const ringMat = getSharedMaterial('gather_fish_ring', () =>
+        new THREE.MeshBasicMaterial({
+          color: 0x7dd3fc,
+          transparent: true,
+          opacity: 0.75,
+          side: THREE.DoubleSide
+        })
+      );
+      const bobberRedMat = getSharedMaterial('gather_bobber_red', () =>
+        new THREE.MeshStandardMaterial({ color: 0xe03d32, roughness: 0.3 })
+      );
+      const bobberWhiteMat = getSharedMaterial('gather_bobber_white', () =>
+        new THREE.MeshStandardMaterial({ color: 0xf4eee0, roughness: 0.4 })
+      );
       const r1 = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.54, 24), ringMat);
       r1.rotation.x = -Math.PI / 2;
       const r2 = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.84, 24), ringMat);
       r2.rotation.x = -Math.PI / 2;
-      const bobberTop = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshStandardMaterial({ color: 0xe03d32, roughness: 0.3 }));
+      const bobberTop = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), bobberRedMat);
       bobberTop.position.y = 0.12;
-      const bobberBot = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0xf4eee0, roughness: 0.4 }));
+      const bobberBot = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 8), bobberWhiteMat);
       bobberBot.rotation.x = Math.PI;
       bobberBot.position.y = 0.02;
       nodeGrp.add(r1, r2, bobberTop, bobberBot);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { setAudioVolumes } from '../core/audio.js';
 import { STANCES, WEAPON_CLASSES, WEATHER_TYPES } from '../core/constants.js';
-import { applyGraphicsQuality } from '../core/scene.js';
+import { applyGraphicsQuality, camera, updateDayNight } from '../core/scene.js';
 import {
   clearSavedGame,
   getActiveSaveSlot,
@@ -12,6 +12,7 @@ import {
   state
 } from '../core/state.js';
 import { getActiveAssistDef } from '../combat/companionAssist.js';
+import { getComboState } from '../combat/comboRank.js';
 import { BUFF_ORDER } from '../crafting/buffs.js';
 import { formatGauntletTime, getActiveDungeonDef, getGauntletStatus } from '../dungeons/dungeonSystem.js';
 import {
@@ -22,12 +23,132 @@ import {
 } from '../quests/prologue.js';
 import { STORY } from '../quests/storyData.js';
 import { syncGamepadGlyphs } from '../core/gamepad.js';
+import { setWeatherMode } from '../world/weather.js';
 import { WEAPON_ICONS } from './icons.js';
 import { toast } from './notifications.js';
+
+export const PHOTO_FILTERS = [
+  { id: 'natural', label: 'Natural', kr: '자연', css: '' },
+  { id: 'golden', label: 'Golden Hour', kr: '황혼', css: 'sepia(0.24) saturate(1.34) contrast(1.06) brightness(1.03)' },
+  { id: 'sumukhwa', label: 'Sumukhwa Ink', kr: '수묵화', css: 'grayscale(0.88) contrast(1.26) brightness(1.04)' }
+];
 
 let lastAtkWeaponId = '';
 const _threatVec = new THREE.Vector3();
 const threatPool = [];
+
+function ensurePhotoStudioState() {
+  if (!state.photoStudio) state.photoStudio = { fov: 46, filter: 'natural', uiHidden: false };
+  return state.photoStudio;
+}
+
+function formatPhotoHour(h) {
+  const norm = ((h % 24) + 24) % 24;
+  const hh = Math.floor(norm);
+  const mm = Math.floor((norm - hh) * 60);
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+export function applyPhotoStudioFilter() {
+  if (typeof document === 'undefined') return;
+  const ps = ensurePhotoStudioState();
+  const canvas = document.getElementById('game-canvas');
+  if (!canvas) return;
+  const def = PHOTO_FILTERS.find((f) => f.id === ps.filter) || PHOTO_FILTERS[0];
+  canvas.style.filter = state.photoMode ? def.css : '';
+}
+
+export function syncPhotoStudioUi() {
+  applyPhotoStudioFilter();
+  if (typeof document === 'undefined') return;
+  const ps = ensurePhotoStudioState();
+  const bar = document.getElementById('photo-studio-bar');
+  const exitBtn = document.getElementById('btn-photo-exit');
+  const showBtn = document.getElementById('btn-photo-show-ui');
+  if (bar) bar.style.display = state.photoMode && !ps.uiHidden ? 'flex' : 'none';
+  if (exitBtn) exitBtn.style.display = state.photoMode && !ps.uiHidden ? 'inline-flex' : 'none';
+  if (showBtn) showBtn.style.display = state.photoMode && ps.uiHidden ? 'inline-flex' : 'none';
+
+  const timeSlider = document.getElementById('photo-time');
+  const timeVal = document.getElementById('photo-time-val');
+  if (timeSlider) timeSlider.value = String(Math.round((((state.timeOfDay % 24) + 24) % 24) * 4) / 4);
+  if (timeVal) timeVal.textContent = formatPhotoHour(state.timeOfDay);
+
+  const fovSlider = document.getElementById('photo-fov');
+  const fovVal = document.getElementById('photo-fov-val');
+  if (fovSlider) fovSlider.value = String(ps.fov);
+  if (fovVal) fovVal.textContent = `${Math.round(ps.fov)}°`;
+
+  document.querySelectorAll('#photo-weather-pills [data-weather]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.weather === state.weather);
+  });
+  document.querySelectorAll('#photo-filter-pills [data-filter]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.filter === ps.filter);
+  });
+}
+
+export function setPhotoStudioTime(hour) {
+  state.timeOfDay = ((Number(hour) % 24) + 24) % 24;
+  updateDayNight(0);
+  syncPhotoStudioUi();
+}
+
+export function scrubPhotoTime(deltaHours) {
+  setPhotoStudioTime(state.timeOfDay + deltaHours);
+}
+
+export function setPhotoStudioFov(fov) {
+  const ps = ensurePhotoStudioState();
+  ps.fov = Math.max(34, Math.min(74, Number(fov) || 46));
+  syncPhotoStudioUi();
+}
+
+export function setPhotoStudioWeather(mode) {
+  if (!WEATHER_TYPES[mode]) return;
+  setWeatherMode(mode);
+  syncPhotoStudioUi();
+}
+
+export function setPhotoStudioFilter(filterId) {
+  const ps = ensurePhotoStudioState();
+  const found = PHOTO_FILTERS.find((f) => f.id === filterId);
+  ps.filter = found ? found.id : 'natural';
+  syncPhotoStudioUi();
+}
+
+export function cyclePhotoFilter(dir = 1) {
+  const ps = ensurePhotoStudioState();
+  const idx = Math.max(0, PHOTO_FILTERS.findIndex((f) => f.id === ps.filter));
+  const next = PHOTO_FILTERS[(idx + dir + PHOTO_FILTERS.length) % PHOTO_FILTERS.length];
+  setPhotoStudioFilter(next.id);
+  toast(`Photo Filter: ${next.kr} · ${next.label}`, '#f6d58e');
+}
+
+export function togglePhotoStudioUi(forceHidden = null) {
+  const ps = ensurePhotoStudioState();
+  ps.uiHidden = typeof forceHidden === 'boolean' ? forceHidden : !ps.uiHidden;
+  syncPhotoStudioUi();
+}
+
+export function bindPhotoStudioEvents() {
+  if (typeof document === 'undefined') return;
+  const timeEl = document.getElementById('photo-time');
+  if (timeEl) {
+    timeEl.addEventListener('input', (e) => setPhotoStudioTime(parseFloat(e.target.value)));
+  }
+  const fovEl = document.getElementById('photo-fov');
+  if (fovEl) {
+    fovEl.addEventListener('input', (e) => setPhotoStudioFov(parseFloat(e.target.value)));
+  }
+  document.querySelectorAll('#photo-weather-pills [data-weather]').forEach((btn) => {
+    btn.addEventListener('click', () => setPhotoStudioWeather(btn.dataset.weather));
+  });
+  document.querySelectorAll('#photo-filter-pills [data-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => setPhotoStudioFilter(btn.dataset.filter));
+  });
+  document.getElementById('btn-photo-hide-ui')?.addEventListener('click', () => togglePhotoStudioUi(true));
+  document.getElementById('btn-photo-show-ui')?.addEventListener('click', () => togglePhotoStudioUi(false));
+}
 
 export function applyMobileSettings() {
   const s = state.settings || {
@@ -54,21 +175,37 @@ export function togglePhotoMode(forceVal = null) {
   if (!state.started) return;
   const next = typeof forceVal === 'boolean' ? forceVal : !state.photoMode;
   state.photoMode = next;
-  const display = next ? 'none' : '';
-  document.getElementById('hud-layer').style.display = next ? 'none' : 'block';
-  document.getElementById('joystick-capture').style.display = next ? 'none' : 'block';
-  document.getElementById('combat-cluster').style.display = next ? 'none' : 'block';
-  const dock = document.getElementById('tactical-dock');
-  if (dock) dock.style.display = next ? 'none' : 'flex';
-  const ib = document.getElementById('btn-interact');
-  if (ib && next) ib.style.display = 'none';
-  document.getElementById('hud-drawer')?.classList.remove('open');
-  document.getElementById('world-labels').style.display = display;
-  const tl = document.getElementById('threat-indicator-layer');
-  if (tl) tl.style.display = display;
-  document.getElementById('btn-photo-exit').style.display = next ? 'inline-flex' : 'none';
-  updatePrologueCoachHud();
-  toast(next ? 'Photo Mode Active — Drag to orbit camera! Press P to exit.' : 'Exited Photo Mode', '#f6d58e');
+  const ps = ensurePhotoStudioState();
+  ps.uiHidden = false;
+  if (!next) {
+    ps.fov = 46;
+    ps.filter = 'natural';
+    if (camera) {
+      camera.fov = 46;
+      camera.updateProjectionMatrix();
+    }
+  }
+  if (typeof document !== 'undefined') {
+    const display = next ? 'none' : '';
+    const hud = document.getElementById('hud-layer');
+    if (hud) hud.style.display = next ? 'none' : 'block';
+    const joyCap = document.getElementById('joystick-capture');
+    if (joyCap) joyCap.style.display = next ? 'none' : 'block';
+    const cluster = document.getElementById('combat-cluster');
+    if (cluster) cluster.style.display = next ? 'none' : 'block';
+    const dock = document.getElementById('tactical-dock');
+    if (dock) dock.style.display = next ? 'none' : 'flex';
+    const ib = document.getElementById('btn-interact');
+    if (ib && next) ib.style.display = 'none';
+    document.getElementById('hud-drawer')?.classList.remove('open');
+    const labels = document.getElementById('world-labels');
+    if (labels) labels.style.display = display;
+    const tl = document.getElementById('threat-indicator-layer');
+    if (tl) tl.style.display = display;
+    updatePrologueCoachHud();
+  }
+  syncPhotoStudioUi();
+  toast(next ? 'Photo Studio Active — Orbit, tune Time/Weather/FOV/Filters! Press P to exit.' : 'Exited Photo Mode', '#f6d58e');
 }
 
 export function updateHud() {
@@ -151,6 +288,41 @@ export function updateHud() {
       ashBar.style.width = `${Math.min(100, p.ashHeat)}%`;
     } else {
       ashWrap.style.display = 'none';
+    }
+  }
+
+  // Joseon Martial Combo Rank Meter (연격 · COMBO)
+  const comboEl = document.getElementById('combo-hud');
+  if (comboEl) {
+    const c = getComboState();
+    if (c.active && !state.photoMode) {
+      comboEl.style.display = 'flex';
+      comboEl.className = `lacquer-panel${c.tier.grade ? ` rank-${c.tier.grade}` : ''}`;
+      const gradeEl = document.getElementById('combo-grade');
+      if (gradeEl) {
+        gradeEl.textContent = c.tier.grade || '·';
+        gradeEl.style.color = c.tier.color;
+      }
+      const hitsEl = document.getElementById('combo-hits');
+      if (hitsEl) hitsEl.textContent = String(c.hits);
+      const krEl = document.getElementById('combo-rank-kr');
+      if (krEl) {
+        krEl.textContent = `${c.tier.kr} · ${c.tier.label}`;
+        krEl.style.color = c.tier.color;
+      }
+      const fillEl = document.getElementById('combo-decay-fill');
+      if (fillEl) {
+        fillEl.style.width = `${c.timerPct.toFixed(1)}%`;
+        fillEl.style.background = c.tier.color;
+      }
+      const bonusEl = document.getElementById('combo-bonus');
+      if (bonusEl) {
+        const qiPct = Math.round((c.tier.qiMult - 1) * 100);
+        const goldPct = Math.round((c.tier.goldMult - 1) * 100);
+        bonusEl.textContent = qiPct > 0 ? `+${qiPct}% QI · +${goldPct}% GOLD` : 'BUILD STYLE FLOW';
+      }
+    } else if (comboEl.style.display !== 'none') {
+      comboEl.style.display = 'none';
     }
   }
 

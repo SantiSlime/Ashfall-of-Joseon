@@ -5,12 +5,12 @@ import { dungeonGroup, overworldGroup } from '../core/scene.js';
 import { ensureRapportState, getInGameDayIndex, state } from '../core/state.js';
 import { BOSS_DEFS } from '../bosses/bossDefs.js';
 import { triggerBossAoePattern } from '../bosses/bossPhases.js';
-import { createEnemyMesh } from '../models/enemyBuilder.js';
+import { createEnemyMesh, getEnemyRingMat } from '../models/enemyBuilder.js';
 import { resolveWorldCollision } from '../world/collision.js';
 import { getTerrainHeight } from '../world/topography.js';
 import { isCinderVowActive } from '../quests/bestiary.js';
 import { popWorldText, showBanner, toast } from '../ui/notifications.js';
-import { isSparringTrialActive } from './sparringTrial.js';
+import { getSparringMode, isSparringTrialActive } from './sparringTrial.js';
 import { spawnBurstVfx, spawnEnemyProjectile, spawnSlashVfx } from './vfx.js';
 
 export const overworldEnemies = [];
@@ -158,11 +158,26 @@ let prologueDummy = null;
 
 export function syncPrologueDummy() {
   if (!prologueDummy) return;
-  const active = state.prologueStep === 1 || state.prologueStep === 2 || isSparringTrialActive();
+  const sparActive = isSparringTrialActive();
+  const mode = sparActive ? getSparringMode() : 'standard';
+  const active = state.prologueStep === 1 || state.prologueStep === 2 || sparActive;
   prologueDummy.dead = !active;
   prologueDummy.rig.root.visible = active;
   prologueDummy.stateTimer = 0;
   prologueDummy.respawnTimer = active ? 0 : 99999;
+  prologueDummy.hasShield = sparActive && mode === 'shielded';
+  prologueDummy.chainHitsLeft = 0;
+  prologueDummy.chainCount = 0;
+  prologueDummy.chainTotal = 0;
+  if (prologueDummy.rig.dummyShield) {
+    prologueDummy.rig.dummyShield.visible = prologueDummy.hasShield;
+  }
+  prologueDummy.name =
+    sparActive && mode === 'shielded'
+      ? 'Bangpae Sparring Post (방패 훈련)'
+      : sparActive && mode === 'parry_chain'
+        ? 'Chain-Master Post (연격 대련)'
+        : 'Sparring Post (허수아비)';
   if (!active && state.player.lockedEnemyId === prologueDummy.id) {
     state.player.lockedEnemyId = null;
   }
@@ -170,7 +185,7 @@ export function syncPrologueDummy() {
     prologueDummy.hp = prologueDummy.maxHp;
     prologueDummy.posture = 0;
     prologueDummy.aiState = 'idle';
-    prologueDummy.atkCd = 1.6;
+    prologueDummy.atkCd = mode === 'parry_chain' ? 1.1 : 1.6;
     prologueDummy.statusDragonTimer = 0;
     prologueDummy.statusTigerTimer = 0;
     prologueDummy.rig.root.rotation.x = 0;
@@ -413,7 +428,10 @@ export function respawnOverworldBoss(bossId) {
   boss.rig.root.position.set(boss.x, boss.y, boss.z);
   boss.rig.root.rotation.x = 0;
   boss.rig.root.visible = true;
-  if (boss.rig.auraRing) boss.rig.auraRing.visible = false;
+  if (boss.rig.auraRing) {
+    boss.rig.auraRing.visible = false;
+    boss.rig.auraRing.material = getEnemyRingMat('aura_orange');
+  }
   return {
     ok: true,
     boss,
@@ -616,22 +634,34 @@ export function updateEnemies(dt, onDamagePlayer) {
         dTorsoX = 0.36;
         if (e.stateTimer <= 0) e.aiState = 'idle';
       } else if ((state.prologueStep === 2 || isSparringTrialActive()) && dist < 8.5) {
-        // Telegraphed practice swings so the player can practice Parry, Shadowstep & Trial counters!
+        // Telegraphed practice swings so the player can practice Parry, Shadowstep, Shield Breaks & 3-Hit Parry Chains!
+        const sparMode = isSparringTrialActive() ? getSparringMode() : 'standard';
         if (e.aiState === 'windup') {
           e.stateTimer -= dt;
           e.rig.teleRing.visible = true;
-          e.rig.teleRing.material.color.setHex(0xfbbf24);
+          e.rig.teleRing.material = getEnemyRingMat('tele_amber');
           dArmX = -1.70;
           if (dist < 6.0) anyParryAlert = true;
           if (e.stateTimer <= 0) {
             e.aiState = 'strike';
             e.stateTimer = 0.28;
-            spawnSlashVfx(e.x, e.y + 1.2, e.z, e.facing, 2.3, 0xf6d58e);
+            spawnSlashVfx(e.x, e.y + 1.2, e.z, e.facing, 2.3, sparMode === 'parry_chain' ? 0xfbbf24 : 0xf6d58e);
             if (dist <= 3.1) {
               const safeDmg = p.hp > p.maxHp * 0.78 ? 2 : 0;
               if (safeDmg > 0 || p.parryTimer > 0 || p.dodgeTimer > 0) {
+                const prevChain = e.chainHitsLeft;
                 onDamagePlayer(Math.max(1, safeDmg), true, e);
+                // If player did not parry (chain didn't advance), clear remaining chain hits
+                if (e.aiState === 'strike' && e.chainHitsLeft === prevChain) {
+                  e.chainHitsLeft = 0;
+                  e.chainCount = 0;
+                  e.chainTotal = 0;
+                }
               }
+            } else {
+              e.chainHitsLeft = 0;
+              e.chainCount = 0;
+              e.chainTotal = 0;
             }
           }
         } else if (e.aiState === 'strike') {
@@ -639,17 +669,28 @@ export function updateEnemies(dt, onDamagePlayer) {
           dArmX = 0.92;
           if (e.stateTimer <= 0) {
             e.aiState = 'idle';
-            e.atkCd = 2.6;
+            e.atkCd = sparMode === 'parry_chain' ? 1.7 : 2.6;
           }
         } else if (e.atkCd <= 0 && dist < 5.8) {
           e.aiState = 'windup';
-          e.stateTimer = 0.95; // Generous golden telegraph window for learning Chyeonaegi Parry!
+          if (sparMode === 'parry_chain') {
+            e.chainHitsLeft = 2;
+            e.chainCount = 0;
+            e.chainTotal = 3;
+            e.stateTimer = 0.62;
+          } else {
+            e.chainHitsLeft = 0;
+            e.chainCount = 0;
+            e.chainTotal = 0;
+            e.stateTimer = 0.95; // Generous golden telegraph window for learning Chyeonaegi Parry!
+          }
         } else {
           dArmX = Math.sin(e.animT * 2.5) * 0.14;
         }
       }
       e.rig.torso.rotation.x = THREE.MathUtils.lerp(e.rig.torso.rotation.x, dTorsoX, poseSmooth);
       e.rig.rightArm.rotation.x = THREE.MathUtils.lerp(e.rig.rightArm.rotation.x, dArmX, poseSmooth);
+      e.rig.leftArm.rotation.y = THREE.MathUtils.lerp(e.rig.leftArm.rotation.y, e.hasShield ? 0.58 : 0, poseSmooth);
       e.y = getTerrainHeight(e.x, e.z);
       e.rig.root.position.set(e.x, e.y, e.z);
       e.rig.root.rotation.y = e.facing;
@@ -753,7 +794,7 @@ export function updateEnemies(dt, onDamagePlayer) {
       e.facing = smoothTurn(e.facing, angToPlayer, 1 - Math.exp(-13 * dt));
       e.rig.teleRing.visible = true;
       // Gold ring = Parryable (Chyeonaegi!), Crimson ring = UNBLOCKABLE (Shadowstep Dodge!)
-      e.rig.teleRing.material.color.setHex(e.unblockable ? 0xef4444 : 0xf6d58e);
+      e.rig.teleRing.material = getEnemyRingMat(e.unblockable ? 'tele_red' : 'tele_gold');
       clothImpulse = 0.58;
       if (isTiger) {
         // Predatory feline crouch with coiled spine, folded knees, snarling jaws & whipping tail!

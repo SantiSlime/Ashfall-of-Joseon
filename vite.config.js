@@ -21,6 +21,16 @@ export default defineConfig({
           ) {
             return 'ui-art-chunk';
           }
+          if (
+            id.includes('/src/quests/storyData.js') ||
+            id.includes('/src/quests/prologue.js') ||
+            id.includes('/src/quests/triage.js') ||
+            id.includes('/src/quests/deduction.js') ||
+            id.includes('/src/quests/bounties.js') ||
+            id.includes('/src/ui/dialogue.js')
+          ) {
+            return 'narrative-chunk';
+          }
           return undefined;
         }
       }

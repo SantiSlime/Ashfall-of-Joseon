@@ -41,6 +41,7 @@ import {
   updateAshHeat,
   useElixir
 } from './combat/combatSystem.js';
+import { getComboQiMultiplier, updateComboRank } from './combat/comboRank.js';
 import {
   buildEnemies,
   clearDungeonEnemies,
@@ -103,9 +104,13 @@ import {
 } from './ui/dialogue.js';
 import {
   applyMobileSettings,
+  bindPhotoStudioEvents,
+  cyclePhotoFilter,
+  scrubPhotoTime,
   setupTitleScreen,
   showGameHud,
   togglePhotoMode,
+  togglePhotoStudioUi,
   updateBossHud,
   updateCombatContextHud,
   updateHud,
@@ -260,6 +265,9 @@ function boot() {
     swapWeapons,
     doCompanionAssist,
     togglePhotoMode,
+    cyclePhotoFilter,
+    scrubPhotoTime,
+    togglePhotoStudioUi,
     triggerGuidingWind,
     useElixir,
     drinkBuffElixir,
@@ -275,6 +283,7 @@ function boot() {
   };
   initInput(canvas, inputHandlers);
   initGamepad(inputHandlers);
+  bindPhotoStudioEvents();
 
   function launchGameplay(bannerKr, bannerEn, autoWind = false) {
     recalcStats();
@@ -810,6 +819,11 @@ function boot() {
       updateInteractButton(getNearestInteraction());
       updateEnemies(dt, damagePlayer);
       updateSparringTrial(dt);
+      updateComboRank(dt);
+      const comboQiMult = getComboQiMultiplier();
+      if (comboQiMult > 1.0 && p.qi < p.maxQi) {
+        p.qi = Math.min(p.maxQi, p.qi + dt * (comboQiMult - 1) * 9.5);
+      }
       updateBossHazards(dt, damagePlayer);
       updateEnemyProjectiles(dt, damagePlayer);
       updatePlayerArrows(dt, activePool, applyPlayerArrowHit);
@@ -827,10 +841,11 @@ function boot() {
     playerRig.root.position.set(p.x, p.y + (p._visualHop || 0), p.z);
     playerRig.root.rotation.y = p.facing + (p._visualSpin || 0);
 
-    // Smooth impact FOV punch decay (only updates projection matrix when active!)
-    if ((state.cam.fovPunch || 0) > 0.01 || Math.abs(camera.fov - 46) > 0.02) {
+    // Smooth impact FOV punch & Photo Studio zoom FOV (only updates projection matrix when active!)
+    const baseFov = state.photoMode ? state.photoStudio?.fov || 46 : 46;
+    if ((state.cam.fovPunch || 0) > 0.01 || Math.abs(camera.fov - baseFov) > 0.02) {
       state.cam.fovPunch = Math.max(0, (state.cam.fovPunch || 0) - dt * 14);
-      const targetFov = 46 + (state.cam.fovPunch || 0);
+      const targetFov = baseFov + (state.photoMode ? 0 : state.cam.fovPunch || 0);
       if (Math.abs(camera.fov - targetFov) > 0.01) {
         camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 18));
         camera.updateProjectionMatrix();

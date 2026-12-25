@@ -21,6 +21,12 @@ import { advanceStory, recordSideQuestKill } from '../quests/questSystem.js';
 import { popWorldText, showBanner, toast } from '../ui/notifications.js';
 import { resolveWorldCollision } from '../world/collision.js';
 import { triggerCompanionAssist } from './companionAssist.js';
+import {
+  getComboGoldMultiplier,
+  getComboQiMultiplier,
+  penalizeComboOnPlayerHit,
+  recordComboEvent
+} from './comboRank.js';
 import { getActiveEnemies, spawnBossAshUrns } from './enemies.js';
 import { isSparringTrialActive, recordSparringHit, recordSparringParry } from './sparringTrial.js';
 import {
@@ -149,6 +155,7 @@ export function swapWeapons() {
   playSfx('stance');
   spawnBurstVfx(p.x, p.y + 1.2, p.z, 0xf6d58e, 7);
   popWorldText(p.x, p.y + 2.4, p.z, `${wc.name.toUpperCase()}!`, '#f6d58e', 17);
+  recordComboEvent('swap');
   toast(`Swapped to ${state.equipped.weapon.name} (${wc.kr})`, '#7ee0c3');
   emitPrologueEvent('swap_weapon');
   notifyHudUpdate();
@@ -156,9 +163,12 @@ export function swapWeapons() {
 }
 
 export function doCompanionAssist() {
+  let triggered = false;
   triggerCompanionAssist((e, mult, color, bypassShield) => {
+    triggered = true;
     resolveHitOnEnemy(e, mult, color, bypassShield);
   });
+  if (triggered) recordComboEvent('ally');
 }
 
 export function damagePlayer(rawDmg, parryable = true, attacker = null) {
@@ -166,7 +176,8 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
   if (p.dodgeTimer > 0) {
     p.shadowstepBuff = 3.5;
     p.stRegenDelay = 0;
-    p.qi = Math.min(p.maxQi, p.qi + 18);
+    recordComboEvent('shadowstep');
+    p.qi = Math.min(p.maxQi, p.qi + Math.round(18 * getComboQiMultiplier()));
     p.st = Math.min(p.maxSt, p.st + 26);
     playSfx('shadowstep');
     triggerGamepadRumble(0.25, 0.65, 110);
@@ -188,7 +199,9 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
     p.parryTimer = 0;
     p.stRegenDelay = 0;
     p.counterBuff = 4.5;
-    p.qi = Math.min(p.maxQi, p.qi + 26);
+    const isChainDeflect = Boolean(attacker && (attacker.chainHitsLeft > 0 || (attacker.chainCount || 0) > 0));
+    recordComboEvent(isChainDeflect ? 'parry_chain' : 'parry');
+    p.qi = Math.min(p.maxQi, p.qi + Math.round(26 * getComboQiMultiplier()));
     p.st = Math.min(p.maxSt, p.st + 22);
     flashScreen('rgba(246,213,142,0.48)', 0.48);
     const clashX = p.x + Math.sin(p.facing) * 0.65;
@@ -202,7 +215,11 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
       attacker.chainCount = (attacker.chainCount || 0) + 1;
       attacker.chainHitsLeft--;
       attacker.aiState = 'windup';
-      attacker.stateTimer = isCinderVowActive('swiftChains') ? 0.40 : 0.48;
+      attacker.stateTimer = attacker.isDummy
+        ? 0.40
+        : isCinderVowActive('swiftChains')
+          ? 0.40
+          : 0.48;
       attacker.unblockable = false;
       p.parryCd = 0.14;
       triggerGamepadRumble(0.55, 0.72, 130);
@@ -250,6 +267,7 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
   if (attacker && attacker.lvl > p.lvl) lvlMult = 1 + (attacker.lvl - p.lvl) * 0.24;
   const dmg = Math.max(6, Math.round((rawDmg * lvlMult - p.def * 0.52) * getDefenseBuffMultiplier()));
   p.hp = Math.max(0, p.hp - dmg);
+  penalizeComboOnPlayerHit();
   if (p.ashWardTimer <= 0 && attacker) {
     const vowMult = isCinderVowActive('doubleAshHeat') ? 2 : 1;
     p.ashHeat = Math.min(100, p.ashHeat + Math.round((attacker.isBoss ? 18 : 9) * vowMult * (1 - p.ashResist)));
@@ -331,7 +349,8 @@ export function handleEnemyDeath(e) {
     return;
   }
 
-  const goldMult = 1 + Math.min(0.3, (state.bonds.yihwan || 0) * 0.003) + (state.ngPlus || 0) * 0.35;
+  const goldMult =
+    (1 + Math.min(0.3, (state.bonds.yihwan || 0) * 0.003) + (state.ngPlus || 0) * 0.35) * getComboGoldMultiplier();
   state.gold += Math.round(e.gold * goldMult);
   gainXp(Math.round(e.xp * (1 + (state.ngPlus || 0) * 0.35)));
   spawnBurstVfx(e.x, e.y + 1.2, e.z, e.isBoss ? 0xfbbf24 : 0x7ee0c3, e.isBoss ? 18 : 10);
@@ -473,6 +492,9 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false, hitOpts = null)
 
   e.hp -= dmg;
   e.hitFlash = 0.14;
+  if (!shieldBlocked) {
+    recordComboEvent(didExecute ? 'execute' : didCrit ? 'crit' : 'hit');
+  }
   if (isSparringTrialActive() && e.isDummy) {
     recordSparringHit(dmg, didCrit || didExecute, false);
   }
@@ -503,6 +525,7 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false, hitOpts = null)
         e.statusTigerTimer = 0;
         const burst = Math.max(12, Math.round(p.atk * 1.15));
         e.hp -= burst;
+        recordComboEvent('taeguk');
         if (isSparringTrialActive() && e.isDummy) recordSparringHit(burst, false, true);
         e.posture = Math.min(e.maxPosture, e.posture + 45);
         spawnShockwaveVfx(e.x, e.y + 0.35, e.z, 4.4, 0x7ee0c3);
@@ -521,6 +544,7 @@ function resolveHitOnEnemy(e, mult, color, bypassShield = false, hitOpts = null)
         e.statusDragonTimer = 0;
         const burst = Math.max(12, Math.round(p.atk * 1.15));
         e.hp -= burst;
+        recordComboEvent('taeguk');
         if (isSparringTrialActive() && e.isDummy) recordSparringHit(burst, false, true);
         e.posture = Math.min(e.maxPosture, e.posture + 45);
         spawnShockwaveVfx(e.x, e.y + 0.35, e.z, 4.4, 0xff9b42);
@@ -619,7 +643,7 @@ export function applyPlayerArrowHit(e, pr) {
   }
   if (!shieldBlocked) playSfx(didExecute ? 'execute' : didCrit ? 'crit' : 'hit');
   addCameraShake(didExecute ? 0.36 : didCrit ? 0.16 : 0.08);
-  p.qi = Math.min(p.maxQi, p.qi + Math.round((8 + p.qiOnHit) * st.qiMult));
+  p.qi = Math.min(p.maxQi, p.qi + Math.round((8 + p.qiOnHit) * st.qiMult * getComboQiMultiplier()));
   if (p.counterBuff > 0) p.counterBuff = 0;
   if (p.shadowstepBuff > 0) p.shadowstepBuff = 0;
   notifyHudUpdate();
@@ -668,7 +692,7 @@ export function hitEnemiesInCone(range, halfAngleRad, mult, color, useThrust = f
     playSfx(didExecute ? 'execute' : didCrit ? 'crit' : 'hit');
     addCameraShake(didExecute ? 0.45 : didCrit ? 0.2 : 0.1);
     p.hitstop = Math.max(p.hitstop || 0, didExecute ? 0.08 : didCrit ? 0.048 : 0.036);
-    p.qi = Math.min(p.maxQi, p.qi + Math.round((10 + p.qiOnHit) * st.qiMult));
+    p.qi = Math.min(p.maxQi, p.qi + Math.round((10 + p.qiOnHit) * st.qiMult * getComboQiMultiplier()));
     if (p.counterBuff > 0) p.counterBuff = 0;
     if (p.shadowstepBuff > 0) p.shadowstepBuff = 0;
   }
@@ -897,6 +921,7 @@ export function doUltimate() {
   p.qi = 0;
   p.dodgeTimer = 0.68;
   state.cam.zoomPulse = 0.72;
+  recordComboEvent('ultimate');
   const wClass = getEquippedWeaponClass();
   softFaceTarget(wClass.ranged ? 19 : 9);
   const fx = Math.sin(p.facing);
@@ -1004,6 +1029,7 @@ export function doSkill(idx) {
   if (p.skillCds[idx] > 0 || p.qi < costs[idx]) return;
   p.qi -= costs[idx];
   p.skillCds[idx] = cds[idx];
+  recordComboEvent('skill');
   const wClass = getEquippedWeaponClass();
   softFaceTarget(wClass.ranged ? 18 : 8);
   const fx = Math.sin(p.facing);

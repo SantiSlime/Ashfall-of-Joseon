@@ -2,8 +2,33 @@ import { playSfx } from '../core/audio.js';
 import { saveGame, state } from '../core/state.js';
 import { showBanner, toast } from '../ui/notifications.js';
 
+export const SPARRING_MODES = {
+  standard: {
+    id: 'standard',
+    name: 'Standard Post',
+    kr: '허수아비',
+    short: 'STANDARD POST',
+    desc: 'Open DPS & Taeguk combo benchmark with steady practice swings.'
+  },
+  shielded: {
+    id: 'shielded',
+    name: 'Bangpae Guard Drill',
+    kr: '방패 훈련',
+    short: 'BANGPAE SHIELD',
+    desc: 'Iron-rimmed Bangpae frontal shield (82% block) — train Jangchang spear pierces, Parries & Shadowstep flanks!'
+  },
+  parry_chain: {
+    id: 'parry_chain',
+    name: 'Parry-Chain Master',
+    kr: '연격 대련',
+    short: 'PARRY-CHAIN ×3',
+    desc: 'Rhythmic 3-hit 0.40s Cinder Vow-speed deflection chains to master boss parry timing!'
+  }
+};
+
 const trial = {
   active: false,
+  mode: 'standard',
   duration: 30,
   elapsed: 0,
   timeLeft: 0,
@@ -24,18 +49,37 @@ export function isSparringTrialActive() {
   return trial.active;
 }
 
+export function getSparringMode() {
+  return trial.mode || 'standard';
+}
+
 export function getSparringTrialState() {
   const elapsed = Math.max(0.2, trial.elapsed);
   const dps = trial.active || trial.elapsed > 0 ? Math.round(trial.totalDmg / elapsed) : 0;
+  const modeDef = SPARRING_MODES[trial.mode] || SPARRING_MODES.standard;
+  const modeBest = state.sparringBestByMode?.[modeDef.id] || { dps: 0, parries: 0 };
   return {
     ...trial,
+    modeDef,
     dps,
-    bestDps: state.sparringBestDps || 0
+    bestDps: state.sparringBestDps || 0,
+    modeBestDps: modeBest.dps || 0,
+    modeBestParries: modeBest.parries || 0
   };
 }
 
-export function startSparringTrial(duration = 30) {
+export function startSparringTrial(durationOrMode = 30, modeArg = 'standard') {
+  let duration = 30;
+  let mode = 'standard';
+  if (typeof durationOrMode === 'string') {
+    mode = SPARRING_MODES[durationOrMode] ? durationOrMode : 'standard';
+  } else {
+    duration = Number(durationOrMode) || 30;
+    mode = SPARRING_MODES[modeArg] ? modeArg : 'standard';
+  }
+
   trial.active = true;
+  trial.mode = mode;
   trial.duration = duration;
   trial.elapsed = 0;
   trial.timeLeft = duration;
@@ -45,22 +89,35 @@ export function startSparringTrial(duration = 30) {
   trial.taeguks = 0;
   trial.parries = 0;
 
+  const def = SPARRING_MODES[mode];
   if (onSyncDummyHook) onSyncDummyHook();
   playSfx('chime');
-  showBanner('무예 수련 · MARTIAL TRIAL', `${duration}s Sparring Benchmark Started!`);
-  toast('Strike & Parry the Sparring Post (허수아비) beside Miryang Square to benchmark your DPS & Taeguk combos!', '#7ee0c3');
+  showBanner(`무예 수련 · ${def.kr}`, `${duration}s ${def.name} Started!`);
+  toast(`${def.name}: ${def.desc}`, '#7ee0c3');
   renderSparringHud();
 }
 
 export function stopSparringTrial(completed = false) {
   if (!trial.active) return;
   trial.active = false;
+  const mode = trial.mode || 'standard';
+  const def = SPARRING_MODES[mode] || SPARRING_MODES.standard;
   const elapsed = Math.max(1, trial.elapsed);
   const dps = Math.round(trial.totalDmg / elapsed);
   const prevBest = state.sparringBestDps || 0;
-  const isNewRecord = completed && dps > prevBest && trial.totalDmg > 0;
-  if (isNewRecord) {
-    state.sparringBestDps = dps;
+  if (!state.sparringBestByMode) state.sparringBestByMode = {};
+  const prevMode = state.sparringBestByMode[mode] || { dps: 0, parries: 0 };
+  const isNewModeRecord =
+    completed &&
+    ((dps > (prevMode.dps || 0) && trial.totalDmg > 0) ||
+      (mode === 'parry_chain' && trial.parries > (prevMode.parries || 0)));
+  const isNewRecord = (completed && dps > prevBest && trial.totalDmg > 0) || isNewModeRecord;
+  if (completed && (trial.totalDmg > 0 || trial.parries > 0)) {
+    if (dps > prevBest) state.sparringBestDps = dps;
+    state.sparringBestByMode[mode] = {
+      dps: Math.max(prevMode.dps || 0, dps),
+      parries: Math.max(prevMode.parries || 0, trial.parries)
+    };
     saveGame();
   }
 
@@ -69,13 +126,13 @@ export function stopSparringTrial(completed = false) {
 
   if (completed) {
     playSfx('shrine');
-    showBanner('MARTIAL TRIAL COMPLETE', `${dps} DPS · ${trial.totalDmg} DMG · ${trial.parries} PARRIES`);
+    showBanner(`${def.short} COMPLETE`, `${dps} DPS · ${trial.totalDmg} DMG · ${trial.parries} PARRIES`);
     toast(
-      `30s Trial: ${dps} DPS · ${trial.totalDmg} Total DMG · ${trial.crits} Crits · ${trial.taeguks} Taeguk · ${trial.parries} Parries${isNewRecord ? ' (NEW RECORD!)' : ''}`,
+      `${def.name}: ${dps} DPS · ${trial.totalDmg} Total DMG · ${trial.crits} Crits · ${trial.taeguks} Taeguk · ${trial.parries} Parries${isNewRecord ? ' (NEW RECORD!)' : ''}`,
       '#fbbf24'
     );
   } else {
-    toast(`Sparring Trial ended (${dps} DPS · ${trial.totalDmg} DMG).`, '#c9b898');
+    toast(`${def.name} ended (${dps} DPS · ${trial.totalDmg} DMG · ${trial.parries} Parries).`, '#c9b898');
   }
 }
 
@@ -102,8 +159,10 @@ export function renderSparringHud() {
   }
   el.style.display = 'flex';
   const s = getSparringTrialState();
+  const titleEl = document.getElementById('sparring-title');
   const tEl = document.getElementById('sparring-timer');
   const mEl = document.getElementById('sparring-metrics');
+  if (titleEl) titleEl.textContent = `⚔️ SPARRING · ${s.modeDef.short}`;
   if (tEl) tEl.textContent = `${Math.max(0, s.timeLeft).toFixed(1)}s`;
   if (mEl) {
     mEl.innerHTML =

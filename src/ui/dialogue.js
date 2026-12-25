@@ -437,18 +437,43 @@ export function openNpcDialogue(npc) {
         openModal('journal', 'bounties');
       }
     });
-    const bestNote = state.sparringBestDps ? ` (BEST ${state.sparringBestDps} DPS)` : '';
-    actions.push({
-      label: isSparringTrialActive() ? 'END SPARRING TRIAL' : `30S SPARRING TRIAL${bestNote}`,
-      fn: () => {
-        closeDialogue();
-        if (isSparringTrialActive()) {
+    if (isSparringTrialActive()) {
+      actions.push({
+        label: 'END SPARRING TRIAL',
+        fn: () => {
+          closeDialogue();
           stopSparringTrial(false);
-        } else {
-          startSparringTrial(30);
         }
-      }
-    });
+      });
+    } else {
+      const bm = state.sparringBestByMode || {};
+      const stdNote = bm.standard?.dps || state.sparringBestDps ? ` (${bm.standard?.dps || state.sparringBestDps} DPS)` : '';
+      const shNote = bm.shielded?.dps ? ` (${bm.shielded.dps} DPS)` : '';
+      const chNote = bm.parry_chain?.parries ? ` (${bm.parry_chain.parries} Parries)` : '';
+      actions.push(
+        {
+          label: `⚔️ SPARRING: STANDARD${stdNote}`,
+          fn: () => {
+            closeDialogue();
+            startSparringTrial(30, 'standard');
+          }
+        },
+        {
+          label: `🛡️ SPARRING: BANGPAE SHIELD${shNote}`,
+          fn: () => {
+            closeDialogue();
+            startSparringTrial(30, 'shielded');
+          }
+        },
+        {
+          label: `⚡ SPARRING: PARRY-CHAIN ×3${chNote}`,
+          fn: () => {
+            closeDialogue();
+            startSparringTrial(30, 'parry_chain');
+          }
+        }
+      );
+    }
     actions.push({
       label: 'INYEON BONDS & ASSISTS',
       fn: () => {

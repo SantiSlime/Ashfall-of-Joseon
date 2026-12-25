@@ -287,7 +287,7 @@ function getPhaseKey(hour) {
 export function buildAmbientNpcs() {
   for (const def of AMBIENT_DEFS) {
     const startPt = def.schedule.day[0];
-    const rig = createJoseonCharacter(def.look);
+    const rig = createJoseonCharacter({ ...def.look, lowDetail: true });
     const y = getTerrainHeight(startPt.x, startPt.z);
     rig.root.position.set(startPt.x, y, startPt.z);
     overworldGroup.add(rig.root);

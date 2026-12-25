@@ -377,6 +377,11 @@ export function updateGamepad(dt) {
     if (lt > 0.1 || rt > 0.1) {
       state.cam.dist = Math.max(6, Math.min(19, state.cam.dist + (lt - rt) * 8.5 * dt));
     }
+    if (justPressed[4] && h.cyclePhotoFilter) h.cyclePhotoFilter(-1);
+    if (justPressed[5] && h.cyclePhotoFilter) h.cyclePhotoFilter(1);
+    if (curr[14] && h.scrubPhotoTime) h.scrubPhotoTime(-3.5 * dt);
+    if (curr[15] && h.scrubPhotoTime) h.scrubPhotoTime(3.5 * dt);
+    if (justPressed[2] && h.togglePhotoStudioUi) h.togglePhotoStudioUi();
     if (justPressed[1] || justPressed[9]) {
       h.togglePhotoMode(false);
     }

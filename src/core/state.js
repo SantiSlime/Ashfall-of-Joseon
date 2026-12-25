@@ -51,6 +51,7 @@ export const state = {
   started: false,
   paused: false,
   photoMode: false,
+  photoStudio: { fov: 46, filter: 'natural', uiHidden: false },
   ngPlus: 0,
   prologueStep: 0, // 0..5 = playable Eve of Ash Prologue, 7 = complete (Day 1/7 begins)
   prologueChecks: {},
@@ -66,6 +67,8 @@ export const state = {
   endingSeen: null,
   gauntletBestTime: null,
   cinderVowBestCount: 0,
+  sparringBestDps: 0,
+  sparringBestByMode: {},
   cinderVows: { noElixirs: false, doubleAshHeat: false, swiftChains: false },
   bestiaryKills: {},
   relicAura: false,
@@ -693,6 +696,8 @@ function buildSaveSnapshot() {
     endingSeen: state.endingSeen,
     gauntletBestTime: state.gauntletBestTime,
     cinderVowBestCount: state.cinderVowBestCount,
+    sparringBestDps: state.sparringBestDps || 0,
+    sparringBestByMode: state.sparringBestByMode || {},
     cinderVows: state.cinderVows,
     bestiaryKills: state.bestiaryKills,
     relicAura: state.relicAura,
@@ -799,6 +804,9 @@ export function loadGame(slot = activeSaveSlot) {
     state.endingSeen = d.endingSeen || null;
     state.gauntletBestTime = d.gauntletBestTime ?? null;
     state.cinderVowBestCount = d.cinderVowBestCount || 0;
+    state.sparringBestDps = d.sparringBestDps || 0;
+    state.sparringBestByMode =
+      d.sparringBestByMode && typeof d.sparringBestByMode === 'object' ? { ...d.sparringBestByMode } : {};
     state.cinderVows = Object.assign({ noElixirs: false, doubleAshHeat: false, swiftChains: false }, d.cinderVows || {});
     state.bestiaryKills = d.bestiaryKills && typeof d.bestiaryKills === 'object' ? { ...d.bestiaryKills } : {};
     state.relicAura = Boolean(d.relicAura);

@@ -642,9 +642,11 @@ export function updateDayNight(dt) {
   const timeStr = `${hh}:${mm}`;
   const phaseStr = state.activeDungeon ? 'Vault' : phase;
 
-  if (!_timeTextEl) _timeTextEl = document.getElementById('time-text');
-  if (!_timePhaseEl) _timePhaseEl = document.getElementById('time-phase');
-  if (!_timeIconEl) _timeIconEl = document.getElementById('time-icon');
+  if (typeof document !== 'undefined') {
+    if (!_timeTextEl) _timeTextEl = document.getElementById('time-text');
+    if (!_timePhaseEl) _timePhaseEl = document.getElementById('time-phase');
+    if (!_timeIconEl) _timeIconEl = document.getElementById('time-icon');
+  }
 
   if (_timeTextEl && _lastTimeText !== timeStr) {
     _lastTimeText = timeStr;
@@ -665,6 +667,8 @@ export function updateDayNight(dt) {
     };
     _timeIconEl.innerHTML = svgs[activeKey] || svgs.day;
   }
+
+  if (!sunLight) return;
 
   // Texel-snap shadow frustum center to eliminate shadow-edge shimmer while moving or orbiting
   const shadowTexel = (46 * 2) / 1024;
