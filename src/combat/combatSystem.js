@@ -1,8 +1,9 @@
 import { STANCES } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
+import { pulseClothShockwave } from '../core/clothPhysics.js';
 import { triggerGamepadRumble } from '../core/gamepad.js';
 import { spawnTransientLight } from '../core/localLights.js';
-import { triggerImpactBurst } from '../core/scene.js';
+import { triggerImpactBurst, triggerMotionBlur } from '../core/scene.js';
 import {
   emitPrologueEvent,
   getActiveWeaponBranch,
@@ -259,6 +260,8 @@ export function doUltimate() {
   spawnTransientLight(p.x, p.y + 1.8, p.z, 0xfbbf24, 18, 2.8, 0.75);
   spawnGroundDecal(p.x, p.z, p.stance === 'dragon' ? 'frost' : 'scorch', 4.6);
   pulseGrassShockwave(p.x, p.z, 6.8, 2.0);
+  pulseClothShockwave(p.x, p.z, 14.0, 1.45);
+  triggerMotionBlur(0.026, fx, fz);
   triggerGamepadRumble(1.0, 0.85, 360);
   flashScreen('rgba(251,191,36,0.52)', 0.52);
 
@@ -332,10 +335,12 @@ export function doDodge() {
   p.x += Math.sin(p.facing) * st.dodgeDist;
   p.z += Math.cos(p.facing) * st.dodgeDist;
   resolveWorldCollision(p, 0.72, true);
-  // Spawn twin anime Shadowstep mirage afterimages along dash trajectory
+  // Spawn twin anime Shadowstep mirage afterimages along dash trajectory + crisp directional blur!
   spawnAfterimageVfx(ox, oy, oz, p.facing, st.hex);
   spawnAfterimageVfx((ox + p.x) * 0.5, oy, (oz + p.z) * 0.5, p.facing, st.hex);
   spawnBurstVfx(p.x, p.y + 0.4, p.z, st.hex, 5);
+  triggerMotionBlur(0.017, Math.sin(p.facing - state.cam.yaw), -Math.cos(p.facing - state.cam.yaw));
+  pulseClothShockwave(p.x, p.z, 5.2, 0.55);
   playSfx('slash');
   emitPrologueEvent('dodge');
 }

@@ -3,7 +3,7 @@ import { overworldGroup } from '../core/scene.js';
 import { state } from '../core/state.js';
 import { resolveWorldCollision } from '../world/collision.js';
 import { getTerrainHeight } from '../world/topography.js';
-import { createJoseonCharacter, updateCharacterBlink } from './characterBuilder.js';
+import { createJoseonCharacter, setCharacterLodMode, updateCharacterBlink } from './characterBuilder.js';
 
 // 10 Environmental Joseon Villagers, Patrol Guards, Scholars, Herbalists & Children with 24-Hour Daily Routines
 export const ambientNpcs = [];
@@ -406,18 +406,24 @@ export function updateAmbientNpcs(dt, player) {
       n.stridePhase += dt * (4.8 + (n.curSpeed / Math.max(1, n.speed)) * 3.2);
     }
 
-    // Distance Visibility Culling (>68m) + Animation LOD (>44m): preserve 24h patrol while avoiding distant draw calls
+    // Distance Visibility Culling (>68m) + 2-Draw-Call Silhouette LOD (>19m): cuts Miryang draw calls dramatically!
     if (distP > 68) {
       n.rig.root.visible = false;
       continue;
     }
     n.rig.root.visible = true;
-    if (distP > 44) {
+    if (distP > 16) {
+      setCharacterLodMode(n.rig, true);
       n.y = getTerrainHeight(n.x, n.z);
-      n.rig.root.position.set(n.x, n.y, n.z);
+      const walkBob = n.curSpeed > 0.08 ? Math.abs(Math.sin(n.stridePhase)) * 0.045 : 0;
+      n.rig.root.position.set(n.x, n.y + walkBob, n.z);
       n.rig.root.rotation.y = n.facing;
+      if (n.rig.lodProxy) {
+        n.rig.lodProxy.rotation.z = n.curSpeed > 0.08 ? Math.sin(n.stridePhase) * 0.035 : 0;
+      }
       continue;
     }
+    setCharacterLodMode(n.rig, false);
 
     const speedNorm = Math.min(1.1, n.curSpeed / Math.max(1.2, n.speed));
     const sw = Math.sin(n.stridePhase) * 0.56 * speedNorm;

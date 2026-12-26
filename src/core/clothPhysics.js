@@ -7,8 +7,18 @@ import * as THREE from 'three';
 export const clothGlobalUniforms = {
   uClothTime: { value: 0 },
   uClothWind: { value: new THREE.Vector3(0.42, 0.0, 0.25) },
-  uClothWindStr: { value: 0.45 }
+  uClothWindStr: { value: 0.45 },
+  uClothShockwave: { value: new THREE.Vector4(0, 0, 8.0, 0) } // x, z, radius, strength
 };
+
+export function pulseClothShockwave(worldX, worldZ, radius = 9.0, strength = 1.0) {
+  clothGlobalUniforms.uClothShockwave.value.set(
+    worldX,
+    worldZ,
+    Math.max(2.0, radius),
+    Math.max(clothGlobalUniforms.uClothShockwave.value.w, Math.min(1.6, strength))
+  );
+}
 
 /**
  * Shared GLSL cloth vertex displacement function used identically by both the
@@ -19,6 +29,7 @@ export const CLOTH_VERTEX_GLSL = `
 uniform float uClothTime;
 uniform vec3 uClothWind;
 uniform float uClothWindStr;
+uniform vec4 uClothShockwave;
 uniform vec4 uClothMotion; // x: forwardSpeed(0..2), y: turnSwirl(-1..1), z: impulse(0..1.5), w: phase
 uniform vec4 uClothParams; // x: pinTopY, y: pinBotY, z: amp, w: flare
 
@@ -62,12 +73,27 @@ vec3 computeClothDisplace(vec3 p) {
   dx += uClothWind.x * uClothWindStr * 0.065;
   dz += uClothWind.z * uClothWindStr * 0.065;
 
+  // Physical radial shockwave gust whipping nearby banners, shop flags & robes outward from Ultimates/Taeguk!
+  if (uClothShockwave.w > 0.01) {
+    vec3 wOrig = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    vec2 fromEpicenter = wOrig.xz - uClothShockwave.xy;
+    float sDist = length(fromEpicenter);
+    float sFalloff = clamp(1.0 - sDist / max(uClothShockwave.z, 1.0), 0.0, 1.0);
+    if (sFalloff > 0.01) {
+      vec2 sDir = sDist > 0.05 ? (fromEpicenter / sDist) : vec2(0.0, 1.0);
+      float blast = sFalloff * sFalloff * uClothShockwave.w * (0.22 + 0.12 * sin(uClothTime * 18.0 - sDist * 1.4));
+      dx += sDir.x * blast;
+      dz += sDir.y * blast;
+      dy += blast * 0.45;
+    }
+  }
+
   return vec3(dx * w, dy * w, dz * w);
 }
 `;
 
 /**
- * Updates global Joseon cloth breeze strength & gust direction every frame based on weather.
+ * Updates global Joseon cloth breeze strength, gust direction & shockwave decay every frame.
  */
 export function updateGlobalClothWind(dt, weather = 'clear', time = 0) {
   clothGlobalUniforms.uClothTime.value += dt;
@@ -83,6 +109,9 @@ export function updateGlobalClothWind(dt, weather = 'clear', time = 0) {
   );
   const ang = 0.55 + Math.sin(time * 0.32) * 0.42;
   clothGlobalUniforms.uClothWind.value.set(Math.cos(ang), 0, Math.sin(ang));
+  if (clothGlobalUniforms.uClothShockwave.value.w > 0.001) {
+    clothGlobalUniforms.uClothShockwave.value.w = Math.max(0, clothGlobalUniforms.uClothShockwave.value.w - dt * 2.2);
+  }
 }
 
 /**
@@ -108,7 +137,7 @@ export function applyClothFlow(mat, opts = {}) {
   const handle = { motionUniform, paramsUniform };
 
   mat.userData = { ...(mat.userData || {}), _clothHandle: handle };
-  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_cloth1';
+  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_cloth2';
   mat.customProgramCacheKey = () => mat.userData._shaderKeyTag;
 
   const prevCompile = mat.onBeforeCompile;
@@ -117,6 +146,7 @@ export function applyClothFlow(mat, opts = {}) {
     shader.uniforms.uClothTime = clothGlobalUniforms.uClothTime;
     shader.uniforms.uClothWind = clothGlobalUniforms.uClothWind;
     shader.uniforms.uClothWindStr = clothGlobalUniforms.uClothWindStr;
+    shader.uniforms.uClothShockwave = clothGlobalUniforms.uClothShockwave;
     shader.uniforms.uClothMotion = motionUniform;
     shader.uniforms.uClothParams = paramsUniform;
 

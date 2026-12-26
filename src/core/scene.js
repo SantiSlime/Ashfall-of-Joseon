@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { animeLightUniforms } from './animeShader.js';
+import { animeLightUniforms, setWorldPlagueMorph } from './animeShader.js';
 import { updateLocalLights } from './localLights.js';
 import {
   applyPostQualitySettings,
@@ -7,13 +7,17 @@ import {
   initPostComposer,
   isDepthPrePassWorking,
   isPostPipelineActive,
+  isTaaActive,
   prewarmSceneShaders as _prewarmShaders,
   renderPostPipeline,
+  resetTaaHistory,
   resizePostPipeline,
   setPostProcessingEnabled
 } from './postPipeline.js';
 import { buildTimeOfDayEnvMaps, createSkySystem } from './skyDome.js';
 import { state } from './state.js';
+
+export { resetTaaHistory };
 
 export let canvas = null;
 export let renderer = null;
@@ -50,6 +54,11 @@ let shadowSpan = 22;
 let shadowRes = 2048;
 let farShadowSpan = 88;
 let farShadowRes = 1024;
+let depthReadyHook = null;
+
+export function registerDepthReadyHook(fn) {
+  depthReadyHook = typeof fn === 'function' ? fn : null;
+}
 
 const cinemaState = {
   photoFilterMode: 'natural',
@@ -59,7 +68,9 @@ const cinemaState = {
   impactPulse: 0,
   impactColorHex: 0xfbbf24,
   lightning: 0,
-  inkFreeze: 0
+  inkFreeze: 0,
+  motionBlurX: 0,
+  motionBlurY: 0
 };
 
 export function setPhotoGradeMode(filterId = 'natural') {
@@ -69,6 +80,7 @@ export function setPhotoGradeMode(filterId = 'natural') {
     cp.uniforms.uPhotoFilter.value =
       cinemaState.photoFilterMode === 'golden' ? 1 : cinemaState.photoFilterMode === 'sumukhwa' ? 2 : 0;
   }
+  resetTaaHistory();
 }
 
 export function setCinemaDof(amount = 0) {
@@ -100,6 +112,13 @@ export function triggerInkFreezeFrame(strength = 1.0) {
   }
 }
 
+export function triggerMotionBlur(strength = 0.018, dirX = 1.0, dirY = 0.0) {
+  const len = Math.hypot(dirX, dirY) || 1;
+  const mag = Math.max(0, Math.min(0.036, Number(strength) || 0));
+  cinemaState.motionBlurX = (dirX / len) * mag;
+  cinemaState.motionBlurY = (dirY / len) * mag;
+}
+
 export function setStormLightning(intensity = 0) {
   cinemaState.lightning = Math.max(0, Math.min(1.2, Number(intensity) || 0));
   const cp = getCinemaPass();
@@ -125,6 +144,7 @@ export function getSceneGraphicsState() {
     impactPulse: cinemaState.impactPulse,
     inkFreeze: cinemaState.inkFreeze,
     lightning: cinemaState.lightning,
+    motionBlur: Math.hypot(cinemaState.motionBlurX, cinemaState.motionBlurY),
     shadowRes,
     shadowSpan,
     farShadowRes,
@@ -135,12 +155,16 @@ export function getSceneGraphicsState() {
     volumetricClouds: true,
     crepuscularRays: activeQuality === 'high' && !state.activeDungeon,
     ssrPuddles: activeQuality === 'high' && !state.activeDungeon,
+    ssgi: activeQuality === 'high',
+    contactShadows: activeQuality === 'high',
+    taa: isTaaActive(),
     dungeonTorchShadow: Boolean(dungeonTorchLight?.visible && dungeonTorchLight?.castShadow)
   };
 }
 
 export function setDungeonLighting(theme) {
   dungeonTheme = theme;
+  resetTaaHistory();
   if (!scene || !scene.fog || !hemiLight) return;
   if (theme) {
     scene.fog.color.setHex(theme.fogColor);
@@ -390,7 +414,10 @@ export function renderFrame() {
     started: Boolean(state.started),
     isMenuOverlayPaused,
     photoFilterMode: cinemaState.photoFilterMode,
-    rainWetness: animeLightUniforms.uRainWetness.value
+    rainWetness: animeLightUniforms.uRainWetness.value,
+    motionBlurX: cinemaState.motionBlurX,
+    motionBlurY: cinemaState.motionBlurY,
+    onDepthReady: depthReadyHook
   });
 }
 
@@ -422,6 +449,11 @@ export function updateDayNight(dt) {
 
   if (cinemaState.impactPulse > 0) cinemaState.impactPulse = Math.max(0, cinemaState.impactPulse - dt * 4.8);
   if (cinemaState.inkFreeze > 0) cinemaState.inkFreeze = Math.max(0, cinemaState.inkFreeze - dt * 7.5);
+  const mbDecay = Math.exp(-11.5 * Math.max(0, dt));
+  cinemaState.motionBlurX *= mbDecay;
+  cinemaState.motionBlurY *= mbDecay;
+  if (Math.abs(cinemaState.motionBlurX) < 0.0002) cinemaState.motionBlurX = 0;
+  if (Math.abs(cinemaState.motionBlurY) < 0.0002) cinemaState.motionBlurY = 0;
   cinemaState.dofCurrent += (cinemaState.dofTarget - cinemaState.dofCurrent) * Math.min(1, Math.max(0, dt * 6.5));
   const cp = getCinemaPass();
   if (cp?.uniforms) {
@@ -431,6 +463,7 @@ export function updateDayNight(dt) {
     cp.uniforms.uDofAmount.value = cinemaState.dofCurrent;
     cp.uniforms.uFocusDepth.value = cinemaState.focusDepth;
     cp.uniforms.uLightning.value = cinemaState.lightning;
+    cp.uniforms.uMotionBlur.value.set(cinemaState.motionBlurX, cinemaState.motionBlurY);
   }
 
   if (state.started && !state.paused) {
@@ -534,7 +567,10 @@ export function updateDayNight(dt) {
     farSunLight.target.position.set(fSnapX, 0, fSnapZ);
   }
 
-  const plagueProgress = state.storyStep >= 12 ? 0 : Math.min(1, state.storyStep / 11);
+  const plagueProgress =
+    state.storyStep >= 12 || (state.prologueStep ?? 7) < 7 ? 0 : Math.min(1, state.storyStep / 11);
+  const rebirth = state.storyStep >= 12 ? 1.0 : 0.0;
+  setWorldPlagueMorph(plagueProgress, rebirth);
   let zenithHex, horizonHex, fogHex, sunInt, hemiInt, nightFactor;
   let rimHex = 0xfff0c2;
   let shadowHex = 0x4b6396;

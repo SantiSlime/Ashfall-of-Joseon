@@ -7,18 +7,33 @@ export const animeLightUniforms = {
   uAnimeSunDir: { value: new THREE.Vector3(0.4, 0.75, -0.35).normalize() },
   uAnimeRimTint: { value: new THREE.Color(0xfff1cc) },
   uAnimeShadowTint: { value: new THREE.Color(0x4b5c8a) },
-  uRainWetness: { value: 0.0 }
+  uRainWetness: { value: 0.0 },
+  uPlagueMorph: { value: 0.0 },
+  uBlossomRebirth: { value: 0.0 }
 };
 
 export function setAnimeRainWetness(wetness = 0) {
   animeLightUniforms.uRainWetness.value = Math.max(0, Math.min(1, Number(wetness) || 0));
 }
 
+export function setWorldPlagueMorph(plague = 0, rebirth = 0) {
+  animeLightUniforms.uPlagueMorph.value = Math.max(0, Math.min(1, Number(plague) || 0));
+  animeLightUniforms.uBlossomRebirth.value = Math.max(0, Math.min(1, Number(rebirth) || 0));
+}
+
+export function getWorldPlagueMorph() {
+  return {
+    plague: animeLightUniforms.uPlagueMorph.value,
+    rebirth: animeLightUniforms.uBlossomRebirth.value
+  };
+}
+
 /**
  * Enhances any MeshStandardMaterial / MeshPhysicalMaterial with a Genshin/Demon Slayer/Ghibli-inspired
- * 3D Anime cel-shading response: crisp painterly 3-band tonal stepping, cool periwinkle shadow fill,
- * warm sunlit sky bounce, view-coupled anisotropic Kajiya-Kay hair/silk sheen, dynamic rain wetness
- * clearcoat, 12-slot shader-driven local night/lantern/combat lighting, and backlit Fresnel rim-lighting.
+ * 3D Anime cel-shading response: crisp painterly 3-band tonal stepping, backlit SSS skin/silk glow,
+ * cool periwinkle shadow fill, warm sunlit sky bounce, dual-lobe Kajiya-Kay hair/silk sheen,
+ * thin-film iridescence glaze, 7-Day Plague/Rebirth world morph, dynamic rain wetness clearcoat,
+ * 12-slot shader-driven local night/lantern/combat lighting, and backlit Fresnel rim-lighting.
  */
 export function applyAnimeStylize(mat, opts = {}) {
   if (!mat || mat.userData?._animeStylized) return mat;
@@ -36,7 +51,7 @@ export function applyAnimeStylize(mat, opts = {}) {
     _animeStylized: true,
     _animeOpts: { rimStrength, rimPower, celBlend, shadowLift, hairSheen, sssStrength, iridescence }
   };
-  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_anime2v5';
+  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_anime2v6';
   mat.customProgramCacheKey = () => mat.userData._shaderKeyTag;
 
   const prevCompile = mat.onBeforeCompile;
@@ -49,6 +64,8 @@ export function applyAnimeStylize(mat, opts = {}) {
       : animeLightUniforms.uAnimeRimTint;
     shader.uniforms.uAnimeShadowTint = animeLightUniforms.uAnimeShadowTint;
     shader.uniforms.uRainWetness = animeLightUniforms.uRainWetness;
+    shader.uniforms.uPlagueMorph = animeLightUniforms.uPlagueMorph;
+    shader.uniforms.uBlossomRebirth = animeLightUniforms.uBlossomRebirth;
     shader.uniforms.uAnimeRimStrength = { value: rimStrength };
     shader.uniforms.uAnimeRimPower = { value: rimPower };
     shader.uniforms.uAnimeCelBlend = { value: celBlend };
@@ -86,6 +103,8 @@ export function applyAnimeStylize(mat, opts = {}) {
       uniform vec3 uAnimeRimTint;
       uniform vec3 uAnimeShadowTint;
       uniform float uRainWetness;
+      uniform float uPlagueMorph;
+      uniform float uBlossomRebirth;
       uniform float uAnimeRimStrength;
       uniform float uAnimeRimPower;
       uniform float uAnimeCelBlend;
@@ -98,10 +117,6 @@ export function applyAnimeStylize(mat, opts = {}) {
       uniform int uLocalLightCount;
       ` + shader.fragmentShader;
 
-    // Inject crisp painterly 3-band anime cel shading, backlit SSS skin/silk glow,
-    // luminous periwinkle shadow lift, 12-slot dynamic local lantern/skill light pools,
-    // twin-band anime metallic sheen, dual-lobe Kajiya-Kay hair specular, thin-film iridescence glaze,
-    // rain clearcoat, and backlit Fresnel rim
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
       `
@@ -138,6 +153,14 @@ export function applyAnimeStylize(mat, opts = {}) {
         float shadowAmt = 1.0 - smoothstep(0.05 - lumFW, 0.36 + lumFW, animeLum);
         float downBounce = clamp(-animeN.y * 0.5 + 0.32, 0.0, 1.0);
         vec3 envLiftTint = mix(uAnimeShadowTint, vec3(0.46, 0.36, 0.28), downBounce * 0.34);
+        // 7-Day Ashfall Plague -> subtle cinder-soot shadow warmth; Post-Cure Spring Rebirth -> bright pastel blossom lift!
+        if (uPlagueMorph > 0.02) {
+          envLiftTint = mix(envLiftTint, vec3(0.48, 0.26, 0.22), uPlagueMorph * 0.42);
+          float sootLum = dot(reflectedLight.directDiffuse, vec3(0.299, 0.587, 0.114));
+          reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, vec3(sootLum) * vec3(1.02, 0.94, 0.88), uPlagueMorph * 0.16);
+        } else if (uBlossomRebirth > 0.02) {
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.14, 0.18, 0.14) * uBlossomRebirth * 0.35;
+        }
         reflectedLight.indirectDiffuse += diffuseColor.rgb * envLiftTint * shadowAmt * uAnimeShadowLift;
 
         // 12-Slot Dynamic Shader Local Light Pools (lanterns, forge hearths, shrines, braziers & combat bursts!)
@@ -205,10 +228,8 @@ export function applyAnimeStylize(mat, opts = {}) {
           vec3 sunViewHalf = normalize(animeV + normalize(vec3(0.16, 0.86, 0.28) + uAnimeSunDir * 0.22));
           vec3 strandT = normalize(cross(animeN, vec3(1.0, 0.08, 0.14)));
           float tDotH = dot(strandT, sunViewHalf);
-          // Lobe 1: crisp white primary highlight shifted slightly toward root
           float sin1 = sqrt(max(0.0, 1.0 - clamp((tDotH - 0.09) * (tDotH - 0.09), 0.0, 1.0)));
           float lobe1 = pow(sin1, 24.0);
-          // Lobe 2: broader color-tinted secondary fiber band shifted toward tip
           float sin2 = sqrt(max(0.0, 1.0 - clamp((tDotH + 0.16) * (tDotH + 0.16), 0.0, 1.0)));
           float lobe2 = pow(sin2, 10.0);
           float sFW = clamp(fwidth(lobe1) * 1.2, 0.01, 0.18);
@@ -299,6 +320,7 @@ function createClothInkOutlineMaterial(clothHandle, thickness = 0.017, colorHex 
       uClothTime: clothGlobalUniforms.uClothTime,
       uClothWind: clothGlobalUniforms.uClothWind,
       uClothWindStr: clothGlobalUniforms.uClothWindStr,
+      uClothShockwave: clothGlobalUniforms.uClothShockwave,
       uClothMotion: clothHandle.motionUniform,
       uClothParams: clothHandle.paramsUniform
     },

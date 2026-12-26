@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { playSfx } from '../core/audio.js';
+import { pulseClothShockwave } from '../core/clothPhysics.js';
 import { spawnTransientLight } from '../core/localLights.js';
 import { effectsGroup, triggerImpactBurst, triggerInkFreezeFrame } from '../core/scene.js';
 import { addCameraShake, flashScreen, spawnBurstVfx, spawnGroundDecal } from '../combat/vfx.js';
 import { getEnemyRingMat } from '../models/enemyBuilder.js';
 import { toast } from '../ui/notifications.js';
 import { getTerrainHeight } from '../world/topography.js';
+import { triggerBossCinematic } from './cinematicDirector.js';
 import { spawnBossHazard } from './hazards.js';
 
 // Active 3D Boss Arena Phase Transformation props (magma veins, ash-vortex sky rings, royal seal cracks)
@@ -113,6 +115,11 @@ function spawnBossArenaShift(e, phase) {
   }
 
   effectsGroup.add(grp);
+  pulseClothShockwave(e.x, e.z, 16.0, phase >= 3 ? 1.75 : 1.45);
+  triggerBossCinematic(e, {
+    phaseLabel: phase >= 3 ? 'PHASE III · ECLIPSE' : 'PHASE II · AWAKENING',
+    duration: 1.75
+  });
 }
 
 export function updateBossArenaEffects(dt) {

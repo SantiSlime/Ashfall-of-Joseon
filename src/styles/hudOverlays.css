@@ -202,3 +202,109 @@
   opacity: 1;
 }
 
+/* Cinematic Boss Reveal & Phase-Shift Director Overlay */
+#boss-cine-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 54;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+#boss-cine-overlay.active {
+  opacity: 1;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.boss-cine-bar {
+  width: 100%;
+  height: clamp(38px, 7.5vh, 66px);
+  background: linear-gradient(180deg, rgba(8, 6, 5, 0.96), rgba(16, 11, 8, 0.88));
+  border-color: rgba(217, 174, 89, 0.45);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.boss-cine-bar.top {
+  border-bottom: 1px solid rgba(217, 174, 89, 0.42);
+  transform: translateY(-100%);
+}
+
+.boss-cine-bar.bot {
+  border-top: 1px solid rgba(217, 174, 89, 0.42);
+  transform: translateY(100%);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 max(22px, var(--safe-r));
+}
+
+#boss-cine-overlay.active .boss-cine-bar {
+  transform: translateY(0);
+}
+
+.boss-cine-card {
+  align-self: center;
+  margin-top: auto;
+  margin-bottom: 18px;
+  padding: 12px 26px;
+  border-radius: 10px;
+  border: 1px solid rgba(246, 213, 142, 0.6);
+  background: linear-gradient(
+    90deg,
+    rgba(12, 9, 7, 0.12),
+    rgba(18, 12, 9, 0.92) 18%,
+    rgba(18, 12, 9, 0.92) 82%,
+    rgba(12, 9, 7, 0.12)
+  );
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  text-align: center;
+  transform: translateY(14px) scale(0.96);
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#boss-cine-overlay.active .boss-cine-card {
+  transform: translateY(0) scale(1);
+}
+
+.boss-cine-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+#boss-cine-kr {
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  color: var(--gold-bright);
+}
+
+#boss-cine-title {
+  font-size: clamp(19px, 3.2vw, 28px);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #fff6e6;
+  text-shadow: 0 2px 14px rgba(200, 59, 50, 0.55);
+}
+
+#boss-cine-sub {
+  margin-top: 3px;
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  color: var(--ember);
+}
+
+.boss-cine-skip {
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  color: var(--hanji-dim);
+  opacity: 0.78;
+}
+
+

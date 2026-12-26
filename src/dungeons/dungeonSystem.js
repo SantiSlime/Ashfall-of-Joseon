@@ -10,6 +10,7 @@ import { showBanner, toast } from '../ui/notifications.js';
 import { clearDungeonCollision } from '../world/collision.js';
 import { buildDungeonDestructibles, clearDungeonDestructibles } from '../world/destructibles.js';
 import { clearDungeonVolumetricFires } from '../world/volumetricFire.js';
+import { buildDungeonVolumetricFog, clearDungeonVolumetricFog } from '../world/volumetricFog.js';
 import { getDungeonDef } from './dungeonDefs.js';
 import { buildDungeonGeometry, clearGroupChildren } from './vaultGeometry.js';
 
@@ -86,6 +87,7 @@ export function enterDungeon(dungeonId) {
   chestOpened = false;
   const built = buildDungeonGeometry(def, dungeonInteractables);
   buildDungeonDestructibles(def);
+  buildDungeonVolumetricFog(def);
   chestRef = built.chestRef;
   daisSigilRef = built.daisSigilRef;
   daisInnerRef = built.daisInnerRef;
@@ -203,6 +205,7 @@ export function exitDungeon() {
   clearDungeonLocalLights();
   clearDungeonDestructibles();
   clearDungeonVolumetricFires();
+  clearDungeonVolumetricFog();
   clearGroupChildren(dungeonGroup);
   clearDungeonCollision();
   dungeonInteractables.length = 0;

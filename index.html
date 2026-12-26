@@ -161,9 +161,12 @@
     <div class="hud-top">
       <div class="status-wrap hud-interactive">
         <div class="lacquer-panel medallion-row">
-          <div class="level-crest">
-            <span class="font-cinzel crest-lbl" style="font-size:8px; color:var(--gold);">LV</span>
-            <span id="hud-lvl" class="font-cinzel crest-num" style="font-size:16px; font-weight:800; color:var(--hanji); line-height:1;">1</span>
+          <div class="level-crest" title="Live 3D Hero Portrait">
+            <img id="hero-3d-portrait" class="hero-portrait-img" alt="Hero" />
+            <div class="crest-lvl-stack">
+              <span class="font-cinzel crest-lbl" style="font-size:8px; color:var(--gold);">LV</span>
+              <span id="hud-lvl" class="font-cinzel crest-num" style="font-size:16px; font-weight:800; color:var(--hanji); line-height:1;">1</span>
+            </div>
           </div>
           <div class="bars-col">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
@@ -549,6 +552,22 @@
         <button id="btn-fish-reel" class="vermilion-btn font-cinzel" style="padding:10px 22px; border-radius:8px; font-size:13px; font-weight:700;">REEL IN!</button>
         <button id="btn-fish-cancel" class="gilded-btn font-cinzel" style="padding:10px 16px; border-radius:8px; font-size:12px;">CANCEL</button>
       </div>
+    </div>
+  </div>
+
+  <!-- CINEMATIC BOSS REVEAL & PHASE-SHIFT LETTERBOX OVERLAY -->
+  <div id="boss-cine-overlay" aria-hidden="true">
+    <div class="boss-cine-bar top"></div>
+    <div class="boss-cine-card">
+      <div class="boss-cine-top-row">
+        <span id="boss-cine-seal" class="dojang-seal" style="padding:3px 7px; font-size:11px;">강적</span>
+        <span id="boss-cine-kr" class="font-kr">조선의 강적</span>
+      </div>
+      <div id="boss-cine-title" class="font-cinzel">BOSS</div>
+      <div id="boss-cine-sub" class="font-cinzel">SOVEREIGN OF ASHFALL</div>
+    </div>
+    <div class="boss-cine-bar bot">
+      <span class="font-cinzel boss-cine-skip">TAP / SPACE TO SKIP</span>
     </div>
   </div>
 

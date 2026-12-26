@@ -7,7 +7,15 @@ import { updateGlobalClothWind } from './core/clothPhysics.js';
 import { gpMove, initGamepad, updateGamepad } from './core/gamepad.js';
 import { initInput, joy, keys } from './core/input.js';
 import { startMusic, updateMusic } from './core/music.js';
-import { camera, initScene, prewarmSceneShaders, renderFrame, setCinemaFocusDistance, updateDayNight } from './core/scene.js';
+import {
+  camera,
+  initScene,
+  prewarmSceneShaders,
+  registerDepthReadyHook,
+  renderFrame,
+  setCinemaFocusDistance,
+  updateDayNight
+} from './core/scene.js';
 import {
   emitPrologueEvent,
   getEquippedWeaponClass,
@@ -20,6 +28,13 @@ import {
   state
 } from './core/state.js';
 import { clearBossArenaEffects, updateBossArenaEffects } from './bosses/bossPhases.js';
+import {
+  checkBossRevealProximity,
+  isBossCinematicActive,
+  resetSeenBossCinematics,
+  skipBossCinematic,
+  updateBossCinematic
+} from './bosses/cinematicDirector.js';
 import { clearBossHazards, updateBossHazards } from './bosses/hazards.js';
 import {
   applyPlayerArrowHit,
@@ -137,6 +152,7 @@ import {
   registerModalNgPlusHook,
   registerPhotoModeHook
 } from './ui/modals.js';
+import { captureHeroPortrait3D } from './ui/heroPortrait3d.js';
 import { popWorldText, registerNotificationCamera, showBanner, toast } from './ui/notifications.js';
 import { updateWorldTags } from './ui/worldLabels.js';
 import { buildAtmosphere, updateAtmosphere } from './world/atmosphere.js';
@@ -158,6 +174,11 @@ import {
 import { buildOverworldDestructibles, updateDestructibles } from './world/destructibles.js';
 import { getRegionAt, getTerrainHeight } from './world/topography.js';
 import { updateVolumetricFires } from './world/volumetricFire.js';
+import {
+  buildOverworldVolumetricFog,
+  syncVolumetricFogDepth,
+  updateVolumetricFog
+} from './world/volumetricFog.js';
 import { buildWeatherSystem, getWeatherBlend, updateWeather } from './world/weather.js';
 import { buildWildlife, updateWildlife } from './world/wildlife.js';
 
@@ -178,6 +199,7 @@ function boot() {
 
   const resetWorldForNgPlus = () => {
     if (state.activeDungeon) exitDungeon();
+    resetSeenBossCinematics();
     syncFoundClues();
     syncDefeatedBosses();
     syncPrologueWorld();
@@ -187,7 +209,6 @@ function boot() {
   };
 
   registerHudUpdateHook(updateHud);
-  registerAppearanceHook(updatePlayerAppearance);
   registerSettingsHook(applyMobileSettings);
   registerPrologueEventHook(handlePrologueEvent);
   registerPrologueHooks({
@@ -214,11 +235,13 @@ function boot() {
     spawnDungeonEnemies,
     clearDungeonEnemies,
     clearCombatEffects: () => {
+      skipBossCinematic();
       clearTransientVfx();
       clearBossHazards();
       clearBossArenaEffects();
     }
   });
+  registerDepthReadyHook(syncVolumetricFogDepth);
 
   const { canvas } = initScene();
   registerNotificationCamera(camera);
@@ -228,6 +251,7 @@ function boot() {
   buildOpenWorldLandmarks();
   buildOverworldDestructibles();
   buildAtmosphere();
+  buildOverworldVolumetricFog();
   buildWeatherSystem();
   buildWildlife();
   buildNpcs();
@@ -236,7 +260,21 @@ function boot() {
   initCompanionFollower();
 
   const playerRig = createPlayerRig();
+  const refreshHeroAppearance = () => {
+    updatePlayerAppearance();
+    setTimeout(() => captureHeroPortrait3D(playerRig), 40);
+  };
+  registerAppearanceHook(refreshHeroAppearance);
   recalcStats();
+
+  const bossCineOverlay = document.getElementById('boss-cine-overlay');
+  if (bossCineOverlay) bossCineOverlay.addEventListener('click', () => skipBossCinematic());
+  window.addEventListener('keydown', (e) => {
+    if (isBossCinematicActive() && (e.code === 'Space' || e.code === 'Escape' || e.code === 'Enter')) {
+      e.preventDefault();
+      skipBossCinematic();
+    }
+  });
 
   // Non-blocking progressive shader warmup (compileAsync when available) with calligraphy seal feedback
   const warmupPill = document.getElementById('boot-warmup');
@@ -244,6 +282,7 @@ function boot() {
   const finishWarmupUi = () => {
     if (warmupText) warmupText.textContent = 'Realm Shaders Ready';
     if (warmupPill) warmupPill.classList.add('done');
+    captureHeroPortrait3D(playerRig);
   };
   setTimeout(() => {
     prewarmSceneShaders((_p, label) => {
@@ -325,7 +364,7 @@ function boot() {
 
   function launchGameplay(bannerKr, bannerEn, autoWind = false) {
     recalcStats();
-    updatePlayerAppearance();
+    refreshHeroAppearance();
     applyMobileSettings();
     syncFoundClues();
     syncDefeatedBosses();
@@ -563,6 +602,9 @@ function boot() {
       const activePool = getActiveEnemies();
       const hasNearbyEnemy = activePool.some((e) => !e.dead && Math.hypot(e.x - p.x, e.z - p.z) < 28);
       updateCombatContextHud(hasNearbyEnemy);
+      if (!state.photoMode && !state.cinematicCam) {
+        checkBossRevealProximity(activePool, p.x, p.z, Boolean(state.activeDungeon));
+      }
 
       updateCompanionFollower(dt, activePool, (enemy, dmg, _compId, colHex) => {
         if (!enemy || enemy.dead) return;
@@ -599,6 +641,7 @@ function boot() {
     updateSlashVfx(dt);
     updateDestructibles(dt);
     updateVolumetricFires(dt);
+    updateVolumetricFog(dt);
 
     // Position player (with combat leap/360° spin flourish) & trace live weapon-tip motion ribbon trail
     p.y = getTerrainHeight(p.x, p.z);
@@ -643,6 +686,8 @@ function boot() {
       smoothCamLook.lerp(_camGoalLook, Math.min(1, dt * 7));
       camera.position.copy(smoothCamPos);
       camera.lookAt(smoothCamLook);
+    } else if (isBossCinematicActive()) {
+      updateBossCinematic(dt, camera, smoothCamPos, smoothCamLook, Boolean(state.activeDungeon));
     } else {
       const shakeAmt = state.cam.shake || 0;
       const sx = shakeAmt > 0 ? (Math.random() - 0.5) * shakeAmt * 0.55 : 0;

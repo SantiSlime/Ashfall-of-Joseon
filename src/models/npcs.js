@@ -7,8 +7,10 @@ import { DOCK_X, DOCK_Z, getTerrainHeight } from '../world/topography.js';
 import {
   createJoseonCharacter,
   setCharacterExpression,
+  setCharacterLodMode,
   updateCharacterBlink,
-  updateCharacterLipSync
+  updateCharacterLipSync,
+  updateCharacterLookAtIK
 } from './characterBuilder.js';
 import { getFollowingCompanionId } from './companionFollower.js';
 
@@ -228,7 +230,15 @@ export function updateNpcs(dt, player) {
     n.rig.root.visible = true;
     n.phase += dt * 1.95;
     const t = n.phase;
-    if (d > 44) continue;
+    const lodDist = n.isStory ? 28 : 20;
+    if (d > lodDist) {
+      setCharacterLodMode(n.rig, true);
+      if (n.rig.lodProxy) {
+        n.rig.lodProxy.scale.y = 1 + Math.sin(t * 1.15) * 0.012;
+      }
+      continue;
+    }
+    setCharacterLodMode(n.rig, false);
     const angleToPlayer = Math.atan2(dx, dz);
 
     // Smooth shortest-arc body orientation when protagonist approaches
@@ -362,7 +372,14 @@ export function updateNpcs(dt, player) {
       n.rig.leftWrist.rotation.x = lerp(n.rig.leftWrist.rotation.x, lWristX, smooth);
     }
 
-    if (n.rig.neckPivot && n.rig.head) {
+    if (d < 10.5) {
+      updateCharacterLookAtIK(n.rig, n.x, n.z, n.rig.root.rotation.y, player.x, player.z, dt, {
+        maxDist: 10.5,
+        actorY: n.y,
+        targetY: player.y || n.y,
+        spineWeight: 0.24
+      });
+    } else if (n.rig.neckPivot && n.rig.head) {
       n.rig.neckPivot.rotation.y = lerp(n.rig.neckPivot.rotation.y, headTargetY * 0.38, headSmooth);
       n.rig.neckPivot.rotation.x = lerp(n.rig.neckPivot.rotation.x, headTargetX * 0.35, headSmooth);
       n.rig.head.rotation.y = lerp(n.rig.head.rotation.y, headTargetY * 0.62, headSmooth);

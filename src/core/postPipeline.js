@@ -6,6 +6,8 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { JOSEON_CINEMA_SHADER } from './postFx.js';
+import { JoseonTaaPass } from './taaPass.js';
+import { stepWaterFluid } from './waterFluid.js';
 import { renderWaterReflection, resizeWaterReflection } from './waterReflection.js';
 
 let composer = null;
@@ -14,6 +16,7 @@ let depthTarget = null;
 let depthOverrideMat = null;
 let bloomPass = null;
 let cinemaPass = null;
+let taaPass = null;
 let fxaaPass = null;
 let activeAaMode = 'msaa_fxaa';
 let postProcessingEnabled = true;
@@ -24,6 +27,18 @@ const _sunProj = new THREE.Vector3();
 
 export function getCinemaPass() {
   return cinemaPass;
+}
+
+export function getSceneDepthTexture() {
+  return depthPrePassWorking && depthTarget ? depthTarget.depthTexture : null;
+}
+
+export function resetTaaHistory() {
+  if (taaPass) taaPass.resetHistory();
+}
+
+export function isTaaActive() {
+  return Boolean(taaPass && taaPass.enabled && postProcessingEnabled);
 }
 
 export function isPostPipelineActive() {
@@ -79,6 +94,10 @@ export function initPostComposer(renderer, scene, camera, aaMode = 'msaa_fxaa', 
     composerTarget.dispose();
     composerTarget = null;
   }
+  if (taaPass) {
+    taaPass.dispose();
+    taaPass = null;
+  }
   if (composer) {
     composer.dispose();
     composer = null;
@@ -91,6 +110,8 @@ export function initPostComposer(renderer, scene, camera, aaMode = 'msaa_fxaa', 
     const dpr = renderer.getPixelRatio();
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
+    const pxW = Math.max(1, Math.floor(w * dpr));
+    const pxH = Math.max(1, Math.floor(h * dpr));
     const isWebGL2 = Boolean(renderer.capabilities?.isWebGL2);
     const maxSamples = renderer.capabilities?.maxSamples || 0;
     const wantMsaa = aaMode === 'msaa_fxaa' && isWebGL2 && maxSamples > 0;
@@ -99,12 +120,12 @@ export function initPostComposer(renderer, scene, camera, aaMode = 'msaa_fxaa', 
     const supportsHalfFloat =
       isWebGL2 || renderer.extensions?.has('EXT_color_buffer_half_float') || renderer.extensions?.has('EXT_color_buffer_float');
     try {
-      composerTarget = new THREE.WebGLRenderTarget(Math.max(1, Math.floor(w * dpr)), Math.max(1, Math.floor(h * dpr)), {
+      composerTarget = new THREE.WebGLRenderTarget(pxW, pxH, {
         type: supportsHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
         samples
       });
     } catch {
-      composerTarget = new THREE.WebGLRenderTarget(Math.max(1, Math.floor(w * dpr)), Math.max(1, Math.floor(h * dpr)), {
+      composerTarget = new THREE.WebGLRenderTarget(pxW, pxH, {
         type: THREE.UnsignedByteType,
         samples: 0
       });
@@ -125,13 +146,18 @@ export function initPostComposer(renderer, scene, camera, aaMode = 'msaa_fxaa', 
     );
     composer.addPass(bloomPass);
     cinemaPass = new ShaderPass(JOSEON_CINEMA_SHADER);
-    cinemaPass.uniforms.uResolution.value.set(Math.max(1, w * dpr), Math.max(1, h * dpr));
+    cinemaPass.uniforms.uResolution.value.set(pxW, pxH);
     cinemaPass.uniforms.uPhotoFilter.value = photoFilterMode === 'golden' ? 1 : photoFilterMode === 'sumukhwa' ? 2 : 0;
     composer.addPass(cinemaPass);
     composer.addPass(new OutputPass());
 
+    // Temporal Anti-Aliasing (TAA) with Halton sub-pixel jitter + YCoCg 3x3 clamping
+    taaPass = new JoseonTaaPass(pxW, pxH);
+    taaPass.enabled = aaMode === 'msaa_fxaa';
+    composer.addPass(taaPass);
+
     fxaaPass = new ShaderPass(FXAAShader);
-    fxaaPass.material.uniforms.resolution.value.set(1 / Math.max(1, w * dpr), 1 / Math.max(1, h * dpr));
+    fxaaPass.material.uniforms.resolution.value.set(1 / pxW, 1 / pxH);
     fxaaPass.enabled = aaMode !== 'off';
     composer.addPass(fxaaPass);
   } catch {
@@ -139,6 +165,7 @@ export function initPostComposer(renderer, scene, camera, aaMode = 'msaa_fxaa', 
     composerTarget = null;
     bloomPass = null;
     cinemaPass = null;
+    taaPass = null;
     fxaaPass = null;
     postProcessingEnabled = false;
   }
@@ -147,6 +174,7 @@ export function initPostComposer(renderer, scene, camera, aaMode = 'msaa_fxaa', 
 export function applyPostQualitySettings(renderer, scene, camera, quality, desiredAa, photoFilterMode) {
   if (quality === 'battery') {
     postProcessingEnabled = false;
+    if (taaPass) taaPass.enabled = false;
     return;
   }
   if (!composer || activeAaMode !== desiredAa) {
@@ -158,12 +186,21 @@ export function applyPostQualitySettings(renderer, scene, camera, quality, desir
     if (cinemaPass) {
       cinemaPass.uniforms.uInkEdge.value = 0.16;
       cinemaPass.uniforms.uMicroAo.value = 0.18;
+      cinemaPass.uniforms.uSsgiStrength.value = 0.0;
+      cinemaPass.uniforms.uContactShadow.value = 0.0;
     }
+    if (taaPass) taaPass.enabled = false;
   } else {
     if (bloomPass) bloomPass.strength = 0.36;
     if (cinemaPass) {
       cinemaPass.uniforms.uInkEdge.value = 0.22;
       cinemaPass.uniforms.uMicroAo.value = 0.26;
+      cinemaPass.uniforms.uSsgiStrength.value = 0.72;
+      cinemaPass.uniforms.uContactShadow.value = 0.75;
+    }
+    if (taaPass) {
+      taaPass.enabled = desiredAa === 'msaa_fxaa';
+      taaPass.resetHistory();
     }
   }
   if (fxaaPass) fxaaPass.enabled = desiredAa !== 'off';
@@ -171,6 +208,8 @@ export function applyPostQualitySettings(renderer, scene, camera, quality, desir
 
 export function resizePostPipeline(renderer, w, h) {
   const dpr = renderer.getPixelRatio();
+  const pxW = Math.max(1, Math.floor(w * dpr));
+  const pxH = Math.max(1, Math.floor(h * dpr));
   resizeWaterReflection(w, h);
   if (depthTarget) {
     initDepthPrePass(renderer, w, h);
@@ -179,8 +218,9 @@ export function resizePostPipeline(renderer, w, h) {
     composer.setPixelRatio(dpr);
     composer.setSize(w, h);
     if (bloomPass) bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
-    if (cinemaPass) cinemaPass.uniforms.uResolution.value.set(Math.max(1, w * dpr), Math.max(1, h * dpr));
-    if (fxaaPass) fxaaPass.material.uniforms.resolution.value.set(1 / Math.max(1, w * dpr), 1 / Math.max(1, h * dpr));
+    if (cinemaPass) cinemaPass.uniforms.uResolution.value.set(pxW, pxH);
+    if (taaPass) taaPass.setSize(pxW, pxH);
+    if (fxaaPass) fxaaPass.material.uniforms.resolution.value.set(1 / pxW, 1 / pxH);
   }
 }
 
@@ -219,14 +259,18 @@ export function renderPostPipeline({
   started,
   isMenuOverlayPaused,
   photoFilterMode,
-  rainWetness
+  rainWetness,
+  motionBlurX = 0,
+  motionBlurY = 0,
+  onDepthReady = null
 }) {
-  // 1. Half-Resolution Planar Mirror Reflection for Miryang River (zero shader recompiles!)
+  // 1. Half-Resolution Planar Mirror Reflection + 128x128 GPU River Fluid Wave Sim
   const wantPlanar = Boolean(started && activeQuality === 'high' && !inDungeon && !isMenuOverlayPaused);
   renderWaterReflection(renderer, scene, camera, wantPlanar, effectsGroup);
+  stepWaterFluid(renderer, 0.016, camera.position.x, camera.position.z, wantPlanar);
 
   if (postProcessingEnabled && composer) {
-    // Update screen-space sun position for Crepuscular God-Rays & rain wetness for SSR puddles
+    // Update screen-space sun position, Crepuscular God-Rays, SSR puddles, SSGI, Contact Shadows & Combat Motion Blur
     if (cinemaPass?.uniforms) {
       if (skyUniforms && !inDungeon) {
         _sunWorldPos.copy(camera.position).addScaledVector(skyUniforms.uSunDir.value, 180);
@@ -244,14 +288,19 @@ export function renderPostPipeline({
             ? Math.min(1.0, dayFactor * edgeVis * (0.35 + (1.0 - sunElev) * 0.65) * (1.0 - rainWetness * 0.65))
             : 0.0;
         cinemaPass.uniforms.uGodRayStrength.value = godRayTarget;
+        cinemaPass.uniforms.uContactShadow.value =
+          activeQuality === 'high' && started && sunInFront ? Math.min(0.85, 0.45 + dayFactor * 0.40) : 0.32;
       } else {
         cinemaPass.uniforms.uGodRayStrength.value = 0.0;
+        cinemaPass.uniforms.uContactShadow.value = activeQuality === 'high' && started ? 0.35 : 0.0;
       }
       cinemaPass.uniforms.uSsrWetness.value =
         started && activeQuality === 'high' && !inDungeon ? Math.max(0, Math.min(1, rainWetness)) : 0.0;
+      cinemaPass.uniforms.uSsgiStrength.value = activeQuality === 'high' && started ? (inDungeon ? 0.85 : 0.72) : 0.0;
+      cinemaPass.uniforms.uMotionBlur.value.set(motionBlurX, motionBlurY);
     }
 
-    // 2. Half-Res Depth Pre-Pass for Horizon GTAO, Depth Bokeh DoF, Crepuscular God-Rays & SSR
+    // 2. Half-Res Depth Pre-Pass for Horizon GTAO, SSGI, Micro-Contact Shadows, Depth Bokeh DoF, God-Rays, SSR & Soft Fog
     if (started && activeQuality === 'high' && !isMenuOverlayPaused && depthPrePassWorking && depthTarget && depthOverrideMat && cinemaPass?.uniforms) {
       const prevOverride = scene.overrideMaterial;
       const prevEffectsVis = effectsGroup.visible;
@@ -274,9 +323,11 @@ export function renderPostPipeline({
         cinemaPass.uniforms.uUseRealDepth.value = 1.0;
         cinemaPass.uniforms.uCameraNear.value = camera.near;
         cinemaPass.uniforms.uCameraFar.value = camera.far;
+        if (onDepthReady) onDepthReady(depthTarget.depthTexture, camera.near, camera.far, true);
       } catch {
         depthPrePassWorking = false;
         cinemaPass.uniforms.uUseRealDepth.value = 0.0;
+        if (onDepthReady) onDepthReady(null, camera.near, camera.far, false);
       } finally {
         scene.overrideMaterial = prevOverride;
         effectsGroup.visible = prevEffectsVis;
@@ -286,14 +337,25 @@ export function renderPostPipeline({
         renderer.shadowMap.enabled = prevShadows;
         renderer.setRenderTarget(prevTarget);
       }
-    } else if (cinemaPass?.uniforms) {
-      cinemaPass.uniforms.uUseRealDepth.value = 0.0;
+    } else {
+      if (cinemaPass?.uniforms) cinemaPass.uniforms.uUseRealDepth.value = 0.0;
+      if (onDepthReady) onDepthReady(null, camera.near, camera.far, false);
+    }
+
+    // 3. Apply Halton Sub-Pixel Camera Jitter when TAA is active (restored immediately after render!)
+    if (taaPass) taaPass.enabled = activeQuality === 'high' && activeAaMode === 'msaa_fxaa' && started && !isMenuOverlayPaused;
+    const useTaaThisFrame = Boolean(taaPass && taaPass.enabled);
+    if (useTaaThisFrame) {
+      const dpr = renderer.getPixelRatio();
+      taaPass.applyCameraJitter(camera, Math.max(2, window.innerWidth * dpr), Math.max(2, window.innerHeight * dpr));
     }
 
     try {
       composer.render();
+      if (useTaaThisFrame) taaPass.restoreCameraJitter(camera);
       return;
     } catch {
+      if (useTaaThisFrame) taaPass.restoreCameraJitter(camera);
       if (activeAaMode === 'msaa_fxaa') {
         initPostComposer(renderer, scene, camera, 'fxaa', photoFilterMode);
         if (composer) {

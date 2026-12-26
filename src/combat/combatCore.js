@@ -1,8 +1,9 @@
 import { STANCES } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
+import { pulseClothShockwave } from '../core/clothPhysics.js';
 import { triggerGamepadRumble } from '../core/gamepad.js';
 import { spawnTransientLight } from '../core/localLights.js';
-import { triggerImpactBurst, triggerInkFreezeFrame } from '../core/scene.js';
+import { triggerImpactBurst, triggerInkFreezeFrame, triggerMotionBlur } from '../core/scene.js';
 import {
   emitPrologueEvent,
   getActiveWeaponBranch,
@@ -461,6 +462,8 @@ export function resolveHitOnEnemy(e, mult, color, bypassShield = false, hitOpts 
     spawnTransientLight(e.x, e.y + 1.5, e.z, 0xfbbf24, 14, 2.3, 0.48);
     spawnGroundDecal(e.x, e.z, 'crack', 2.4);
     pulseGrassShockwave(e.x, e.z, 4.0, 1.4);
+    pulseClothShockwave(e.x, e.z, 11.5, 1.25);
+    triggerMotionBlur(0.022, 1.0, 0.25);
     flashScreen('rgba(251,191,36,0.30)', 0.30);
     triggerGamepadRumble(0.85, 0.6, 190);
     if (navigator.vibrate) navigator.vibrate(26);

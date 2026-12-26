@@ -340,27 +340,17 @@ export function buildDungeonGeometry(def, dungeonInteractables) {
       const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.18, 0.46, 10), brassMat);
       bowl.position.set(sx, 2.26, 0);
       attachInkOutline(bowl, 0.014, 0x161012);
-      const flame = new THREE.Group();
-      flame.userData.dynamic = true;
-      const fMain = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.52, 8), flameMat);
-      fMain.position.y = 0.24;
-      const fCore = new THREE.Mesh(
-        new THREE.ConeGeometry(0.09, 0.34, 7),
-        new THREE.MeshBasicMaterial({ color: 0xfff8dc })
-      );
-      fCore.position.y = 0.18;
-      const fL = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.34, 6), flameMat);
-      fL.position.set(-0.1, 0.18, 0.04);
-      fL.rotation.z = 0.26;
-      const fR = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.32, 6), flameMat);
-      fR.position.set(0.1, 0.17, -0.04);
-      fR.rotation.z = -0.26;
-      flame.add(fMain, fCore, fL, fR);
-      flame.position.set(sx, 2.48, 0);
+      const sconcePalette = def.isGauntlet ? 'crimson' : def.id === 'd_catacombs' ? 'spirit' : 'kiln';
+      createVolumetricFirePlume(sx, 2.46, 0, {
+        scale: 0.62,
+        height: 0.86,
+        palette: sconcePalette,
+        isDungeon: true,
+        parent: pGrp
+      });
       const halo = makeGlowHalo(t.torchHex, 2.45, 0.62);
       halo.position.set(sx, 2.72, 0);
-      pGrp.add(arm, bowl, flame, halo);
-      flameMeshes.push({ mesh: flame, baseY: 2.48, phase: pz * 0.4 + px });
+      pGrp.add(arm, bowl, halo);
 
       // Stream EVERY vault brazier into the 12-slot GPU local shader light engine (zero shader recompile!)
       registerStaticLocalLight({

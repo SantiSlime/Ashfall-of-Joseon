@@ -10,12 +10,20 @@ import {
   buildCharacterHeadAndHair,
   setCharacterExpression,
   updateCharacterBlink,
-  updateCharacterLipSync
+  updateCharacterLipSync,
+  updateCharacterLookAtIK
 } from './faceExpressions.js';
+import { createCharacterLodProxy, setCharacterLodMode } from './lodProxy.js';
 import { createSkinnedHeroArm, createSkinnedHeroLeg, createSkinnedHeroTorso } from './skinnedMeshes.js';
 import { applyPlayerAppearance, attachCharacterWeaponsAndGear, attachPlayerExtras } from './weaponsAndGear.js';
 
-export { setCharacterExpression, updateCharacterBlink, updateCharacterLipSync };
+export {
+  setCharacterExpression,
+  setCharacterLodMode,
+  updateCharacterBlink,
+  updateCharacterLipSync,
+  updateCharacterLookAtIK
+};
 
 // Unified sleek, multi-jointed 3D Anime Joseon character builder (+Z facing)
 // with smooth-weighted SkinnedMesh hero torsos, articulated wrists/ankles/elbows/knees,
@@ -606,15 +614,19 @@ export function createJoseonCharacter(cfg) {
     chestPivot,
     neckPivot,
     head,
-    mouth,
-    hairBangsPivot,
-    emotionSparkPivot,
     eyeBlinkGrp,
-    eyeGazeGrp,
-    leftBrowPivot,
-    rightBrowPivot,
-    norigaePivot,
-    goreumPivot,
+    ...(!low
+      ? [
+          mouth,
+          hairBangsPivot,
+          emotionSparkPivot,
+          eyeGazeGrp,
+          leftBrowPivot,
+          rightBrowPivot,
+          norigaePivot,
+          goreumPivot
+        ]
+      : []),
     hairTail,
     hairTailTip,
     leftArm,
@@ -666,14 +678,23 @@ export function createJoseonCharacter(cfg) {
     weaponMeshes?.hwandoGrp,
     weaponMeshes?.spearGrp,
     weaponMeshes?.quiver,
-    weaponMeshes?.scabbard
+    weaponMeshes?.scabbard,
+    norigaePivot,
+    goreumPivot
   ];
   for (const rt of rigidTargets) {
     if (rt) mergeStaticGroupByMaterial(rt, { disposeOriginals: false });
   }
 
+  // Distance-tiered 2-draw-call sculpted Joseon silhouette LOD proxy for NPCs & villagers
+  const lodProxy = !isPlayerDyeRig
+    ? createCharacterLodProxy(cfg, { coatMat, hairMat, darkMat, trimMat })
+    : null;
+  if (lodProxy) root.add(lodProxy);
+
   return {
     root,
+    lodProxy,
     torso,
     skinnedTorso,
     skinnedArms,

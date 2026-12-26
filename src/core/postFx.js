@@ -34,7 +34,10 @@ export const JOSEON_CINEMA_SHADER = {
     uInkFreeze: { value: 0.0 },
     uSunScreenPos: { value: new THREE.Vector2(0.5, 0.72) },
     uGodRayStrength: { value: 0.0 },
-    uSsrWetness: { value: 0.0 }
+    uSsrWetness: { value: 0.0 },
+    uSsgiStrength: { value: 0.0 },
+    uContactShadow: { value: 0.0 },
+    uMotionBlur: { value: new THREE.Vector2(0, 0) }
   },
   vertexShader: `
     varying vec2 vUv;
@@ -66,6 +69,9 @@ export const JOSEON_CINEMA_SHADER = {
     uniform vec2 uSunScreenPos;
     uniform float uGodRayStrength;
     uniform float uSsrWetness;
+    uniform float uSsgiStrength;
+    uniform float uContactShadow;
+    uniform vec2 uMotionBlur;
     varying vec2 vUv;
 
     float luma(vec3 c) {
@@ -89,9 +95,21 @@ export const JOSEON_CINEMA_SHADER = {
       vec2 centered = vUv - 0.5;
       float rad = length(centered);
 
-      // 1. Subtle radial chromatic split during heavy Ultimate / Taeguk / Chain Break impact bursts
+      // 1. Base sample + 4-tap Directional Combat Motion Blur (Shadowstep dodges, spinning Ultimates & dash lunges!)
       vec4 baseSample = texture2D(tDiffuse, vUv);
       vec3 col = baseSample.rgb;
+      float mbLen = length(uMotionBlur);
+      if (mbLen > 0.0005) {
+        vec2 mbDir = uMotionBlur * (0.45 + rad * 0.95);
+        vec3 mbCol = col * 0.40;
+        mbCol += texture2D(tDiffuse, clamp(vUv + mbDir * 0.35, vec2(0.002), vec2(0.998))).rgb * 0.20;
+        mbCol += texture2D(tDiffuse, clamp(vUv - mbDir * 0.35, vec2(0.002), vec2(0.998))).rgb * 0.20;
+        mbCol += texture2D(tDiffuse, clamp(vUv + mbDir * 0.85, vec2(0.002), vec2(0.998))).rgb * 0.10;
+        mbCol += texture2D(tDiffuse, clamp(vUv - mbDir * 0.85, vec2(0.002), vec2(0.998))).rgb * 0.10;
+        col = mbCol;
+      }
+
+      // 1b. Subtle radial chromatic split during heavy Ultimate / Taeguk / Chain Break impact bursts
       if (uImpactPulse > 0.01) {
         vec2 dir = centered / max(rad, 0.001);
         float shift = uImpactPulse * rad * 0.011;
@@ -121,7 +139,7 @@ export const JOSEON_CINEMA_SHADER = {
         }
       }
 
-      // 3. Multi-channel Sobel Sumukhwa Ink-Edge + True Depth-Sampled Horizon GTAO (or luma micro-AO fallback)
+      // 3. Multi-channel Sobel Sumukhwa Ink-Edge + 8-Tap Horizon GTAO + SSGI Color Bounce + 4-Step Contact Shadows
       vec3 cL = texture2D(tDiffuse, vUv + vec2(-texel.x, 0.0)).rgb;
       vec3 cR = texture2D(tDiffuse, vUv + vec2(texel.x, 0.0)).rgb;
       vec3 cU = texture2D(tDiffuse, vUv + vec2(0.0, texel.y)).rgb;
@@ -134,13 +152,17 @@ export const JOSEON_CINEMA_SHADER = {
       float curLum = luma(col);
       float crevice = clamp((avgLum - curLum) * 2.4, 0.0, 0.45);
       float aoDark = crevice * uMicroAo;
+      vec3 ssgiBounce = vec3(0.0);
 
       if (uUseRealDepth > 0.5 && centerLinDepth < 165.0) {
-        // 8-tap Horizon-Sampled Geometric GTAO carving true contact shadows under Hanok eaves, steps & feet
+        // 8-tap Horizon-Sampled Geometric GTAO + Painterly SSGI Color Bounce sharing the exact same depth fetches!
         float radiusPx = clamp(26.0 / max(centerLinDepth, 2.2), 2.0, 9.0);
         vec2 aoStep = texel * radiusPx;
+        vec2 giStep = texel * clamp(58.0 / max(centerLinDepth, 2.4), 5.0, 22.0);
         float occ = 0.0;
         float rangeLimit = 0.65 + centerLinDepth * 0.045;
+        float giRange = 1.6 + centerLinDepth * 0.10;
+        float giWeightSum = 0.0;
         vec2 dirs[8];
         dirs[0] = vec2(1.0, 0.0);
         dirs[1] = vec2(-1.0, 0.0);
@@ -151,22 +173,65 @@ export const JOSEON_CINEMA_SHADER = {
         dirs[6] = vec2(0.707, -0.707);
         dirs[7] = vec2(-0.707, -0.707);
         for (int i = 0; i < 8; i++) {
-          float sDepth = readLinearDepth(vUv + dirs[i] * aoStep);
+          vec2 aoUv = vUv + dirs[i] * aoStep;
+          float sDepth = readLinearDepth(aoUv);
           float diff = centerLinDepth - sDepth;
           if (diff > 0.04 && diff < rangeLimit) {
             occ += (diff / rangeLimit) * (1.0 - diff / (rangeLimit * 1.25));
+          }
+          // Screen-Space Global Illumination: bleed nearby sunlit vermilion pillars, amber lanterns & bamboo greenery!
+          if (uSsgiStrength > 0.01 && centerLinDepth < 95.0) {
+            vec2 giUv = clamp(vUv + dirs[i] * giStep, vec2(0.004), vec2(0.996));
+            float giDepth = readLinearDepth(giUv);
+            float giDiff = abs(centerLinDepth - giDepth);
+            if (giDiff < giRange && giDepth < 140.0) {
+              vec3 giCol = texture2D(tDiffuse, giUv).rgb;
+              float giLum = luma(giCol);
+              float giChroma = max(giCol.r, max(giCol.g, giCol.b)) - min(giCol.r, min(giCol.g, giCol.b));
+              float prox = 1.0 - giDiff / giRange;
+              float wGi = prox * (0.28 + smoothstep(0.16, 0.88, giLum) * 0.72 + giChroma * 0.65);
+              ssgiBounce += giCol * wGi;
+              giWeightSum += wGi;
+            }
           }
         }
         float depthFade = 1.0 - smoothstep(90.0, 165.0, centerLinDepth);
         float gtao = clamp((occ / 8.0) * 1.85, 0.0, 0.52) * depthFade;
         aoDark = max(aoDark, gtao * (0.45 + uMicroAo * 1.4));
 
+        if (giWeightSum > 0.01 && uSsgiStrength > 0.01) {
+          float giFade = (1.0 - smoothstep(48.0, 95.0, centerLinDepth)) * uSsgiStrength;
+          vec3 avgBounce = ssgiBounce / max(giWeightSum, 1.0);
+          // Modulate gently by surface albedo so white Hanji & shaded stone receive lush indirect bounce without blowing out
+          col += avgBounce * (col * 0.62 + vec3(0.08)) * giFade * 0.34;
+        }
+
+        // 4-Step Screen-Space Micro-Contact Shadow raymarch toward sun (Gat brims, hilts, roof tiles, grass tufts!)
+        if (uContactShadow > 0.01 && centerLinDepth < 48.0) {
+          vec2 toSun = uSunScreenPos - vUv;
+          float sunDist = max(length(toSun), 0.001);
+          vec2 csDir = (toSun / sunDist) * texel * clamp(24.0 / max(centerLinDepth, 2.0), 1.8, 7.5);
+          float csOcc = 0.0;
+          for (int c = 1; c <= 4; c++) {
+            float fc = float(c);
+            vec2 cUv = vUv + csDir * fc;
+            if (cUv.x < 0.002 || cUv.x > 0.998 || cUv.y < 0.002 || cUv.y > 0.998) break;
+            float cDepth = readLinearDepth(cUv);
+            float cDiff = centerLinDepth - cDepth;
+            if (cDiff > 0.025 && cDiff < 0.72) {
+              csOcc = max(csOcc, (1.0 - fc / 5.0) * smoothstep(0.72, 0.08, cDiff));
+            }
+          }
+          float csFade = (1.0 - smoothstep(26.0, 48.0, centerLinDepth)) * uContactShadow;
+          aoDark = max(aoDark, csOcc * csFade * 0.42);
+        }
+
         // Depth-discontinuity silhouette boost for crisp architectural & character ink contours
         float dEdge = abs(readLinearDepth(vUv + vec2(texel.x, 0.0)) - readLinearDepth(vUv - vec2(texel.x, 0.0)))
                     + abs(readLinearDepth(vUv + vec2(0.0, texel.y)) - readLinearDepth(vUv - vec2(0.0, texel.y)));
         edgeMag = max(edgeMag, smoothstep(0.65, 2.8, dEdge / max(centerLinDepth * 0.055, 0.25)) * 0.46 * depthFade);
       }
-      col *= 1.0 - clamp(aoDark, 0.0, 0.55);
+      col *= 1.0 - clamp(aoDark, 0.0, 0.56);
 
       // Delicate Sumukhwa ink contour accent on strong silhouettes (boosted in Sumukhwa photo mode)
       float inkBoost = uPhotoFilter > 1.5 ? 2.55 : 1.0;

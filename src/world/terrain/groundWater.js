@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { applyAnimeStylize, setAnimeRainWetness } from '../../core/animeShader.js';
+import { animeLightUniforms, applyAnimeStylize, setAnimeRainWetness } from '../../core/animeShader.js';
 import { SHRINE_DEFS, WATER_Y, WAYSTONES } from '../../core/constants.js';
 import { overworldGroup, scene, skyUniforms } from '../../core/scene.js';
 import { planarReflUniforms, setWaterMeshRef } from '../../core/waterReflection.js';
+import { pushFluidImpulse, waterFluidUniforms } from '../../core/waterFluid.js';
 import { DUNGEON_DEFS } from '../../dungeons/dungeonDefs.js';
 import { TEX } from '../textures.js';
 import { getGroundHeight, riverCenterX } from '../topography.js';
@@ -30,8 +31,10 @@ let nextRippleIdx = 0;
 
 export function pushWaterRipple(x, z, strength = 1.0) {
   const now = waterUniforms ? waterUniforms.uTime.value : terrainFxUniforms.uTime.value;
-  waterRipples[nextRippleIdx].set(x, z, now, Math.max(0.2, Math.min(2.0, strength)));
+  const clamped = Math.max(0.2, Math.min(2.0, strength));
+  waterRipples[nextRippleIdx].set(x, z, now, clamped);
   nextRippleIdx = (nextRippleIdx + 1) % MAX_WATER_RIPPLES;
+  pushFluidImpulse(x, z, 0.85 + clamped * 0.45, Math.min(0.85, clamped * 0.48));
 }
 
 export function getWaterRippleBuffer() {
@@ -66,6 +69,10 @@ uniform float uRainWetness;
 uniform vec4 uWaterRipples[8];
 uniform sampler2D tPlanarRefl;
 uniform float uPlanarMix;
+uniform sampler2D tFluidHeight;
+uniform vec2 uFluidOrigin;
+uniform float uFluidSpan;
+uniform float uFluidActive;
 varying vec3 vWorldPos;
 varying float vWaterDepth;
 varying vec4 vReflCoord;
@@ -110,6 +117,20 @@ void main() {
       vec2 dir = dVec / max(dist, 0.001);
       grad += dir * wave * 0.24;
       rippleFoam += max(0.0, wave) * 0.45;
+    }
+  }
+
+  // Live 128x128 GPU Ping-Pong 2D Heightfield Wave Simulation (interfering waves, pier wakes & splashes!)
+  if (uFluidActive > 0.5) {
+    vec2 fUv = (p - (uFluidOrigin - vec2(uFluidSpan * 0.5))) / uFluidSpan;
+    if (fUv.x > 0.02 && fUv.x < 0.98 && fUv.y > 0.02 && fUv.y < 0.98) {
+      vec4 fSamp = texture2D(tFluidHeight, fUv);
+      float fEdge = smoothstep(0.02, 0.12, fUv.x) * smoothstep(0.98, 0.88, fUv.x)
+                  * smoothstep(0.02, 0.12, fUv.y) * smoothstep(0.98, 0.88, fUv.y);
+      vec2 fGrad = (fSamp.ba - vec2(0.5)) * 2.0;
+      float fHeight = (fSamp.r - 0.5) * 2.0;
+      grad += fGrad * 0.38 * fEdge;
+      rippleFoam += max(0.0, fHeight) * 0.48 * fEdge;
     }
   }
 
@@ -205,6 +226,8 @@ function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
     shader.uniforms.uTerrainSky = terrainFxUniforms.uSkyHorizon;
     shader.uniforms.uCloudShadowMix = terrainFxUniforms.uCloudShadowMix;
     shader.uniforms.uValleyMist = terrainFxUniforms.uValleyMist;
+    shader.uniforms.uTerrainPlague = animeLightUniforms.uPlagueMorph;
+    shader.uniforms.uTerrainRebirth = animeLightUniforms.uBlossomRebirth;
 
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTerrWorldPos;\nvarying vec3 vTerrWorldNorm;')
@@ -226,6 +249,8 @@ function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
       uniform vec3 uTerrainSky;
       uniform float uCloudShadowMix;
       uniform float uValleyMist;
+      uniform float uTerrainPlague;
+      uniform float uTerrainRebirth;
       varying vec3 vTerrWorldPos;
       varying vec3 vTerrWorldNorm;
 
@@ -262,6 +287,10 @@ function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
         float cloudW = sin(wp.x * 0.036 + uTerrainTime * 0.14 + sin(wp.y * 0.028 - uTerrainTime * 0.09)) * 0.5 + 0.5;
         float cloudShade = 1.0 - smoothstep(0.56, 0.88, cloudW) * 0.16 * uCloudShadowMix;
         diffuseColor.rgb *= cloudShade;
+        // 7-Day Ashfall soot dusting on cobblestones -> clears on spring victory!
+        if (uTerrainPlague > 0.02) {
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.28, 0.27), uTerrainPlague * 0.24);
+        }
         // Darken rain-soaked stone & mortar naturally
         diffuseColor.rgb *= (1.0 - uTerrainWet * 0.18 - puddleMask * 0.14);
         // Subtle sky tint & concentric raindrop splash glints reflected in cobblestone puddles
@@ -281,6 +310,16 @@ function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
         float macroN = sin(wp.x * 0.11 + cos(wp.y * 0.09)) * 0.5 + sin((wp.x - wp.y) * 0.065) * 0.5;
         float microN = sin(wp.x * 1.15 + wp.y * 0.92) * cos(wp.x * 0.78 - wp.y * 1.24);
         diffuseColor.rgb *= (0.94 + macroN * 0.08 + microN * 0.035);
+
+        // 1b. Dynamic 7-Day Ashfall Plague -> ash-frosted turf & ember veins; Post-Cure -> lush spring jade rebirth!
+        if (uTerrainPlague > 0.02) {
+          vec3 ashGrass = vec3(0.46, 0.37, 0.29);
+          diffuseColor.rgb = mix(diffuseColor.rgb, ashGrass, uTerrainPlague * 0.42);
+          float vein = smoothstep(0.84, 0.97, abs(sin(wp.x * 0.48 + sin(wp.y * 0.42) * 1.6)));
+          diffuseColor.rgb += vec3(0.48, 0.14, 0.05) * vein * smoothstep(0.45, 1.0, uTerrainPlague) * 0.45;
+        } else if (uTerrainRebirth > 0.02) {
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.92, 1.18, 0.98), uTerrainRebirth * 0.45);
+        }
 
         // 2. Slope-Driven Triplanar Granite Cliff Strata on steep hills & riverbanks!
         float cliffMask = 1.0 - smoothstep(0.68, 0.92, wn.y);
@@ -574,7 +613,11 @@ export function buildTerrain() {
     uWaterRipples: { value: waterRipples },
     tPlanarRefl: planarReflUniforms.tPlanarRefl,
     uPlanarMatrix: planarReflUniforms.uPlanarMatrix,
-    uPlanarMix: planarReflUniforms.uPlanarMix
+    uPlanarMix: planarReflUniforms.uPlanarMix,
+    tFluidHeight: waterFluidUniforms.tFluidHeight,
+    uFluidOrigin: waterFluidUniforms.uFluidOrigin,
+    uFluidSpan: waterFluidUniforms.uFluidSpan,
+    uFluidActive: waterFluidUniforms.uFluidActive
   };
   const waterGeo = new THREE.PlaneGeometry(52, 320, 20, 64);
   waterGeo.rotateX(-Math.PI / 2);
