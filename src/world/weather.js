@@ -3,12 +3,15 @@ import { playSfx } from '../core/audio.js';
 import { WEATHER_TYPES } from '../core/constants.js';
 import { effectsGroup, scene, setStormLightning } from '../core/scene.js';
 import { state } from '../core/state.js';
+import { hanokEaveDripPoints } from './landmarks/shared.js';
 import { getGroundHeight } from './topography.js';
 
 let rainLines = null;
 let rainPos = null;
 let rainSplashInst = null;
 let splashData = [];
+let eaveDripInst = null;
+let eaveDripData = [];
 let mapleInst = null;
 let mapleData = [];
 let ashInst = null;
@@ -22,6 +25,7 @@ const _wDummy = new THREE.Object3D();
 
 const RAIN_COUNT = 260;
 const SPLASH_COUNT = 56;
+const EAVE_DRIP_COUNT = 60;
 const LEAF_COUNT = 120;
 const ASH_COUNT = 130;
 const BLEND_DURATION = 3.5;
@@ -159,6 +163,28 @@ export function buildWeatherSystem() {
   }
   effectsGroup.add(rainSplashInst);
 
+  // 1c. Physical Roof-Eave Rain Drip Streams pouring off Miryang Hanok tile eaves during Mountain Rain!
+  const dripGeo = new THREE.CylinderGeometry(0.011, 0.016, 0.52, 4);
+  const dripMat = new THREE.MeshBasicMaterial({
+    color: 0xdcf2ff,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false
+  });
+  eaveDripInst = new THREE.InstancedMesh(dripGeo, dripMat, EAVE_DRIP_COUNT);
+  eaveDripInst.frustumCulled = false;
+  eaveDripInst.visible = false;
+  eaveDripData = [];
+  for (let i = 0; i < EAVE_DRIP_COUNT; i++) {
+    eaveDripData.push({
+      phase: Math.random(),
+      speed: 1.55 + Math.random() * 0.9,
+      jitterX: (Math.random() - 0.5) * 0.32,
+      jitterZ: (Math.random() - 0.5) * 0.32
+    });
+  }
+  effectsGroup.add(eaveDripInst);
+
   // 2. Instanced Tumbling 3D Korean Autumn Danpung Maple Leaves (Crimson, Vermilion & Gold!)
   const leafGeo = buildMapleLeafGeo();
   const leafMat = new THREE.MeshBasicMaterial({
@@ -232,6 +258,7 @@ export function updateWeather(dt, timeSec) {
   if (state.activeDungeon) {
     rainLines.visible = false;
     if (rainSplashInst) rainSplashInst.visible = false;
+    if (eaveDripInst) eaveDripInst.visible = false;
     mapleInst.visible = false;
     ashInst.visible = false;
     if (lightningPulse > 0) {
@@ -293,7 +320,7 @@ export function updateWeather(dt, timeSec) {
     setStormLightning(lightningPulse);
   }
 
-  // 1. Mountain Rain cross-fade + Ground Rain Splash Rings
+  // 1. Mountain Rain cross-fade + Ground Rain Splash Rings + Physical Hanok Roof-Eave Rain Drip Streams
   const rainVis = weatherWeights.rain > 0.02 && !lowQual;
   rainLines.visible = rainVis;
   if (rainSplashInst) rainSplashInst.visible = rainVis;
@@ -329,6 +356,31 @@ export function updateWeather(dt, timeSec) {
         rainSplashInst.setMatrixAt(i, _wDummy.matrix);
       }
       rainSplashInst.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  // Physical Roof-Eave Rain Drip Streams continue briefly after rain stops while eaves dry!
+  const dripVis = rainWetness > 0.2 && !lowQual && hanokEaveDripPoints.length > 0 && Math.hypot(p.x, p.z - 22) < 52;
+  if (eaveDripInst) {
+    eaveDripInst.visible = dripVis;
+    if (dripVis) {
+      eaveDripInst.material.opacity = Math.min(0.62, rainWetness * 0.65);
+      const anchorCount = hanokEaveDripPoints.length;
+      for (let i = 0; i < EAVE_DRIP_COUNT; i++) {
+        const d = eaveDripData[i];
+        const anchor = hanokEaveDripPoints[i % anchorCount];
+        d.phase += dt * d.speed;
+        if (d.phase >= 1.0) d.phase -= 1.0;
+        // Gravity-accelerated water drop falling smoothly from tile eave to veranda ground
+        const fallT = d.phase * d.phase;
+        const dy = THREE.MathUtils.lerp(anchor.y, anchor.groundY, fallT);
+        _wDummy.position.set(anchor.x + d.jitterX, dy, anchor.z + d.jitterZ);
+        _wDummy.rotation.set(0, 0, 0);
+        _wDummy.scale.set(1, 0.55 + d.phase * 1.15, 1);
+        _wDummy.updateMatrix();
+        eaveDripInst.setMatrixAt(i, _wDummy.matrix);
+      }
+      eaveDripInst.instanceMatrix.needsUpdate = true;
     }
   }
 

@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { applyAnimeStylize, attachInkOutline } from '../../core/animeShader.js';
 import { applyClothFlow } from '../../core/clothPhysics.js';
+import { registerStaticLocalLight } from '../../core/localLights.js';
 import { getSharedGeometry, getSharedMaterial } from '../../core/materialPool.js';
 import { nightLights, overworldGroup, windowMats } from '../../core/scene.js';
 import { addBoxCol, addCircleCol } from '../collision.js';
 import { mergeGeometryParts } from '../geoMerge.js';
 import { TEX } from '../textures.js';
-import { BRIDGE_RX, BRIDGE_Z, getGroundHeight, getTerrainHeight } from '../topography.js';
+import { getGroundHeight, getTerrainHeight } from '../topography.js';
 
 // Interactive world objects (Waystones, Gather nodes, Clues, Puzzle plinths, Dungeon Portals, Shrines)
 export const interactables = [];
@@ -16,6 +17,7 @@ export const swayingLanterns = [];
 export const animatedFlames = [];
 export const risingSmokePuffs = [];
 export const landmarkZones = [];
+export const hanokEaveDripPoints = [];
 
 export const landmarkRefs = {
   nightMarketGroup: null,
@@ -45,6 +47,59 @@ export function registerAnimatedFlame(grp, baseScale) {
   animatedFlames.push({ grp, baseScale, phase: Math.random() * 6.28 });
 }
 
+/**
+ * Parallax Interior-Mapped Changhoji Mulberry-Paper Window Shader.
+ * Shifts warm interior silhouettes of Byeongpung folding screens, hanging scrolls,
+ * and glowing floor oil lamps with viewing angle as the player walks past Hanoks!
+ */
+export function applyChanghojiParallaxShader(winMat) {
+  if (!winMat || winMat.userData?._changhojiParallax) return winMat;
+  winMat.userData = { ...(winMat.userData || {}), _changhojiParallax: true };
+  winMat.userData._shaderKeyTag = (winMat.userData._shaderKeyTag || '') + '_changhojiP1';
+  winMat.customProgramCacheKey = () => winMat.userData._shaderKeyTag;
+
+  const prevCompile = winMat.onBeforeCompile;
+  winMat.onBeforeCompile = (shader, renderer) => {
+    if (prevCompile) prevCompile(shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWinViewPos;\nvarying vec2 vWinUv;')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+         vWinViewPos = -mvPosition.xyz;
+         vWinUv = uv;`
+      );
+    shader.fragmentShader =
+      `
+      varying vec3 vWinViewPos;
+      varying vec2 vWinUv;
+      ` +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        {
+          vec3 vDir = normalize(vWinViewPos);
+          // Shift interior room coordinates opposite the viewing parallax ray
+          vec2 roomUv = vWinUv + vec2(-vDir.x, -vDir.y) * 0.24;
+          // Warm interior floor candle/oil-lamp radial hearth glow
+          float lampDist = length((roomUv - vec2(0.52, 0.34)) * vec2(1.15, 1.5));
+          float lampGlow = exp(-lampDist * 3.4);
+          // Silhouetted Joseon Byeongpung folding-screen panels & scroll border inside the room
+          float panelFold = smoothstep(0.015, 0.045, abs(fract(roomUv.x * 3.5) - 0.5));
+          float screenBand = smoothstep(0.18, 0.24, roomUv.y) * (1.0 - smoothstep(0.70, 0.78, roomUv.y));
+          float tableSil = smoothstep(0.16, 0.22, roomUv.y) * (1.0 - smoothstep(0.28, 0.34, roomUv.y))
+                         * smoothstep(0.22, 0.30, roomUv.x) * (1.0 - smoothstep(0.70, 0.78, roomUv.x));
+          float roomDepthShade = mix(0.62, 1.0, panelFold * screenBand + (1.0 - screenBand) * 0.55) * (1.0 - tableSil * 0.48);
+          vec3 warmInterior = vec3(1.12, 0.78, 0.38) * (0.42 + lampGlow * 0.85) * roomDepthShade;
+          totalEmissiveRadiance *= (0.55 + warmInterior);
+        }
+        `
+      );
+  };
+  winMat.needsUpdate = true;
+  return winMat;
+}
+
 export function createCurvedAwningMesh(w, d, mat) {
   const geo = new THREE.PlaneGeometry(w, d, 12, 8);
   geo.rotateX(-Math.PI / 2);
@@ -53,8 +108,7 @@ export function createCurvedAwningMesh(w, d, mat) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
     const nx = x / (w * 0.5);
-    const nz = z / (d * 0.5); // -1 back to +1 front
-    // Authentic sagging linen canopy stretched across wooden ribs with gentle ripple
+    const nz = z / (d * 0.5);
     const sag = -Math.sin((nz * 0.5 + 0.5) * Math.PI) * 0.12 - Math.cos(nx * Math.PI * 2.5) * 0.025;
     const slope = -nz * 0.18;
     pos.setY(i, sag + slope);
@@ -201,46 +255,18 @@ export function createHangingJoseonLantern(silkHex, glowHex, tasselHex) {
   return grp;
 }
 
-// Sculpted concave curved Joseon Paljak-jibung (hip-and-gable) roof mesh with smooth high-res eave curve
-export function createCurvedRoofMesh(w, d, roofH, giwaMat) {
-  const segX = 16;
-  const segZ = 16;
-  const geo = new THREE.PlaneGeometry(w, d, segX, segZ);
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position;
-  const halfW = w * 0.5;
-  const halfD = d * 0.5;
-
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const nx = Math.abs(x) / halfW; // 0 at center, 1 at side eave
-    const nz = Math.abs(z) / halfD; // 0 at ridge, 1 at front/back eave
-    // Authentic Joseon hip-and-gable roof spine with sweeping concave Cheoma curvature
-    const ridgeT = Math.max(0, Math.min(1, Math.max(nz, Math.max(0, (nx - 0.38) / 0.62))));
-    const concave = Math.pow(1 - ridgeT, 1.72) * roofH;
-    // Graceful upturned corner wing tips (Chunyeo)
-    const cornerLift = Math.pow(nx * nz, 2.0) * (roofH * 0.28);
-    pos.setY(i, concave + cornerLift);
-  }
-
-  geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, giwaMat);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
 let sharedHanokMats = null;
 export function getHanokMats() {
   if (sharedHanokMats) return sharedHanokMats;
-  const winMat = new THREE.MeshStandardMaterial({
-    map: TEX.changhoji,
-    bumpMap: TEX.changhojiBump,
-    bumpScale: 0.09,
-    emissive: 0xffb45c,
-    emissiveIntensity: 0.28
-  });
+  const winMat = applyChanghojiParallaxShader(
+    new THREE.MeshStandardMaterial({
+      map: TEX.changhoji,
+      bumpMap: TEX.changhojiBump,
+      bumpScale: 0.09,
+      emissive: 0xffb45c,
+      emissiveIntensity: 0.28
+    })
+  );
   windowMats.push(winMat);
   sharedHanokMats = {
     stoneMat: applyAnimeStylize(
@@ -376,221 +402,6 @@ export function getHanokMats() {
   return sharedHanokMats;
 }
 
-// Upgraded intricately detailed Anime Joseon Hanok with curved Paljak-jibung roof, Gongpo brackets, Hyeonpan plaque, stone chimney & swaying Cheongsachorong lanterns
-export function addHanok(x, z, w, d, h, rot = 0, isPalace = false, parent = overworldGroup) {
-  const y = getGroundHeight(x, z);
-  const g = new THREE.Group();
-  const {
-    stoneMat,
-    woodMat,
-    giwaMat,
-    dancheongMat,
-    pillarWood,
-    pillarPalace,
-    wallPlaster,
-    wallPalace,
-    plaqueVillage,
-    plaquePalace,
-    ridgeVillage,
-    ridgePalace,
-    goldTrimMat,
-    winMat
-  } = getHanokMats();
-  const pillarMat = isPalace ? pillarPalace : pillarWood;
-  const wallMat = isPalace ? wallPalace : wallPlaster;
-  const ridgeMat = isPalace ? ridgePalace : ridgeVillage;
-
-  // Deep-seated Gidan Granite Platform
-  const base = new THREE.Mesh(new THREE.BoxGeometry(w + 2.0, 2.6, d + 2.4), stoneMat);
-  base.position.y = -0.3;
-  base.receiveShadow = true;
-  g.add(base);
-
-  // Carved Granite Entry Steps + Flanking Cheek Stones (+Z)
-  const stepW = Math.min(w * 0.42, 3.8);
-  const step1 = new THREE.Mesh(new THREE.BoxGeometry(stepW, 0.45, 0.9), stoneMat);
-  step1.position.set(0, 0.56, d / 2 + 1.45);
-  const step2 = new THREE.Mesh(new THREE.BoxGeometry(stepW, 0.26, 0.75), stoneMat);
-  step2.position.set(0, 0.26, d / 2 + 2.05);
-  g.add(step1, step2);
-  for (const sx of [-stepW * 0.5 - 0.15, stepW * 0.5 + 0.15]) {
-    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.75, 1.5), stoneMat);
-    cheek.position.set(sx, 0.52, d / 2 + 1.65);
-    g.add(cheek);
-  }
-
-  // Raised Daecheong Wooden Veranda Deck + Carved Balustrade Rails & Finial Posts
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(w + 1.1, 0.18, d + 1.5), woodMat);
-  deck.position.y = 1.02;
-  deck.receiveShadow = true;
-  g.add(deck);
-
-  const railW = Math.max(0.8, (w + 0.8 - stepW) * 0.46);
-  for (const side of [-1, 1]) {
-    const rx = side * (stepW * 0.5 + railW * 0.5 + 0.2);
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.1, 0.1), woodMat);
-    rail.position.set(rx, 1.68, d / 2 + 0.62);
-    const midRail = new THREE.Mesh(new THREE.BoxGeometry(railW, 0.06, 0.06), woodMat);
-    midRail.position.set(rx, 1.38, d / 2 + 0.62);
-    const postEnd = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.72, 0.12), woodMat);
-    postEnd.position.set(side * (stepW * 0.5 + 0.2), 1.42, d / 2 + 0.62);
-    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), pillarMat);
-    finial.position.set(side * (stepW * 0.5 + 0.2), 1.82, d / 2 + 0.62);
-    g.add(rail, midRail, postEnd, finial);
-  }
-
-  // Turned Timber / Vermilion Palace Columns on Carved Juchutdol Cornerstones + Gongpo Bracket Capitals
-  const colCountX = isPalace ? 5 : 3;
-  for (let ix = 0; ix < colCountX; ix++) {
-    const px = -w / 2 - 0.2 + (ix / (colCountX - 1)) * (w + 0.4);
-    for (const pz of [-d / 2 - 0.2, d / 2 + 0.46]) {
-      const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, h, 10), pillarMat);
-      pil.position.set(px, 1.05 + h / 2, pz);
-      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.24, 10), stoneMat);
-      foot.position.set(px, 1.12, pz);
-      // Traditional Joseon stepped Gongpo timber bracket set supporting the roof eave
-      const cap1 = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.46), dancheongMat);
-      cap1.position.set(px, 1.05 + h - 0.26, pz);
-      const cap2 = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.12, 0.56), dancheongMat);
-      cap2.position.set(px, 1.05 + h - 0.14, pz);
-      g.add(pil, foot, cap1, cap2);
-    }
-  }
-
-  // Textured Plaster / Lacquer Walls
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-  body.position.y = 1.05 + h / 2;
-  body.castShadow = true;
-  body.receiveShadow = true;
-  g.add(body);
-
-  // Kkot-sal Glowing Changhoji Lattice Doors framed by Dark Cedar Moulding + Engraved Hyeonpan Plaque!
-  const frontWin = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.64, h * 0.66), winMat);
-  frontWin.position.set(0, 1.05 + h * 0.48, d / 2 + 0.05);
-  const frameTop = new THREE.Mesh(new THREE.BoxGeometry(w * 0.68, 0.12, 0.12), pillarMat);
-  frameTop.position.set(0, 1.05 + h * 0.81, d / 2 + 0.06);
-  const plaque = new THREE.Mesh(
-    new THREE.BoxGeometry(Math.min(2.6, w * 0.36), 0.46, 0.1),
-    isPalace ? plaquePalace : plaqueVillage
-  );
-  plaque.position.set(0, 1.05 + h - 0.48, d / 2 + 0.56);
-  const plaqueTrim = new THREE.Mesh(new THREE.BoxGeometry(Math.min(2.74, w * 0.38), 0.54, 0.06), goldTrimMat);
-  plaqueTrim.position.set(0, 1.05 + h - 0.48, d / 2 + 0.53);
-  g.add(frontWin, frameTop, plaqueTrim, plaque);
-
-  for (const side of [-1, 1]) {
-    const sWin = new THREE.Mesh(new THREE.PlaneGeometry(d * 0.48, h * 0.48), winMat);
-    sWin.rotation.y = (side * Math.PI) / 2;
-    sWin.position.set(side * (w / 2 + 0.04), 1.05 + h * 0.52, 0);
-    g.add(sWin);
-  }
-
-  // Traditional Joseon Stone Ondol Chimney (Gulttuk) with Soft Rising Hearth Smoke on village Hanoks
-  if (!isPalace) {
-    const chimBase = new THREE.Mesh(new THREE.BoxGeometry(0.66, h * 0.92, 0.66), stoneMat);
-    chimBase.position.set(-w * 0.5 - 0.55, 1.05 + h * 0.42, -d * 0.25);
-    chimBase.castShadow = true;
-    const chimCap = new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.38, 4), giwaMat);
-    chimCap.rotation.y = Math.PI / 4;
-    chimCap.position.set(-w * 0.5 - 0.55, 1.05 + h * 0.96, -d * 0.25);
-    g.add(chimBase, chimCap);
-    addRisingSmoke(g, -w * 0.5 - 0.55, 1.05 + h * 1.15, -d * 0.25, 0xf2eee4, 2, 2.8, 0.42);
-  }
-
-  // Ornate Dancheong Bracket Frieze + Exposed Round Seokkarae Rafter Beams
-  const eave = new THREE.Mesh(new THREE.BoxGeometry(w + 1.5, 0.5, d + 1.6), dancheongMat);
-  eave.position.y = 1.05 + h;
-  g.add(eave);
-
-  const rafterCount = isPalace ? 9 : 7;
-  for (let i = 0; i < rafterCount; i++) {
-    const rx = -(w + 0.9) / 2 + (i / (rafterCount - 1)) * (w + 0.9);
-    const raf = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, d + 2.6, 6), woodMat);
-    raf.rotation.x = Math.PI / 2;
-    raf.position.set(rx, 1.05 + h + 0.14, 0);
-    g.add(raf);
-  }
-
-  // Sculpted Concave Curved Paljak-jibung Giwa Roof
-  const roofH = h * (isPalace ? 0.62 : 0.74);
-  const mainRoof = createCurvedRoofMesh(w + 3.0, d + 3.2, roofH, giwaMat);
-  mainRoof.position.y = 1.05 + h + 0.24;
-  g.add(mainRoof);
-
-  let ridgeY = 1.05 + h + 0.24 + roofH;
-  let ridgeW = w * 0.62;
-
-  if (isPalace) {
-    const uWall = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, h * 0.34, d * 0.68), wallMat);
-    uWall.position.y = ridgeY - 0.15;
-    const uEave = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, 0.38, d * 0.74), dancheongMat);
-    uEave.position.y = ridgeY + h * 0.05;
-    const uRoofH = h * 0.56;
-    const upperRoof = createCurvedRoofMesh(w * 0.94, d * 0.94, uRoofH, giwaMat);
-    upperRoof.position.y = ridgeY + h * 0.2;
-    g.add(uWall, uEave, upperRoof);
-    ridgeY = ridgeY + h * 0.2 + uRoofH;
-    ridgeW = w * 0.5;
-  }
-
-  // Ornate Yongmaru Ridge Beam + Sculpted Curved Chimi Dragon-Tail Finials
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(ridgeW, 0.34, 0.38), ridgeMat);
-  ridge.position.y = ridgeY + 0.08;
-  g.add(ridge);
-
-  for (const side of [-1, 1]) {
-    const chimiCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * (ridgeW * 0.48), ridgeY + 0.06, 0),
-      new THREE.Vector3(side * (ridgeW * 0.53), ridgeY + 0.36, 0),
-      new THREE.Vector3(side * (ridgeW * 0.47), ridgeY + 0.68, 0)
-    ]);
-    const chimi = new THREE.Mesh(new THREE.TubeGeometry(chimiCurve, 8, 0.13, 6, false), ridgeMat);
-    g.add(chimi);
-  }
-
-  // Swaying Traditional Cheongsachorong Red & Blue Silk Lanterns with Tassels under Front Eaves (fully pooled geos!)
-  const eaveFrameGeo = getSharedGeometry('lm_eave_lan_frame', () =>
-    mergeGeometryParts([
-      { geo: new THREE.CylinderGeometry(0.015, 0.015, 0.34, 5), pos: [0, -0.16, 0] },
-      { geo: new THREE.CylinderGeometry(0.18, 0.18, 0.045, 10), pos: [0, -0.32, 0] },
-      { geo: new THREE.CylinderGeometry(0.15, 0.12, 0.04, 10), pos: [0, -0.81, 0] }
-    ])
-  );
-  const eaveRedGeo = getSharedGeometry('lm_eave_lan_red_geo', () =>
-    mergeGeometryParts([{ geo: new THREE.CylinderGeometry(0.15, 0.17, 0.24, 10), pos: [0, -0.45, 0] }])
-  );
-  const eaveBlueGeo = getSharedGeometry('lm_eave_lan_blue_geo', () =>
-    mergeGeometryParts([{ geo: new THREE.CylinderGeometry(0.17, 0.14, 0.24, 10), pos: [0, -0.68, 0] }])
-  );
-  const eaveTasselGeo = getSharedGeometry('lm_eave_lan_tassel_geo', () =>
-    mergeGeometryParts([{ geo: new THREE.ConeGeometry(0.045, 0.22, 6), pos: [0, -0.94, 0] }])
-  );
-  const eaveRedMat = getSharedMaterial('eave_lantern_red', () => new THREE.MeshBasicMaterial({ color: 0xe64539 }));
-  const eaveBlueMat = getSharedMaterial('eave_lantern_blue', () => new THREE.MeshBasicMaterial({ color: 0x2665a0 }));
-  for (const lx of [-w * 0.36, w * 0.36]) {
-    const lz = d / 2 + 0.68;
-    const ly = 1.05 + h - 0.14;
-    const lanPivot = new THREE.Group();
-    lanPivot.position.set(lx, ly, lz);
-    const halo = makeGlowHalo(0xffbe6b, 1.65, 0.44);
-    halo.position.y = -0.56;
-    lanPivot.add(
-      new THREE.Mesh(eaveFrameGeo, ridgeMat),
-      new THREE.Mesh(eaveRedGeo, eaveRedMat),
-      new THREE.Mesh(eaveBlueGeo, eaveBlueMat),
-      new THREE.Mesh(eaveTasselGeo, goldTrimMat),
-      halo
-    );
-    registerSwayingLantern(lanPivot);
-    g.add(lanPivot);
-  }
-
-  g.position.set(x, y, z);
-  g.rotation.y = rot;
-  parent.add(g);
-  addBoxCol(x, z, (w + 1.6) / 2, (d + 1.8) / 2, rot);
-}
-
 // Traditional Joseon Jangdokdae (Sculpted Bulbous Glazed Onggi Ceramic Jar Terrace)
 const onggiPts = [
   new THREE.Vector2(0.01, 0),
@@ -621,7 +432,6 @@ export function addJangdokdae(x, z, rot = 0, parent = overworldGroup) {
     [-0.48, -0.35, 0.82],
     [0.35, -0.32, 0.88]
   ];
-  // Instance the 5 Onggi jars per terrace in a single GPU draw call
   const jarInst = new THREE.InstancedMesh(sharedOnggiGeo, jarMat, offsets.length);
   jarInst.castShadow = true;
   const dummy = new THREE.Object3D();
@@ -670,7 +480,6 @@ export function addSeokdeung(x, z, withLight = false, parent = overworldGroup) {
   post.castShadow = true;
   const deck = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.28, 0.2, 6), stoneMat);
   deck.position.y = 2.18;
-  // Open fire-chamber corner mullions
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     const mul = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.44, 5), stoneMat);
@@ -684,6 +493,17 @@ export function addSeokdeung(x, z, withLight = false, parent = overworldGroup) {
   const halo = makeGlowHalo(0xffb454, 2.25, 0.58);
   halo.position.y = 2.46;
   g.add(plinth, lotusBase, post, deck, cap, flame, halo);
+
+  // Every Seokdeung registers a dynamic shader local light pool (zero Three.js PointLight recompile cost!)
+  registerStaticLocalLight({
+    x,
+    y: y + 2.5,
+    z,
+    color: 0xffb354,
+    radius: 12.5,
+    intensity: 1.08,
+    nightOnly: true
+  });
 
   if (withLight) {
     const pt = new THREE.PointLight(0xffa94d, 0.28, 14, 0);
@@ -701,7 +521,6 @@ export function addJangseung(x, z, rot = 0, parent = overworldGroup) {
   const g = new THREE.Group();
   const { barkMat, hatMat, shopPlaqueMat, ropeRedMat, mossStoneMat } = getHanokMats();
 
-  // Carved mossy stone plinth grounding the wooden guardian totem
   const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.54, 0.36, 8), mossStoneMat);
   plinth.position.y = 0.18;
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 3.15, 12), barkMat);
@@ -710,7 +529,6 @@ export function addJangseung(x, z, rot = 0, parent = overworldGroup) {
   attachInkOutline(post, 0.018, 0x1c120d);
   g.add(plinth, post);
 
-  // Carved bulbous Korean guardian nose, wide sculpted eyes, fierce mustache & grin
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), barkMat);
   nose.scale.set(0.95, 1.18, 1.12);
   nose.position.set(0, 2.38, 0.31);
@@ -729,14 +547,12 @@ export function addJangseung(x, z, rot = 0, parent = overworldGroup) {
   }
   const grin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 0.08), eyeWhiteMat);
   grin.position.set(0, 2.18, 0.29);
-  // Traditional Korean Scholar Samo / Conical Straw Guardian Cap + Braided Rim
   const hat = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.46, 12), hatMat);
   hat.position.y = 3.36;
   attachInkOutline(hat, 0.014, 0x120f10);
   const hatRim = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.03, 6, 18), ropeRedMat);
   hatRim.rotation.x = Math.PI / 2;
   hatRim.position.y = 3.15;
-  // Sacred Crimson Geumjul Straw-Rope Collar & Calligraphic Chest Inscription Plaque
   const collarRope = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.055, 6, 16), ropeRedMat);
   collarRope.rotation.x = Math.PI / 2;
   collarRope.position.y = 1.96;
@@ -773,7 +589,6 @@ export function addHiddenShrine(def, parent = overworldGroup) {
   scarf.position.y = 2.08;
   g.add(totem, hat, scarf);
 
-  // Sculpted Floating Celadon Spirit Pearl encircled by a gilded Ohaeng Halo Ring (pooled geos!)
   const orbGrp = new THREE.Group();
   orbGrp.userData.dynamic = true;
   const pearl = new THREE.Mesh(
@@ -798,6 +613,18 @@ export function addHiddenShrine(def, parent = overworldGroup) {
   halo.position.y = 3.55;
   g.add(orbGrp, halo);
 
+  registerStaticLocalLight({
+    x: def.x,
+    y: y + 3.4,
+    z: def.z,
+    color: 0x7ee0c3,
+    radius: 12.0,
+    intensity: 1.05,
+    nightOnly: false,
+    flickerSpeed: 2.6,
+    flickerAmp: 0.18
+  });
+
   g.position.set(def.x, y, def.z);
   parent.add(g);
   addCircleCol(def.x, def.z, 1.15);
@@ -808,153 +635,6 @@ export function addHiddenShrine(def, parent = overworldGroup) {
     groundY: y,
     mesh: orbGrp
   });
-}
-
-export function addDungeonPortal(def, parent = overworldGroup) {
-  const y = getGroundHeight(def.x, def.z);
-  const g = new THREE.Group();
-  const { stoneMat, dancheongMat, giwaMat } = getHanokMats();
-
-  for (const sx of [-1.5, 1.5]) {
-    const col = new THREE.Mesh(new THREE.BoxGeometry(0.58, 3.7, 0.7), stoneMat);
-    col.position.set(sx, 1.85, 0);
-    col.castShadow = true;
-    attachInkOutline(col, 0.02, 0x161214);
-    g.add(col);
-  }
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.58, 0.9), dancheongMat);
-  lintel.position.y = 3.72;
-  g.add(lintel);
-
-  const roof = createCurvedRoofMesh(4.6, 1.8, 0.72, giwaMat);
-  roof.position.y = 4.02;
-  g.add(roof);
-
-  const vortex = new THREE.Mesh(
-    getSharedGeometry('lm_portal_vortex_geo', () => new THREE.TorusGeometry(1.08, 0.14, 12, 26)),
-    getSharedMaterial(`portal_vortex_${def.color}`, () =>
-      new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.92 })
-    )
-  );
-  vortex.position.y = 1.9;
-  vortex.userData.dynamic = true;
-  const core = new THREE.Mesh(
-    getSharedGeometry('lm_portal_core_geo', () => new THREE.CircleGeometry(0.98, 22)),
-    getSharedMaterial(`portal_core_${def.color}`, () =>
-      new THREE.MeshBasicMaterial({ color: def.color, side: THREE.DoubleSide, transparent: true, opacity: 0.36 })
-    )
-  );
-  core.position.y = 1.9;
-  core.userData.dynamic = true;
-  const halo = makeGlowHalo(def.color, 4.1, 0.62);
-  halo.position.y = 1.9;
-  g.add(vortex, core, halo);
-
-  g.position.set(def.x, y, def.z);
-  g.rotation.y = def.rot || 0;
-  parent.add(g);
-
-  // Solid colliders on both flanking stone portal pillars so characters walk through the archway opening cleanly
-  const rot = def.rot || 0;
-  const cosR = Math.cos(rot);
-  const sinR = Math.sin(rot);
-  for (const sx of [-1.5, 1.5]) {
-    addCircleCol(def.x + sx * cosR, def.z - sx * sinR, 0.45);
-  }
-
-  interactables.push({
-    type: 'dungeon',
-    id: def.id,
-    name: def.name,
-    minStep: def.minStep,
-    x: def.x,
-    z: def.z,
-    groundY: y,
-    mesh: vortex
-  });
-}
-
-export function addHongyegyoBridge(parent = overworldGroup) {
-  const bz = BRIDGE_Z;
-  const rx = BRIDGE_RX;
-  const g = new THREE.Group();
-  const { stoneMat, mossStoneMat, goldTrimMat } = getHanokMats();
-
-  let prevX = null;
-  let prevY = null;
-  for (let i = -10; i <= 10; i++) {
-    const t = 1 - Math.abs(i) / 11;
-    const archY = 1.52 + Math.sin(t * Math.PI * 0.5) * 1.45;
-    const bx = i * 1.05;
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.45, 5.4), stoneMat);
-    plank.position.set(bx, archY - 0.22, 0);
-    plank.receiveShadow = true;
-    plank.castShadow = true;
-    g.add(plank);
-
-    // Continuous carved stone Nangan handrails spanning along both sides of the arch!
-    if (prevX !== null) {
-      const dx = bx - prevX;
-      const dy = archY - prevY;
-      const segLen = Math.hypot(dx, dy);
-      const tilt = Math.atan2(dy, dx);
-      for (const side of [-2.4, 2.4]) {
-        const topRail = new THREE.Mesh(new THREE.BoxGeometry(segLen + 0.08, 0.16, 0.22), stoneMat);
-        topRail.position.set((bx + prevX) * 0.5, (archY + prevY) * 0.5 + 0.88, side);
-        topRail.rotation.z = tilt;
-        const lowRail = new THREE.Mesh(new THREE.BoxGeometry(segLen + 0.08, 0.12, 0.16), stoneMat);
-        lowRail.position.set((bx + prevX) * 0.5, (archY + prevY) * 0.5 + 0.42, side);
-        lowRail.rotation.z = tilt;
-        g.add(topRail, lowRail);
-      }
-    }
-    prevX = bx;
-    prevY = archY;
-
-    if (i % 3 === 0) {
-      for (const side of [-2.4, 2.4]) {
-        const p = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.26, 0.36), stoneMat);
-        p.position.set(bx, archY + 0.6, side);
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), goldTrimMat);
-        cap.position.set(bx, archY + 1.28, side);
-        g.add(p, cap);
-        // Hanging warm silk bridge lanterns flanking the high arch crest
-        if (i === 0) {
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.4, 6), goldTrimMat);
-          pole.position.set(bx, archY + 1.92, side);
-          const brLan = createHangingJoseonLantern(0xffd782, 0xffbe60, 0xc83b32);
-          brLan.scale.setScalar(0.75);
-          brLan.position.set(bx, archY + 2.28, side * 0.86);
-          g.add(pole, brLan);
-        }
-      }
-    }
-  }
-  for (const sx of [-10.5, 10.5]) {
-    const abut = new THREE.Mesh(new THREE.BoxGeometry(2.4, 4.2, 5.8), mossStoneMat);
-    abut.position.set(sx, -0.4, 0);
-    g.add(abut);
-  }
-  g.position.set(rx, 0, bz);
-  parent.add(g);
-}
-
-export function addStoneWall(x, z, w, h, d, rot = 0, parent = overworldGroup) {
-  const y = getGroundHeight(x, z);
-  const grp = new THREE.Group();
-  const { stoneMat, giwaMat } = getHanokMats();
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stoneMat);
-  wall.castShadow = true;
-  wall.receiveShadow = true;
-  grp.add(wall);
-  const cope = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.38, d + 0.45), giwaMat);
-  cope.position.y = h / 2 + 0.16;
-  grp.add(cope);
-
-  grp.position.set(x, y + h / 2 - 0.3, z);
-  grp.rotation.y = rot;
-  parent.add(grp);
-  addBoxCol(x, z, w / 2, d / 2, rot);
 }
 
 export function addRoyalBanner(parent, x, z, colorHex) {

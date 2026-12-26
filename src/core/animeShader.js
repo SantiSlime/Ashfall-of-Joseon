@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CLOTH_VERTEX_GLSL, clothGlobalUniforms } from './clothPhysics.js';
+import { localLightUniforms } from './localLights.js';
 
 // Global shared anime lighting state updated each frame from scene.js so rim lights, shadow bounce & rain sheen match Time-of-Day & Weather!
 export const animeLightUniforms = {
@@ -17,7 +18,7 @@ export function setAnimeRainWetness(wetness = 0) {
  * Enhances any MeshStandardMaterial / MeshPhysicalMaterial with a Genshin/Demon Slayer/Ghibli-inspired
  * 3D Anime cel-shading response: crisp painterly 3-band tonal stepping, cool periwinkle shadow fill,
  * warm sunlit sky bounce, view-coupled anisotropic Kajiya-Kay hair/silk sheen, dynamic rain wetness
- * clearcoat, and directional backlit Fresnel rim-lighting while keeping full PBR maps, shadows, and fog.
+ * clearcoat, 12-slot shader-driven local night/lantern/combat lighting, and backlit Fresnel rim-lighting.
  */
 export function applyAnimeStylize(mat, opts = {}) {
   if (!mat || mat.userData?._animeStylized) return mat;
@@ -29,7 +30,7 @@ export function applyAnimeStylize(mat, opts = {}) {
   const rimColorHex = opts.rimColor ?? null;
 
   mat.userData = { ...(mat.userData || {}), _animeStylized: true };
-  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_anime2v3';
+  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_anime2v4';
   mat.customProgramCacheKey = () => mat.userData._shaderKeyTag;
 
   const prevCompile = mat.onBeforeCompile;
@@ -47,9 +48,32 @@ export function applyAnimeStylize(mat, opts = {}) {
     shader.uniforms.uAnimeCelBlend = { value: celBlend };
     shader.uniforms.uAnimeShadowLift = { value: shadowLift };
     shader.uniforms.uAnimeHairSheen = { value: hairSheen };
+    shader.uniforms.uLocalLightPos = localLightUniforms.uLocalLightPos;
+    shader.uniforms.uLocalLightCol = localLightUniforms.uLocalLightCol;
+    shader.uniforms.uLocalLightCount = localLightUniforms.uLocalLightCount;
+
+    shader.vertexShader =
+      `
+      varying vec3 vAnimeWorldPos;
+      ` +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `
+        #include <project_vertex>
+        {
+          vec4 animeWp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            animeWp = instanceMatrix * animeWp;
+          #endif
+          animeWp = modelMatrix * animeWp;
+          vAnimeWorldPos = animeWp.xyz;
+        }
+        `
+      );
 
     shader.fragmentShader =
       `
+      varying vec3 vAnimeWorldPos;
       uniform vec3 uAnimeSunDir;
       uniform vec3 uAnimeRimTint;
       uniform vec3 uAnimeShadowTint;
@@ -59,11 +83,14 @@ export function applyAnimeStylize(mat, opts = {}) {
       uniform float uAnimeCelBlend;
       uniform float uAnimeShadowLift;
       uniform float uAnimeHairSheen;
+      uniform vec4 uLocalLightPos[12];
+      uniform vec4 uLocalLightCol[12];
+      uniform int uLocalLightCount;
       ` + shader.fragmentShader;
 
     // Inject crisp painterly 3-band anime cel shading, luminous periwinkle shadow lift,
-    // warm/cool environmental bounce, twin-band anime metallic sheen, view-coupled anisotropic
-    // Kajiya-Kay hair/silk angel-ring gloss, rain wetness clearcoat, and sun-aligned Fresnel rim light
+    // warm/cool environmental bounce, 12-slot dynamic local lantern/skill light pools,
+    // twin-band anime metallic sheen, anisotropic Kajiya-Kay hair/silk gloss, rain clearcoat, and Fresnel rim
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
       `
@@ -90,6 +117,43 @@ export function applyAnimeStylize(mat, opts = {}) {
         float downBounce = clamp(-animeN.y * 0.5 + 0.32, 0.0, 1.0);
         vec3 envLiftTint = mix(uAnimeShadowTint, vec3(0.46, 0.36, 0.28), downBounce * 0.34);
         reflectedLight.indirectDiffuse += diffuseColor.rgb * envLiftTint * shadowAmt * uAnimeShadowLift;
+
+        // 12-Slot Dynamic Shader Local Light Pools (lanterns, forge hearths, shrines, braziers & combat bursts!)
+        if (uLocalLightCount > 0) {
+          vec3 localAdd = vec3(0.0);
+          vec3 localSpecAdd = vec3(0.0);
+          mat3 vRot = mat3(viewMatrix);
+          float specWeight = (uRainWetness > 0.08 || metalnessFactor > 0.25)
+            ? (0.28 + uRainWetness * 0.42 + metalnessFactor * 0.35)
+            : 0.0;
+          for (int i = 0; i < 12; i++) {
+            if (i >= uLocalLightCount) break;
+            vec4 lp = uLocalLightPos[i];
+            vec4 lc = uLocalLightCol[i];
+            if (lc.w <= 0.004) continue;
+            vec3 toL = lp.xyz - vAnimeWorldPos;
+            float d2 = dot(toL, toL);
+            float maxR = lp.w;
+            if (d2 >= maxR * maxR) continue;
+            float dist = sqrt(d2);
+            float att = 1.0 - dist / maxR;
+            att = att * att * (3.0 - 2.0 * att) * lc.w;
+            vec3 lDirView = normalize(vRot * toL);
+            float rawNdl = dot(animeN, lDirView);
+            float wrapDiff = smoothstep(-0.18, 0.82, rawNdl) * 0.72 + max(rawNdl, 0.0) * 0.45;
+            localAdd += lc.rgb * wrapDiff * att;
+            if (specWeight > 0.0) {
+              vec3 lh = normalize(animeV + lDirView);
+              float s = max(dot(animeN, lh), 0.0);
+              float s2 = s * s;
+              float s4 = s2 * s2;
+              float s16 = s4 * s4 * s4 * s4;
+              localSpecAdd += lc.rgb * s16 * att * specWeight;
+            }
+          }
+          reflectedLight.directDiffuse += diffuseColor.rgb * localAdd * 0.62;
+          reflectedLight.directSpecular += localSpecAdd * 0.45;
+        }
 
         // Crisp twin-band Genshin/Demon Slayer metallic anime gleam on gilded brass, steel blades & riveted armor
         if (metalnessFactor > 0.28) {

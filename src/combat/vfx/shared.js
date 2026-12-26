@@ -65,9 +65,10 @@ export function flashScreen(color, alpha = 0.28) {
   }, 155);
 }
 
-// Helper: build a tapered anime crescent ribbon geometry
+// Helper: build a UV-mapped tapered anime crescent ribbon geometry for Sumukhwa brush-stroke slashes
 export function buildCrescentRibbonGeo(radius, innerRatioMin, innerRatioMax, arcSpan, arcHeight, segs = 22) {
   const positions = [];
+  const uvs = [];
   const startA = -arcSpan * 0.5;
   for (let i = 0; i < segs; i++) {
     const t0 = i / segs;
@@ -89,8 +90,10 @@ export function buildCrescentRibbonGeo(radius, innerRatioMin, innerRatioMax, arc
     const p1o = [Math.sin(a1) * radius, y1, Math.cos(a1) * radius];
 
     positions.push(...p0i, ...p0o, ...p1o, ...p0i, ...p1o, ...p1i);
+    uvs.push(t0, 0, t0, 1, t1, 1, t0, 0, t1, 1, t1, 0);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   return geo;
 }

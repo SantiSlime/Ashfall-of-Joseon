@@ -6,8 +6,10 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { animeLightUniforms } from './animeShader.js';
+import { updateLocalLights } from './localLights.js';
 import { JOSEON_CINEMA_SHADER } from './postFx.js';
 import { state } from './state.js';
+import { renderWaterReflection, resizeWaterReflection } from './waterReflection.js';
 
 export let canvas = null;
 export let renderer = null;
@@ -15,6 +17,7 @@ export let scene = new THREE.Scene();
 export let camera = null;
 export let hemiLight = null;
 export let sunLight = null;
+export let farSunLight = null;
 export let fillLight = null;
 export let skyDome = null;
 export let skyUniforms = null;
@@ -35,25 +38,33 @@ let dungeonTheme = null;
 let cloudTime = 0;
 let composer = null;
 let composerTarget = null;
+let depthTarget = null;
+let depthOverrideMat = null;
 let bloomPass = null;
 let cinemaPass = null;
 let fxaaPass = null;
 let activeAaMode = 'msaa_fxaa';
+let activeQuality = 'high';
 let postProcessingEnabled = true;
 let envMaps = null;
 let activeEnvKey = 'day';
 let sunbeamGroup = null;
 let sunbeamUniforms = null;
-let shadowSpan = 40;
+let shadowSpan = 22;
 let shadowRes = 2048;
+let farShadowSpan = 88;
+let farShadowRes = 1024;
+let depthPrePassWorking = false;
 
 const cinemaState = {
   photoFilterMode: 'natural',
   dofTarget: 0,
   dofCurrent: 0,
+  focusDepth: 8.5,
   impactPulse: 0,
   impactColorHex: 0xfbbf24,
-  lightning: 0
+  lightning: 0,
+  inkFreeze: 0
 };
 
 export function setPhotoGradeMode(filterId = 'natural') {
@@ -68,11 +79,25 @@ export function setCinemaDof(amount = 0) {
   cinemaState.dofTarget = Math.max(0, Math.min(1, Number(amount) || 0));
 }
 
+export function setCinemaFocusDistance(dist = 8.5) {
+  cinemaState.focusDepth = Math.max(1.8, Math.min(60, Number(dist) || 8.5));
+  if (cinemaPass?.uniforms?.uFocusDepth) {
+    cinemaPass.uniforms.uFocusDepth.value = cinemaState.focusDepth;
+  }
+}
+
 export function triggerImpactBurst(strength = 0.85, colorHex = 0xfbbf24) {
   cinemaState.impactPulse = Math.max(cinemaState.impactPulse, Math.max(0, Math.min(1.2, strength)));
   cinemaState.impactColorHex = colorHex;
   if (cinemaPass?.uniforms?.uImpactColor) {
     cinemaPass.uniforms.uImpactColor.value.setHex(colorHex);
+  }
+}
+
+export function triggerInkFreezeFrame(strength = 1.0) {
+  cinemaState.inkFreeze = Math.max(cinemaState.inkFreeze, Math.max(0, Math.min(1.2, Number(strength) || 0)));
+  if (cinemaPass?.uniforms?.uInkFreeze) {
+    cinemaPass.uniforms.uInkFreeze.value = cinemaState.inkFreeze;
   }
 }
 
@@ -92,10 +117,17 @@ export function getSceneGraphicsState() {
     postProcessing: isPostProcessingActive(),
     photoFilterMode: cinemaState.photoFilterMode,
     dofTarget: cinemaState.dofTarget,
+    focusDepth: cinemaState.focusDepth,
     impactPulse: cinemaState.impactPulse,
+    inkFreeze: cinemaState.inkFreeze,
     lightning: cinemaState.lightning,
     shadowRes,
-    shadowSpan
+    shadowSpan,
+    farShadowRes,
+    farShadowSpan,
+    cascades: farSunLight?.castShadow ? 2 : 1,
+    depthPrePass: Boolean(depthPrePassWorking && activeQuality === 'high'),
+    planarWater: activeQuality === 'high' && !state.activeDungeon
   };
 }
 
@@ -367,17 +399,33 @@ export function initScene() {
 
   sunLight = new THREE.DirectionalLight(0xfff3d8, 1.58);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(1024, 1024);
-  sunLight.shadow.bias = -0.00045;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.bias = -0.00035;
+  sunLight.shadow.normalBias = 0.022;
   sunLight.shadow.camera.near = 1;
   sunLight.shadow.camera.far = 145;
-  const sc = 46;
+  const sc = 22;
   sunLight.shadow.camera.left = -sc;
   sunLight.shadow.camera.right = sc;
   sunLight.shadow.camera.top = sc;
   sunLight.shadow.camera.bottom = -sc;
   scene.add(sunLight);
   scene.add(sunLight.target);
+
+  // Far Cascade Directional Shadow Light (wide 88m valley rooftops, Hongyegyo Bridge & mountain pine shadows on High!)
+  farSunLight = new THREE.DirectionalLight(0xfff3d8, 0.34);
+  farSunLight.castShadow = true;
+  farSunLight.shadow.mapSize.set(1024, 1024);
+  farSunLight.shadow.bias = -0.0006;
+  farSunLight.shadow.normalBias = 0.05;
+  farSunLight.shadow.camera.near = 2;
+  farSunLight.shadow.camera.far = 220;
+  farSunLight.shadow.camera.left = -88;
+  farSunLight.shadow.camera.right = 88;
+  farSunLight.shadow.camera.top = 88;
+  farSunLight.shadow.camera.bottom = -88;
+  scene.add(farSunLight);
+  scene.add(farSunLight.target);
 
   // Opposing cool sky rim/fill light for anime depth on Hanboks and curved roofs
   fillLight = new THREE.DirectionalLight(0x9ecaff, 0.4);
@@ -480,23 +528,76 @@ export function initScene() {
   return { canvas, renderer, scene, camera };
 }
 
-function updateShadowConfig(res, span) {
+function updateShadowConfig(res, span, farRes = 0, farSpan = 88) {
   shadowRes = res;
   shadowSpan = span;
-  if (!sunLight) return;
-  sunLight.shadow.normalBias = 0.024;
-  sunLight.shadow.bias = -0.00035;
-  sunLight.shadow.camera.left = -span;
-  sunLight.shadow.camera.right = span;
-  sunLight.shadow.camera.top = span;
-  sunLight.shadow.camera.bottom = -span;
-  sunLight.shadow.camera.updateProjectionMatrix();
-  if (sunLight.shadow.mapSize.x !== res || sunLight.shadow.mapSize.y !== res) {
-    sunLight.shadow.mapSize.set(res, res);
-    if (sunLight.shadow.map) {
-      sunLight.shadow.map.dispose();
-      sunLight.shadow.map = null;
+  if (sunLight) {
+    sunLight.shadow.normalBias = 0.022;
+    sunLight.shadow.bias = -0.00035;
+    sunLight.shadow.camera.left = -span;
+    sunLight.shadow.camera.right = span;
+    sunLight.shadow.camera.top = span;
+    sunLight.shadow.camera.bottom = -span;
+    sunLight.shadow.camera.updateProjectionMatrix();
+    if (sunLight.shadow.mapSize.x !== res || sunLight.shadow.mapSize.y !== res) {
+      sunLight.shadow.mapSize.set(res, res);
+      if (sunLight.shadow.map) {
+        sunLight.shadow.map.dispose();
+        sunLight.shadow.map = null;
+      }
     }
+  }
+  if (farSunLight) {
+    farShadowSpan = farSpan;
+    const enableFar = farRes >= 512;
+    farSunLight.castShadow = enableFar;
+    farSunLight.visible = enableFar;
+    if (enableFar) {
+      farShadowRes = farRes;
+      farSunLight.shadow.camera.left = -farSpan;
+      farSunLight.shadow.camera.right = farSpan;
+      farSunLight.shadow.camera.top = farSpan;
+      farSunLight.shadow.camera.bottom = -farSpan;
+      farSunLight.shadow.camera.updateProjectionMatrix();
+      if (farSunLight.shadow.mapSize.x !== farRes || farSunLight.shadow.mapSize.y !== farRes) {
+        farSunLight.shadow.mapSize.set(farRes, farRes);
+        if (farSunLight.shadow.map) {
+          farSunLight.shadow.map.dispose();
+          farSunLight.shadow.map = null;
+        }
+      }
+    }
+  }
+}
+
+function initDepthPrePass(w, h) {
+  if (depthTarget) {
+    depthTarget.depthTexture?.dispose();
+    depthTarget.dispose();
+    depthTarget = null;
+  }
+  depthPrePassWorking = false;
+  if (!renderer?.capabilities?.isWebGL2) return;
+  try {
+    const dw = Math.max(128, Math.floor(w * 0.5));
+    const dh = Math.max(128, Math.floor(h * 0.5));
+    const dTex = new THREE.DepthTexture(dw, dh, THREE.UnsignedShortType);
+    dTex.minFilter = THREE.NearestFilter;
+    dTex.magFilter = THREE.NearestFilter;
+    depthTarget = new THREE.WebGLRenderTarget(dw, dh, {
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      depthBuffer: true,
+      stencilBuffer: false,
+      depthTexture: dTex
+    });
+    if (!depthOverrideMat) {
+      depthOverrideMat = new THREE.MeshDepthMaterial({ colorWrite: false });
+    }
+    depthPrePassWorking = true;
+  } catch {
+    depthTarget = null;
+    depthPrePassWorking = false;
   }
 }
 
@@ -538,6 +639,9 @@ function initComposer(aaMode = 'msaa_fxaa') {
       });
     }
 
+    initDepthPrePass(w, h);
+    resizeWaterReflection(w, h);
+
     composer = new EffectComposer(renderer, composerTarget);
     composer.setPixelRatio(dpr);
     composer.setSize(w, h);
@@ -571,6 +675,7 @@ function initComposer(aaMode = 'msaa_fxaa') {
 }
 
 export function applyGraphicsQuality(quality = 'high', antiAliasing = null) {
+  activeQuality = quality || 'high';
   if (!renderer || !sunLight) return;
   const mobile = isMobileDevice();
   const desiredAa = antiAliasing || state.settings?.antiAliasing || 'msaa_fxaa';
@@ -578,11 +683,15 @@ export function applyGraphicsQuality(quality = 'high', antiAliasing = null) {
   if (quality === 'battery') {
     renderer.setPixelRatio(1);
     sunLight.castShadow = false;
+    if (farSunLight) {
+      farSunLight.castShadow = false;
+      farSunLight.visible = false;
+    }
     postProcessingEnabled = false;
   } else if (quality === 'balanced') {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.35));
     sunLight.castShadow = true;
-    updateShadowConfig(1024, 44);
+    updateShadowConfig(1024, 42, 0, 88);
     if (!composer || activeAaMode !== desiredAa) initComposer(desiredAa);
     postProcessingEnabled = Boolean(composer);
     if (bloomPass) bloomPass.strength = 0.28;
@@ -594,7 +703,8 @@ export function applyGraphicsQuality(quality = 'high', antiAliasing = null) {
   } else {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.65 : 2));
     sunLight.castShadow = true;
-    updateShadowConfig(mobile ? 1024 : 2048, 38);
+    // True 2-Cascade Directional Shadows: tight Near cascade (22m) + wide Valley Far cascade (88m)!
+    updateShadowConfig(mobile ? 1024 : 2048, 22, mobile ? 512 : 1024, 88);
     if (!composer || activeAaMode !== desiredAa) initComposer(desiredAa);
     postProcessingEnabled = Boolean(composer);
     if (bloomPass) bloomPass.strength = 0.36;
@@ -609,7 +719,53 @@ export function applyGraphicsQuality(quality = 'high', antiAliasing = null) {
 
 export function renderFrame() {
   if (!renderer || !scene || !camera) return;
+
+  const isMenuOverlayPaused = Boolean(state.paused && !state.photoMode && !state.cinematicCam);
+
+  // 1. Half-Resolution Planar Mirror Reflection for Miryang River (High quality live overworld only, zero shader recompiles!)
+  const wantPlanar = Boolean(state.started && activeQuality === 'high' && !state.activeDungeon && !isMenuOverlayPaused);
+  renderWaterReflection(renderer, scene, camera, wantPlanar, effectsGroup);
+
   if (postProcessingEnabled && composer) {
+    // 2. Optional Half-Res Depth Pre-Pass for True Horizon GTAO & Depth-Focused Cinematic Bokeh DoF
+    if (state.started && activeQuality === 'high' && !isMenuOverlayPaused && depthPrePassWorking && depthTarget && depthOverrideMat && cinemaPass?.uniforms) {
+      const prevOverride = scene.overrideMaterial;
+      const prevEffectsVis = effectsGroup.visible;
+      const prevSkyVis = skyDome ? skyDome.visible : false;
+      const prevSunVis = sunOrb ? sunOrb.visible : false;
+      const prevMoonVis = moonOrb ? moonOrb.visible : false;
+      const prevShadows = renderer.shadowMap.enabled;
+      const prevTarget = renderer.getRenderTarget();
+      try {
+        effectsGroup.visible = false;
+        if (skyDome) skyDome.visible = false;
+        if (sunOrb) sunOrb.visible = false;
+        if (moonOrb) moonOrb.visible = false;
+        renderer.shadowMap.enabled = false;
+        scene.overrideMaterial = depthOverrideMat;
+        renderer.setRenderTarget(depthTarget);
+        renderer.clear();
+        renderer.render(scene, camera);
+        cinemaPass.uniforms.tSceneDepth.value = depthTarget.depthTexture;
+        cinemaPass.uniforms.uUseRealDepth.value = 1.0;
+        cinemaPass.uniforms.uCameraNear.value = camera.near;
+        cinemaPass.uniforms.uCameraFar.value = camera.far;
+      } catch {
+        depthPrePassWorking = false;
+        cinemaPass.uniforms.uUseRealDepth.value = 0.0;
+      } finally {
+        scene.overrideMaterial = prevOverride;
+        effectsGroup.visible = prevEffectsVis;
+        if (skyDome) skyDome.visible = prevSkyVis;
+        if (sunOrb) sunOrb.visible = prevSunVis;
+        if (moonOrb) moonOrb.visible = prevMoonVis;
+        renderer.shadowMap.enabled = prevShadows;
+        renderer.setRenderTarget(prevTarget);
+      }
+    } else if (cinemaPass?.uniforms) {
+      cinemaPass.uniforms.uUseRealDepth.value = 0.0;
+    }
+
     try {
       composer.render();
       return;
@@ -641,6 +797,10 @@ export function handleResize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
+  resizeWaterReflection(w, h);
+  if (depthTarget) {
+    initDepthPrePass(w, h);
+  }
   if (composer) {
     composer.setPixelRatio(dpr);
     composer.setSize(w, h);
@@ -662,15 +822,20 @@ export function updateDayNight(dt) {
   if (skyUniforms) skyUniforms.uTime.value = cloudTime;
   if (sunbeamUniforms) sunbeamUniforms.uTime.value = cloudTime;
 
-  // Step Cinema GPU post-FX uniforms (smooth Bokeh DoF, radial impact decay & storm lightning)
+  // Step Cinema GPU post-FX uniforms (smooth Bokeh DoF, radial impact decay, ink freeze & storm lightning)
   if (cinemaState.impactPulse > 0) {
     cinemaState.impactPulse = Math.max(0, cinemaState.impactPulse - dt * 4.8);
+  }
+  if (cinemaState.inkFreeze > 0) {
+    cinemaState.inkFreeze = Math.max(0, cinemaState.inkFreeze - dt * 7.5);
   }
   cinemaState.dofCurrent += (cinemaState.dofTarget - cinemaState.dofCurrent) * Math.min(1, Math.max(0, dt * 6.5));
   if (cinemaPass?.uniforms) {
     cinemaPass.uniforms.uTime.value = cloudTime;
     cinemaPass.uniforms.uImpactPulse.value = cinemaState.impactPulse;
+    cinemaPass.uniforms.uInkFreeze.value = cinemaState.inkFreeze;
     cinemaPass.uniforms.uDofAmount.value = cinemaState.dofCurrent;
+    cinemaPass.uniforms.uFocusDepth.value = cinemaState.focusDepth;
     cinemaPass.uniforms.uLightning.value = cinemaState.lightning;
   }
 
@@ -730,9 +895,13 @@ export function updateDayNight(dt) {
     _timeIconEl.innerHTML = svgs[activeKey] || svgs.day;
   }
 
-  if (!sunLight) return;
+  if (!sunLight) {
+    const nightAmtFallback = h >= 18.2 || h < 6.2 ? 1.0 : 0.16;
+    updateLocalLights(dt, state.player.x, state.player.z, nightAmtFallback, Boolean(state.activeDungeon));
+    return;
+  }
 
-  // Texel-snap shadow frustum center at current shadowRes/shadowSpan to eliminate shadow-edge shimmer!
+  // Texel-snap Near & Far Cascade shadow frustum centers to eliminate shadow-edge shimmer!
   const shadowTexel = (shadowSpan * 2) / Math.max(512, shadowRes);
   const snapX = Math.round(state.player.x / shadowTexel) * shadowTexel;
   const snapZ = Math.round(state.player.z / shadowTexel) * shadowTexel;
@@ -740,6 +909,8 @@ export function updateDayNight(dt) {
   if (dungeonTheme) {
     sunLight.position.set(snapX + 8, 22, snapZ + 8);
     sunLight.target.position.set(snapX, 0, snapZ);
+    if (farSunLight) farSunLight.visible = false;
+    updateLocalLights(dt, state.player.x, state.player.z, 1.0, true);
     return;
   }
 
@@ -748,12 +919,20 @@ export function updateDayNight(dt) {
   moonOrb.position.set(state.player.x - sx, Math.max(-45, -sy), state.player.z - sz);
 
   const isDay = sy > 0;
-  sunLight.position.set(
-    snapX + (isDay ? sx : -sx) * 0.45,
-    Math.max(16, Math.abs(sy) * 0.55),
-    snapZ + (isDay ? sz : -sz) * 0.45
-  );
+  const sunOffX = (isDay ? sx : -sx) * 0.45;
+  const sunOffY = Math.max(16, Math.abs(sy) * 0.55);
+  const sunOffZ = (isDay ? sz : -sz) * 0.45;
+  sunLight.position.set(snapX + sunOffX, sunOffY, snapZ + sunOffZ);
   sunLight.target.position.set(snapX, 0, snapZ);
+
+  if (farSunLight && farSunLight.castShadow) {
+    farSunLight.visible = true;
+    const farTexel = (farShadowSpan * 2) / Math.max(512, farShadowRes);
+    const fSnapX = Math.round(state.player.x / farTexel) * farTexel;
+    const fSnapZ = Math.round(state.player.z / farTexel) * farTexel;
+    farSunLight.position.set(fSnapX + sunOffX * 1.35, sunOffY * 1.35, fSnapZ + sunOffZ * 1.35);
+    farSunLight.target.position.set(fSnapX, 0, fSnapZ);
+  }
 
   const plagueProgress = state.storyStep >= 12 ? 0 : Math.min(1, state.storyStep / 11);
 
@@ -833,7 +1012,6 @@ export function updateDayNight(dt) {
     sunbeamUniforms.uColor.value.lerp(_tmpLerpColor.setHex(beamHex), 0.05);
     sunbeamGroup.visible = sunbeamUniforms.uOpacity.value > 0.008;
     if (sunbeamGroup.visible) {
-      // Gently tilt volumetric god-ray shafts to track live sun azimuth across the day!
       const sDir = skyUniforms.uSunDir.value;
       const tiltZ = THREE.MathUtils.clamp(-sDir.x * 0.44, -0.42, 0.42);
       const tiltX = THREE.MathUtils.clamp(sDir.z * 0.32, -0.26, 0.26);
@@ -847,8 +1025,16 @@ export function updateDayNight(dt) {
 
   scene.fog.color.lerp(targetFog, 0.04);
   const boltBoost = cinemaState.lightning * 2.1;
-  sunLight.intensity = sunInt + boltBoost;
-  sunLight.color.setHex(cinemaState.lightning > 0.15 ? 0xdbeafe : isDay ? 0xfff3d8 : 0x8fbaff);
+  const totalSun = sunInt + boltBoost;
+  const sunHex = cinemaState.lightning > 0.15 ? 0xdbeafe : isDay ? 0xfff3d8 : 0x8fbaff;
+  if (farSunLight && farSunLight.castShadow && farSunLight.visible) {
+    sunLight.intensity = totalSun * 0.78;
+    farSunLight.intensity = totalSun * 0.22;
+    farSunLight.color.setHex(sunHex);
+  } else {
+    sunLight.intensity = totalSun;
+  }
+  sunLight.color.setHex(sunHex);
   hemiLight.intensity = hemiInt + cinemaState.lightning * 0.9;
 
   const wantEnv = h >= 8 && h < 16.5 ? 'day' : h >= 5.5 && h < 19.5 ? 'sunset' : 'night';
@@ -857,8 +1043,9 @@ export function updateDayNight(dt) {
     activeEnvKey = wantEnv;
   }
 
-  // Organic dual-frequency Cheongsachorong lantern & forge hearth flicker!
+  // Organic dual-frequency Cheongsachorong lantern & forge hearth flicker + 12-slot Local Shader Light streaming!
   const nightGlow = h >= 18.2 || h < 6.2 ? 1.0 : 0.16;
+  updateLocalLights(dt, state.player.x, state.player.z, nightGlow, false);
   for (let i = 0; i < nightLights.length; i++) {
     const flick = 0.91 + Math.sin(cloudTime * 5.6 + i * 2.17) * 0.06 + Math.sin(cloudTime * 13.4 + i * 4.3) * 0.03;
     nightLights[i].intensity = nightGlow * 1.65 * flick;

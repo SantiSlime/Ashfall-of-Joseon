@@ -1,6 +1,7 @@
 import { STANCES } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
 import { triggerGamepadRumble } from '../core/gamepad.js';
+import { spawnTransientLight } from '../core/localLights.js';
 import { triggerImpactBurst } from '../core/scene.js';
 import {
   emitPrologueEvent,
@@ -255,6 +256,7 @@ export function doUltimate() {
   playSfx('ultimate');
   addCameraShake(0.68);
   triggerImpactBurst(1.0, 0xfbbf24);
+  spawnTransientLight(p.x, p.y + 1.8, p.z, 0xfbbf24, 18, 2.8, 0.75);
   spawnGroundDecal(p.x, p.z, p.stance === 'dragon' ? 'frost' : 'scorch', 4.6);
   pulseGrassShockwave(p.x, p.z, 6.8, 2.0);
   triggerGamepadRumble(1.0, 0.85, 360);

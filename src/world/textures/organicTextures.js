@@ -596,6 +596,121 @@ export function buildOrganicTextures() {
     }
   });
 
+  // 28. Sumukhwa Calligraphy Dry-Brush Weapon Slash Ribbon Texture (streaked bristle fibers along U + sharp leading edge!)
+  const brushSlash = makeAlphaSpriteTex(256, (g, s) => {
+    const rng = makeRng(2801);
+    // Horizontal tapered wash core (V = radial blade width, U = arc sweep progression)
+    for (let b = 0; b < 36; b++) {
+      const yBase = s * (0.14 + (b / 35) * 0.72);
+      const thickness = 3 + rng() * 9;
+      const startX = rng() * s * 0.12;
+      const endX = s * (0.78 + rng() * 0.22);
+      const gr = g.createLinearGradient(startX, yBase, endX, yBase);
+      const isInkStreak = b % 5 === 0 || b < 4 || b > 31;
+      const lum = isInkStreak ? 38 : 235 + Math.round(rng() * 20);
+      const peakAlpha = isInkStreak ? 0.72 : 0.88;
+      gr.addColorStop(0, `rgba(${lum},${lum},${lum},0)`);
+      gr.addColorStop(0.18, `rgba(${lum},${lum},${lum},${peakAlpha * 0.75})`);
+      gr.addColorStop(0.68, `rgba(${lum},${lum},${lum},${peakAlpha})`);
+      gr.addColorStop(0.92, `rgba(${lum},${lum},${lum},${peakAlpha * 0.55})`);
+      gr.addColorStop(1, `rgba(${lum},${lum},${lum},0)`);
+      g.strokeStyle = gr;
+      g.lineWidth = thickness;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(startX, yBase + (rng() - 0.5) * 6);
+      g.quadraticCurveTo(s * 0.52, yBase + (rng() - 0.5) * 14, endX, yBase + (rng() - 0.5) * 8);
+      g.stroke();
+    }
+    // Razor-bright outer crescent rim highlight along V ~ 0.82
+    const edgeGr = g.createLinearGradient(0, 0, s, 0);
+    edgeGr.addColorStop(0, 'rgba(255,255,255,0)');
+    edgeGr.addColorStop(0.25, 'rgba(255,255,255,0.95)');
+    edgeGr.addColorStop(0.82, 'rgba(255,255,255,1.0)');
+    edgeGr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.strokeStyle = edgeGr;
+    g.lineWidth = 7;
+    g.beginPath();
+    g.moveTo(s * 0.04, s * 0.80);
+    g.quadraticCurveTo(s * 0.52, s * 0.86, s * 0.97, s * 0.78);
+    g.stroke();
+  });
+
+  // 29. Sumukhwa Ink-Splatter & Calligraphy Burst Sprite (for heavy combat impacts & Boss Executions!)
+  const brushInkSplatter = makeAlphaSpriteTex(256, (g, s) => {
+    const rng = makeRng(2901);
+    const c = s * 0.5;
+    // Center ragged brush stamp
+    const coreGr = g.createRadialGradient(c, c, 4, c, c, 54);
+    coreGr.addColorStop(0, 'rgba(20, 16, 15, 0.96)');
+    coreGr.addColorStop(0.65, 'rgba(28, 22, 20, 0.82)');
+    coreGr.addColorStop(1, 'rgba(20, 16, 15, 0)');
+    g.fillStyle = coreGr;
+    g.beginPath();
+    g.arc(c, c, 54, 0, Math.PI * 2);
+    g.fill();
+    // Dynamic flung calligraphy streaks & droplets
+    for (let i = 0; i < 28; i++) {
+      const ang = (i / 28) * Math.PI * 2 + (rng() - 0.5) * 0.25;
+      const r0 = 18 + rng() * 24;
+      const r1 = 56 + rng() * 64;
+      g.strokeStyle = `rgba(18, 14, 14, ${0.72 + rng() * 0.26})`;
+      g.lineWidth = 2.5 + rng() * 6.5;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(c + Math.cos(ang) * r0, c + Math.sin(ang) * r0);
+      g.lineTo(c + Math.cos(ang) * r1, c + Math.sin(ang) * r1);
+      g.stroke();
+      // Flung ink droplet beyond stroke tip
+      const dr = r1 + 6 + rng() * 14;
+      g.fillStyle = `rgba(16, 12, 12, ${0.78 + rng() * 0.22})`;
+      g.beginPath();
+      g.ellipse(c + Math.cos(ang) * dr, c + Math.sin(ang) * dr, 3 + rng() * 5, 1.8 + rng() * 3, ang, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+
+  // 30. Sculpted 512px Hanbok Cloth Fold & Jeogori/Dopo Pleat Normal Map
+  const hanbokFoldPair = makeCanvasPair(
+    512,
+    (g, b, s) => {
+      g.fillStyle = '#e8e2d8';
+      g.fillRect(0, 0, s, s);
+      b.fillStyle = '#808080';
+      b.fillRect(0, 0, s, s);
+      // Graceful vertical drapery pleats + diagonal Jeogori lapel tension creases
+      for (let i = 0; i < 14; i++) {
+        const px = (i / 14) * s;
+        const w = s / 14;
+        const bg = b.createLinearGradient(px, 0, px + w, 0);
+        bg.addColorStop(0, '#5a5a5a');
+        bg.addColorStop(0.28, '#c8c8c8');
+        bg.addColorStop(0.55, '#ececec');
+        bg.addColorStop(0.84, '#707070');
+        bg.addColorStop(1, '#5a5a5a');
+        b.fillStyle = bg;
+        b.fillRect(px, 0, w + 1, s);
+      }
+      // Subtle woven silk cross-grain & diagonal waist-sash gather folds
+      for (let y = 0; y < s; y += 6) {
+        b.fillStyle = y % 12 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
+        b.fillRect(0, y, s, 2);
+      }
+      for (let d = 0; d < 10; d++) {
+        const y0 = s * (0.12 + d * 0.085);
+        b.strokeStyle = d % 2 === 0 ? 'rgba(245,245,245,0.22)' : 'rgba(35,35,35,0.20)';
+        b.lineWidth = 10;
+        b.beginPath();
+        b.moveTo(0, y0);
+        b.quadraticCurveTo(s * 0.5, y0 + 28, s, y0 - 12);
+        b.stroke();
+      }
+    },
+    1,
+    1,
+    { strength: 3.1, minR: 0.56, maxR: 0.78, hiRes: true }
+  );
+
   return {
     bark: barkPair.map,
     barkNormal: barkPair.normalMap,
@@ -604,6 +719,7 @@ export function buildOrganicTextures() {
     clothBump: clothPair.bumpMap,
     clothNormal: clothPair.normalMap,
     clothRough: clothPair.roughnessMap,
+    hanbokFoldNormal: hanbokFoldPair.normalMap,
     awningStripe: awningStripePair.map,
     awningStripeNormal: awningStripePair.normalMap,
     shopBanner: shopBannerPair.map,
@@ -622,6 +738,8 @@ export function buildOrganicTextures() {
     leafCardBamboo,
     decalFrost,
     decalScorch,
-    decalCrack
+    decalCrack,
+    brushSlash,
+    brushInkSplatter
   };
 }

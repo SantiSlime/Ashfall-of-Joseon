@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+
+const require = createRequire(import.meta.url);
 
 const PREVIEW_PORT = Number(process.env.SMOKE_PORT || 4189);
 const CDP_PORT = Number(process.env.SMOKE_CDP_PORT || 9229);
@@ -59,6 +62,12 @@ class CdpClient {
         for (const fn of list) fn(msg.params);
       }
     });
+    this.ws.addEventListener('close', () => {
+      for (const [, { reject }] of this.pending) {
+        reject(new Error('CDP WebSocket closed unexpectedly'));
+      }
+      this.pending.clear();
+    });
   }
 
   on(method, fn) {
@@ -66,11 +75,26 @@ class CdpClient {
     this.listeners.get(method).push(fn);
   }
 
-  async send(method, params = {}) {
+  async send(method, params = {}, timeoutMs = 60000) {
     await this.ready;
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        if (this.pending.has(id)) {
+          this.pending.delete(id);
+          reject(new Error(`CDP timeout after ${timeoutMs}ms on ${method}`));
+        }
+      }, timeoutMs);
+      this.pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        }
+      });
       this.ws.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -106,9 +130,13 @@ async function runSmokeCheck() {
     throw new Error('dist/index.html missing — run `npm run build` before `npm run smoke:browser`.');
   }
 
-  const previewProc = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(PREVIEW_PORT), '--strictPort'], {
-    stdio: ['ignore', 'pipe', 'pipe']
-  });
+  const vitePkgDir = path.dirname(require.resolve('vite/package.json'));
+  const viteBin = path.join(vitePkgDir, 'bin/vite.js');
+  const previewProc = spawn(
+    process.execPath,
+    [viteBin, 'preview', '--host', '127.0.0.1', '--port', String(PREVIEW_PORT), '--strictPort'],
+    { stdio: ['ignore', 'pipe', 'pipe'] }
+  );
   const tmpProfile = fs.mkdtempSync(path.join(os.tmpdir(), 'ashfall-smoke-'));
   let chromeProc = null;
   let cdp = null;
@@ -132,6 +160,7 @@ async function runSmokeCheck() {
         '--disable-dev-shm-usage',
         '--use-gl=angle',
         '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
         '--enable-webgl',
         '--ignore-gpu-blocklist',
         '--window-size=800,500',
@@ -179,7 +208,7 @@ async function runSmokeCheck() {
       await new Promise((r) => setTimeout(r, 250));
     }
     assert.equal(pageErrors.length, 0, `Uncaught boot errors: ${pageErrors.join(' | ')}`);
-    assert.equal(booted, true, 'Title Screen (3 save slots) and #game-canvas should boot cleanly within 15s');
+    assert.equal(booted, true, 'Title Screen (3 save slots) and #game-canvas should boot cleanly');
 
     // 3. Assert strict 2-canvas iOS Safari invariant on boot
     const bootCanvasIds = await cdp.eval(`Array.from(document.querySelectorAll('canvas')).map(c => c.id)`);
@@ -200,27 +229,32 @@ async function runSmokeCheck() {
 
     // 5. Open every single lazy-loaded modal chunk + Martial Loadouts, Trophy Seal, Bestiary, Vaults/Rematches & Settings controls!
     const modalChecks = [
-      { sel: '[data-modal="inventory"]', waitMs: 400, subClick: '[data-save-loadout="0"]', expect: 'MARTIAL BUILD LOADOUTS' },
-      { sel: '[data-modal="inventory"]', waitMs: 350, subClick: '[data-inv-tab="skills"]', expect: 'MARTIAL SKILL TREE' },
-      { sel: '[data-modal="craft"]', waitMs: 400, subClick: '[data-craft-tab="temper"]', expect: 'TEMPER' },
-      { sel: '[data-modal="social"]', waitMs: 400, subClick: null, expect: 'INYEON' },
-      { sel: '[data-modal="journal"]', waitMs: 400, subClick: null, expect: 'TROPHY SEAL' },
-      { sel: '[data-modal="journal"]', waitMs: 350, subClick: '[data-j-tab="bestiary"]', expect: 'BESTIARY' },
-      { sel: '#btn-dungeons-icon', waitMs: 400, subClick: null, expect: 'CINDER VOW' },
-      { sel: '[data-modal="settings"]', waitMs: 400, subClick: '[data-set-scheme="souls"]', expect: 'SOULS-LIKE' }
+      { sel: '[data-modal="inventory"]', subClick: '[data-save-loadout="0"]', expect: 'MARTIAL BUILD LOADOUTS' },
+      { sel: '[data-modal="inventory"]', subClick: '[data-inv-tab="skills"]', expect: 'MARTIAL SKILL TREE' },
+      { sel: '[data-modal="craft"]', subClick: '[data-craft-tab="temper"]', expect: 'TEMPER' },
+      { sel: '[data-modal="social"]', subClick: null, expect: 'INYEON' },
+      { sel: '[data-modal="journal"]', subClick: null, expect: 'TROPHY SEAL' },
+      { sel: '[data-modal="journal"]', subClick: '[data-j-tab="bestiary"]', expect: 'BESTIARY' },
+      { sel: '#btn-dungeons-icon', subClick: null, expect: 'CINDER VOW' },
+      { sel: '[data-modal="settings"]', subClick: '[data-set-scheme="souls"]', expect: 'SOULS-LIKE' }
     ];
 
     for (const mc of modalChecks) {
       await cdp.eval(`document.querySelector(${JSON.stringify(mc.sel)})?.click()`);
-      await new Promise((r) => setTimeout(r, mc.waitMs));
+      let modalLoaded = false;
+      for (let t = 0; t < 50; t++) {
+        modalLoaded = await cdp.eval(`(document.getElementById('modal-body')?.textContent || '').trim().length > 10`);
+        if (modalLoaded) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
       if (mc.subClick) {
         await cdp.eval(`document.querySelector(${JSON.stringify(mc.subClick)})?.click()`);
-        await new Promise((r) => setTimeout(r, 300));
+        await new Promise((r) => setTimeout(r, 250));
       }
       const modalText = await cdp.eval(`(document.getElementById('modal-title')?.textContent || '') + ' ' + (document.getElementById('modal-body')?.textContent || '')`);
       assert.ok(
         modalText.toUpperCase().includes(mc.expect),
-        `Modal ${mc.sel} should render expected text "${mc.expect}" (got: ${modalText.slice(0, 140)})`
+        `Modal ${mc.sel} should render expected text "${mc.expect}" (got: ${modalText.slice(0, 140)}; pageErrors=${pageErrors.join(' | ')}; consoleErrors=${consoleErrors.join(' | ')})`
       );
       if (mc.sel === '[data-modal="settings"]') {
         const hasSlotsAndBackup = await cdp.eval(

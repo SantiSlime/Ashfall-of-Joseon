@@ -7,9 +7,11 @@ import { buildOuterRealmLandmarks } from './landmarks/outerRealm.js';
 import {
   addHanok,
   addHongyegyoBridge,
+  addStoneWall
+} from './landmarks/hanokBuilder.js';
+import {
   addJangseung,
   addSeokdeung,
-  addStoneWall,
   animatedFlames,
   interactables,
   landmarkRefs,

@@ -11,11 +11,13 @@ import { getGroundHeight } from '../topography.js';
 import {
   addDungeonPortal,
   addHanok,
+  addStoneWall,
+  createCurvedRoofMesh
+} from './hanokBuilder.js';
+import {
   addHiddenShrine,
   addRoyalBanner,
   addSeokdeung,
-  addStoneWall,
-  createCurvedRoofMesh,
   getHanokMats,
   landmarkZones
 } from './shared.js';

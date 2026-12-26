@@ -1,7 +1,8 @@
 import { STANCES } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
 import { triggerGamepadRumble } from '../core/gamepad.js';
-import { triggerImpactBurst } from '../core/scene.js';
+import { spawnTransientLight } from '../core/localLights.js';
+import { triggerImpactBurst, triggerInkFreezeFrame } from '../core/scene.js';
 import {
   emitPrologueEvent,
   getActiveWeaponBranch,
@@ -211,6 +212,8 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
       playSfx('execute');
       addFovPunch(4.0);
       triggerImpactBurst(0.95, 0xfbbf24);
+      triggerInkFreezeFrame(0.92);
+      spawnTransientLight(attacker.x, attacker.y + 1.8, attacker.z, 0xfbbf24, 15, 2.5, 0.55);
       triggerGamepadRumble(0.95, 0.8, 220);
       spawnShockwaveVfx(attacker.x, attacker.y + 0.35, attacker.z, 5.2, 0xfbbf24);
       spawnGroundDecal(attacker.x, attacker.z, 'crack', 3.2);
@@ -453,6 +456,8 @@ export function resolveHitOnEnemy(e, mult, color, bypassShield = false, hitOpts 
     p.hitstop = Math.max(p.hitstop || 0, 0.072);
     addFovPunch(3.4);
     triggerImpactBurst(0.84, 0xfbbf24);
+    if (e.isBoss || e.isElite) triggerInkFreezeFrame(0.82);
+    spawnTransientLight(e.x, e.y + 1.5, e.z, 0xfbbf24, 14, 2.3, 0.48);
     spawnGroundDecal(e.x, e.z, 'crack', 2.4);
     pulseGrassShockwave(e.x, e.z, 4.0, 1.4);
     flashScreen('rgba(251,191,36,0.30)', 0.30);

@@ -28,6 +28,14 @@ function ensureWeaponTrail() {
   const vertCount = TRAIL_SAMPLES * 2;
   trailPositions = new Float32Array(vertCount * 3);
   trailColors = new Float32Array(vertCount * 3);
+  const trailUvs = new Float32Array(vertCount * 2);
+  for (let i = 0; i < TRAIL_SAMPLES; i++) {
+    const u = 1.0 - i / (TRAIL_SAMPLES - 1);
+    trailUvs[i * 4] = u;
+    trailUvs[i * 4 + 1] = 0.08;
+    trailUvs[i * 4 + 2] = u;
+    trailUvs[i * 4 + 3] = 0.96;
+  }
   const indices = [];
   for (let i = 0; i < TRAIL_SAMPLES - 1; i++) {
     const a = i * 2;
@@ -44,10 +52,12 @@ function ensureWeaponTrail() {
   colAttr.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('position', posAttr);
   geo.setAttribute('color', colAttr);
+  geo.setAttribute('uv', new THREE.BufferAttribute(trailUvs, 2));
   geo.setIndex(indices);
   geo.userData._shared = true;
 
   trailMat = new THREE.MeshBasicMaterial({
+    map: TEX.brushSlash,
     vertexColors: true,
     transparent: true,
     opacity: 0,
@@ -82,7 +92,7 @@ export function updateWeaponTrail(playerRig, dt, active, colorHex = 0x7ee0c3, we
   }
 
   if (active) {
-    trailOpacity = Math.min(0.88, trailOpacity + dt * 16.0);
+    trailOpacity = Math.min(0.92, trailOpacity + dt * 16.0);
     trailSampleTimer += dt;
     const shouldPush = trailSampleCount === 0 || trailSampleTimer >= 0.011;
     if (shouldPush) {
@@ -145,8 +155,7 @@ export function updateWeaponTrail(playerRig, dt, active, colorHex = 0x7ee0c3, we
     trailPositions[v0 + 4] = tp.y;
     trailPositions[v0 + 5] = tp.z;
 
-    // Base edge is softer elemental tint; outer blade-tip edge glows white-hot then tapers cleanly!
-    const baseGain = fade * 0.42;
+    const baseGain = fade * 0.45;
     trailColors[v0] = _tmpCol.r * baseGain;
     trailColors[v0 + 1] = _tmpCol.g * baseGain;
     trailColors[v0 + 2] = _tmpCol.b * baseGain;
@@ -170,7 +179,8 @@ export function getWeaponTrailState() {
     initialized: Boolean(trailMesh),
     visible: Boolean(trailMesh?.visible),
     sampleCount: trailSampleCount,
-    opacity: trailOpacity
+    opacity: trailOpacity,
+    brushTextured: Boolean(trailMat?.map === TEX.brushSlash)
   };
 }
 
@@ -252,6 +262,70 @@ export function spawnGroundDecal(x, z, kind = 'crack', radius = 2.6, colorHex = 
   return slot;
 }
 
+// =========================================================================
+// 3. 24-SLOT POOLED PERSISTENT FOOTPRINT / ROLL TRAIL RING (Mud / Rain-Wet Stone!)
+// =========================================================================
+const MAX_FOOTPRINTS = 24;
+let sharedFootprintGeo = null;
+const footprintPool = [];
+let nextFootprintIdx = 0;
+
+function ensureFootprintPool() {
+  if (footprintPool.length > 0) return;
+  sharedFootprintGeo = new THREE.PlaneGeometry(0.24, 0.42);
+  sharedFootprintGeo.rotateX(-Math.PI / 2);
+  sharedFootprintGeo.userData._shared = true;
+
+  for (let i = 0; i < MAX_FOOTPRINTS; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      map: TEX.glow,
+      color: 0x2a231c,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    mat.userData._shared = true;
+    const mesh = new THREE.Mesh(sharedFootprintGeo, mat);
+    mesh.visible = false;
+    mesh.renderOrder = 1;
+    mesh.userData._shared = true;
+    effectsGroup.add(mesh);
+    footprintPool.push({ mesh, mat, life: 0, maxLife: 6.5, baseAlpha: 0.34 });
+  }
+}
+
+export function spawnFootprintDecal(x, z, facing = 0, isLeft = true, isWet = false) {
+  ensureFootprintPool();
+  const slot = footprintPool[nextFootprintIdx];
+  nextFootprintIdx = (nextFootprintIdx + 1) % MAX_FOOTPRINTS;
+
+  const sideOff = isLeft ? -0.15 : 0.15;
+  const fx = x + Math.cos(facing) * sideOff;
+  const fz = z - Math.sin(facing) * sideOff;
+  const fy = getTerrainHeight(fx, fz) + 0.04;
+
+  slot.mat.color.setHex(isWet ? 0x1c2832 : 0x382c21);
+  slot.baseAlpha = isWet ? 0.42 : 0.28;
+  slot.maxLife = isWet ? 7.2 : 5.6;
+  slot.life = slot.maxLife;
+  slot.mesh.position.set(fx, fy, fz);
+  slot.mesh.rotation.y = facing;
+  slot.mat.opacity = slot.baseAlpha;
+  slot.mesh.visible = true;
+  return slot;
+}
+
+export function getActiveFootprints() {
+  let active = 0;
+  for (let i = 0; i < footprintPool.length; i++) {
+    if (footprintPool[i].life > 0 && footprintPool[i].mesh.visible) active++;
+  }
+  return { active, poolSize: footprintPool.length || MAX_FOOTPRINTS };
+}
+
 export function updateGroundDecals(dt) {
   for (let i = 0; i < decalPool.length; i++) {
     const slot = decalPool[i];
@@ -268,6 +342,20 @@ export function updateGroundDecals(dt) {
     const fadeOut = slot.life < 2.5 ? slot.life / 2.5 : 1.0;
     slot.mat.opacity = slot.baseAlpha * popIn * fadeOut;
   }
+
+  for (let i = 0; i < footprintPool.length; i++) {
+    const fp = footprintPool[i];
+    if (fp.life <= 0) continue;
+    fp.life -= dt;
+    if (fp.life <= 0) {
+      fp.life = 0;
+      fp.mat.opacity = 0;
+      fp.mesh.visible = false;
+      continue;
+    }
+    const fadeOut = fp.life < 2.0 ? fp.life / 2.0 : 1.0;
+    fp.mat.opacity = fp.baseAlpha * fadeOut;
+  }
 }
 
 export function clearWeaponTrailAndDecals() {
@@ -282,6 +370,12 @@ export function clearWeaponTrailAndDecals() {
     slot.life = 0;
     slot.mat.opacity = 0;
     slot.mesh.visible = false;
+  }
+  for (let i = 0; i < footprintPool.length; i++) {
+    const fp = footprintPool[i];
+    fp.life = 0;
+    fp.mat.opacity = 0;
+    fp.mesh.visible = false;
   }
 }
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { applyAnimeStylize, setAnimeRainWetness } from '../../core/animeShader.js';
 import { SHRINE_DEFS, WATER_Y, WAYSTONES } from '../../core/constants.js';
 import { overworldGroup, scene, skyUniforms } from '../../core/scene.js';
+import { planarReflUniforms, setWaterMeshRef } from '../../core/waterReflection.js';
 import { DUNGEON_DEFS } from '../../dungeons/dungeonDefs.js';
 import { TEX } from '../textures.js';
 import { getGroundHeight, riverCenterX } from '../topography.js';
@@ -13,7 +14,9 @@ export const terrainFxUniforms = {
   uRainWetness: { value: 0 },
   uTime: { value: 0 },
   uSkyHorizon: { value: new THREE.Color(0xc4e2f2) },
-  uSunDir: { value: new THREE.Vector3(0.4, 0.7, -0.3).normalize() }
+  uSunDir: { value: new THREE.Vector3(0.4, 0.7, -0.3).normalize() },
+  uCloudShadowMix: { value: 0.75 },
+  uValleyMist: { value: 0.35 }
 };
 
 let waterUniforms = null;
@@ -37,12 +40,15 @@ export function getWaterRippleBuffer() {
 
 const WATER_VERT = `
 attribute float aWaterDepth;
+uniform mat4 uPlanarMatrix;
 varying vec3 vWorldPos;
 varying float vWaterDepth;
+varying vec4 vReflCoord;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorldPos = wp.xyz;
   vWaterDepth = aWaterDepth;
+  vReflCoord = uPlanarMatrix * wp;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;
@@ -58,20 +64,39 @@ uniform float uFogDensity;
 uniform float uNight;
 uniform float uRainWetness;
 uniform vec4 uWaterRipples[8];
+uniform sampler2D tPlanarRefl;
+uniform float uPlanarMix;
 varying vec3 vWorldPos;
 varying float vWaterDepth;
+varying vec4 vReflCoord;
 
 void main() {
   vec2 p = vWorldPos.xz;
+
+  // Flow-Mapped River Current swirling downstream (+Z) and curling foam wakes around Hongyegyo Bridge piers & river rocks!
+  float pierDistA = length(p - vec2(-22.2, -2.0));
+  float pierDistB = length(p - vec2(-18.6, -2.0));
+  float dockDist = length(p - vec2(-25.4, 6.2));
+  float flowSwirl = exp(-pierDistA * 0.42) + exp(-pierDistB * 0.42) + exp(-dockDist * 0.36);
+  vec2 flowOffset = vec2(sin(p.y * 0.65 - uTime * 2.2) * flowSwirl * 0.45, -uTime * (0.95 + flowSwirl * 0.85));
+  vec2 fp = p + flowOffset * 0.55;
+
   // Dual-layer scrolling Joseon anime river ripples
-  float w1 = sin(p.x * 1.45 + p.y * 0.85 + uTime * 2.1) * 0.5
-           + cos(p.y * 1.65 - uTime * 2.6 + sin(p.x * 0.7)) * 0.5;
-  float w2 = sin(p.x * 2.9 - p.y * 2.2 - uTime * 1.7) * 0.5
-           + cos(p.x * 2.1 + p.y * 2.5 + uTime * 2.9) * 0.5;
+  float w1 = sin(fp.x * 1.45 + fp.y * 0.85 + uTime * 1.4) * 0.5
+           + cos(fp.y * 1.65 - uTime * 1.9 + sin(fp.x * 0.7)) * 0.5;
+  float w2 = sin(fp.x * 2.9 - fp.y * 2.2 - uTime * 1.3) * 0.5
+           + cos(fp.x * 2.1 + fp.y * 2.5 + uTime * 2.2) * 0.5;
   vec2 grad = vec2((w1 + w2) * 0.088, (w1 - w2) * 0.088);
 
+  // Downstream turbulent foam trails peeling off bridge piers & dock pilings
+  float wakeFoam = 0.0;
+  float bridgeDown = smoothstep(-2.4, 3.2, p.y) * (1.0 - smoothstep(2.0, 7.5, p.y));
+  float pierBand = exp(-pow(abs(p.x + 22.2) * 0.75, 2.0)) + exp(-pow(abs(p.x + 18.6) * 0.75, 2.0));
+  wakeFoam += bridgeDown * pierBand * (0.45 + 0.55 * sin(p.y * 4.5 - uTime * 6.2)) * 0.48;
+  wakeFoam += flowSwirl * (0.5 + 0.5 * sin(p.y * 5.2 - uTime * 5.5)) * 0.36;
+
   // Live 8-slot GPU Actor/Koi/Slam Expanding Ripple Ring Buffer!
-  float rippleFoam = 0.0;
+  float rippleFoam = wakeFoam;
   for (int i = 0; i < 8; i++) {
     vec4 rp = uWaterRipples[i];
     float age = uTime - rp.z;
@@ -112,17 +137,26 @@ void main() {
   waterBase = mix(waterBase, deepJade, smoothstep(0.45, 0.95, absorb));
 
   // Stylized Genshin/Ghibli anime caustic webbing strongest in sunlit shallows (derivative-smoothed!)
-  float cA = sin(p.x * 2.8 + uTime * 1.5 + sin(p.y * 1.9 - uTime * 1.2));
-  float cB = cos(p.y * 3.1 - uTime * 1.8 + cos(p.x * 2.2 + uTime * 1.1));
+  float cA = sin(fp.x * 2.8 + uTime * 1.5 + sin(fp.y * 1.9 - uTime * 1.2));
+  float cB = cos(fp.y * 3.1 - uTime * 1.8 + cos(fp.x * 2.2 + uTime * 1.1));
   float cProd = abs(cA * cB);
   float cFW = clamp(fwidth(cProd) * 1.25, 0.02, 0.34);
   float caustic = smoothstep(0.66 - cFW, 0.94 + cFW, cProd);
   waterBase += vec3(0.20, 0.40, 0.36) * caustic * (0.30 + (1.0 - absorb) * 0.65);
 
-  // Two-tone sky gradient reflection (zenith at steep glance, horizon glow at grazing Fresnel)
+  // Two-tone sky gradient reflection + Live Planar Mirror Reflection of Hongyegyo Bridge, Cherry Trees & Lanterns!
   float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
   vec3 skyRefl = mix(uZenithColor * 1.05, uSkyColor * 1.16, clamp(fresnel * 1.15, 0.0, 1.0));
-  vec3 col = mix(waterBase, skyRefl, clamp(fresnel * 0.78 + 0.10, 0.0, 0.88));
+  if (uPlanarMix > 0.05 && vReflCoord.w > 0.01) {
+    vec2 reflUv = vReflCoord.xy / vReflCoord.w + grad * 0.22;
+    if (reflUv.x > 0.01 && reflUv.x < 0.99 && reflUv.y > 0.01 && reflUv.y < 0.99) {
+      vec3 planarCol = texture2D(tPlanarRefl, reflUv).rgb;
+      float edgeFade = smoothstep(0.01, 0.08, reflUv.x) * smoothstep(0.99, 0.92, reflUv.x)
+                     * smoothstep(0.01, 0.08, reflUv.y) * smoothstep(0.99, 0.92, reflUv.y);
+      skyRefl = mix(skyRefl, planarCol * 1.06, clamp(uPlanarMix * edgeFade * 0.78, 0.0, 0.82));
+    }
+  }
+  vec3 col = mix(waterBase, skyRefl, clamp(fresnel * 0.80 + 0.14, 0.0, 0.90));
 
   // Shimmering Night Lantern & Hongyegyo Bridge Warm Reflection Columns on the River!
   if (uNight > 0.08) {
@@ -145,7 +179,7 @@ void main() {
   float lapFW = clamp(fwidth(lapWave) * 1.2, 0.02, 0.24);
   float shoreMask = smoothstep(0.56, 0.04, depth);
   float foam = shoreMask * smoothstep(0.30 - lapFW, 0.74 + lapFW, lapWave) + rippleFoam;
-  col = mix(col, vec3(0.93, 0.99, 1.0), clamp(foam * 0.72, 0.0, 0.78));
+  col = mix(col, vec3(0.93, 0.99, 1.0), clamp(foam * 0.72, 0.0, 0.80));
 
   // Match scene FogExp2 + low-elevation valley river mist seamlessly
   float dist = length(cameraPosition - vWorldPos);
@@ -160,7 +194,7 @@ void main() {
 
 function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
   mat.userData = { ...(mat.userData || {}), _terrainSplat: true };
-  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + (isCobble ? '_cobwet1' : '_tsplat2');
+  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + (isCobble ? '_cobwet2' : '_tsplat3');
   mat.customProgramCacheKey = () => mat.userData._shaderKeyTag;
 
   const prevCompile = mat.onBeforeCompile;
@@ -169,6 +203,8 @@ function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
     shader.uniforms.uTerrainWet = terrainFxUniforms.uRainWetness;
     shader.uniforms.uTerrainTime = terrainFxUniforms.uTime;
     shader.uniforms.uTerrainSky = terrainFxUniforms.uSkyHorizon;
+    shader.uniforms.uCloudShadowMix = terrainFxUniforms.uCloudShadowMix;
+    shader.uniforms.uValleyMist = terrainFxUniforms.uValleyMist;
 
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTerrWorldPos;\nvarying vec3 vTerrWorldNorm;')
@@ -188,6 +224,8 @@ function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
       uniform float uTerrainWet;
       uniform float uTerrainTime;
       uniform vec3 uTerrainSky;
+      uniform float uCloudShadowMix;
+      uniform float uValleyMist;
       varying vec3 vTerrWorldPos;
       varying vec3 vTerrWorldNorm;
       ` + shader.fragmentShader;
@@ -199,6 +237,10 @@ function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
         vec2 wp = vTerrWorldPos.xz;
         float puddleN = sin(wp.x * 0.55 + sin(wp.y * 0.42)) * 0.5 + cos(wp.y * 0.62 - wp.x * 0.31) * 0.5;
         float puddleMask = smoothstep(0.18, 0.56, puddleN) * uTerrainWet;
+        // Drifting Volumetric Cloud Shadow bands gliding over Miryang Square
+        float cloudW = sin(wp.x * 0.036 + uTerrainTime * 0.14 + sin(wp.y * 0.028 - uTerrainTime * 0.09)) * 0.5 + 0.5;
+        float cloudShade = 1.0 - smoothstep(0.56, 0.88, cloudW) * 0.16 * uCloudShadowMix;
+        diffuseColor.rgb *= cloudShade;
         // Darken rain-soaked stone & mortar naturally
         diffuseColor.rgb *= (1.0 - uTerrainWet * 0.18 - puddleMask * 0.14);
         // Subtle sky tint reflected in cobblestone puddles
@@ -224,7 +266,12 @@ function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
           diffuseColor.rgb = mix(diffuseColor.rgb, cliffCol, cliffMask * 0.88);
         }
 
-        // 3. Animated Dappled Canopy Leaf-Shadow Gobo across Bamboo Woods & Village Grove
+        // 3. Drifting Volumetric Cloud Shadows gliding slowly across Miryang Valley & Hills!
+        float cloudW = sin(wp.x * 0.036 + uTerrainTime * 0.14 + sin(wp.y * 0.028 - uTerrainTime * 0.09)) * 0.5 + 0.5;
+        float cloudShade = 1.0 - smoothstep(0.54, 0.88, cloudW) * 0.18 * uCloudShadowMix;
+        diffuseColor.rgb *= cloudShade;
+
+        // 4. Animated Dappled Canopy Leaf-Shadow Gobo across Bamboo Woods & Village Grove
         float canopyZone = smoothstep(-28.0, -44.0, wp.x) * smoothstep(22.0, -4.0, wp.y);
         if (canopyZone > 0.01) {
           float dapple = sin(wp.x * 0.85 + uTerrainTime * 0.42 + sin(wp.y * 0.65)) * cos(wp.y * 0.92 - uTerrainTime * 0.36);
@@ -232,12 +279,16 @@ function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
           diffuseColor.rgb *= mix(0.84, 1.10, sunSpot * canopyZone + (1.0 - canopyZone) * 0.65);
         }
 
-        // 4. Mirror-Wet Rain Puddles on flat ground during Mountain Rain
+        // 5. Mirror-Wet Rain Puddles on flat ground during Mountain Rain
         float flatMask = smoothstep(0.84, 0.96, wn.y);
         float puddleN = sin(wp.x * 0.34 + cos(wp.y * 0.29)) * 0.5 + cos(wp.y * 0.41 + wp.x * 0.22) * 0.5;
         float puddleMask = smoothstep(0.32, 0.64, puddleN) * uTerrainWet * flatMask;
         diffuseColor.rgb *= (1.0 - uTerrainWet * 0.14 - puddleMask * 0.16);
         diffuseColor.rgb = mix(diffuseColor.rgb, uTerrainSky * 0.58, puddleMask * 0.22);
+
+        // 6. Height-Stratified River Valley Mist pooling softly in low river basins at dawn/dusk/night
+        float basinMask = smoothstep(2.6, -1.0, vTerrWorldPos.y) * uValleyMist;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uTerrainSky * 0.92, clamp(basinMask * 0.34, 0.0, 0.34));
       }
       `;
 
@@ -479,7 +530,7 @@ export function buildTerrain() {
   eodo.receiveShadow = true;
   overworldGroup.add(eodo);
 
-  // Custom Bathymetric GLSL Miryang River Water Plane (Beer-Lambert depth, lantern reflections, shore wave-lap & 8-slot actor ripple buffer!)
+  // Custom Bathymetric GLSL Miryang River Water Plane (Planar Mirror Reflections, Flow-Mapped Currents, Beer-Lambert depth, shore wave-lap & 8-slot ripple buffer!)
   waterUniforms = {
     uTime: { value: 0 },
     uSkyColor: { value: new THREE.Color(0x9fc8de) },
@@ -490,7 +541,10 @@ export function buildTerrain() {
     uFogDensity: { value: 0.0068 },
     uNight: { value: 0.0 },
     uRainWetness: { value: 0.0 },
-    uWaterRipples: { value: waterRipples }
+    uWaterRipples: { value: waterRipples },
+    tPlanarRefl: planarReflUniforms.tPlanarRefl,
+    uPlanarMatrix: planarReflUniforms.uPlanarMatrix,
+    uPlanarMix: planarReflUniforms.uPlanarMix
   };
   const waterGeo = new THREE.PlaneGeometry(52, 320, 20, 64);
   waterGeo.rotateX(-Math.PI / 2);
@@ -514,6 +568,7 @@ export function buildTerrain() {
     })
   );
   water.position.set(-34.5, WATER_Y, 0);
+  setWaterMeshRef(water);
   overworldGroup.add(water);
 
   // Sculpted Continuous Multi-Ridged Joseon Sansuhwa Mountain Ranges
@@ -579,6 +634,9 @@ export function updateGroundAndWater(dt) {
   if (skyUniforms) {
     terrainFxUniforms.uSkyHorizon.value.copy(skyUniforms.uHorizon.value);
     terrainFxUniforms.uSunDir.value.copy(skyUniforms.uSunDir.value);
+    const nightAmt = skyUniforms.uNight.value;
+    terrainFxUniforms.uCloudShadowMix.value = Math.max(0.12, (1.0 - nightAmt * 0.85) * (1.0 - wb.rain * 0.55));
+    terrainFxUniforms.uValleyMist.value = Math.min(1.0, 0.24 + nightAmt * 0.42 + wb.rainWetness * 0.38);
   }
 
   if (waterUniforms) {

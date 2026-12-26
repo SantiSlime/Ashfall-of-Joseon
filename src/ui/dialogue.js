@@ -1,5 +1,5 @@
 import { playSfx } from '../core/audio.js';
-import { setCinemaDof } from '../core/scene.js';
+import { setCinemaDof, setCinemaFocusDistance } from '../core/scene.js';
 import {
   addCompanionBond,
   emitPrologueEvent,
@@ -34,8 +34,11 @@ export function registerNgPlusResetHook(fn) {
 export function closeDialogue() {
   document.getElementById('dialogue-modal').style.display = 'none';
   state.cinematicCam = null;
+  state.dialogueSpeechTimer = 0;
+  state.dialogueSpeaker = null;
   state.paused = false;
   setCinemaDof(state.photoMode ? 0.28 : 0);
+  setCinemaFocusDistance(state.cam?.dist || 8.5);
 }
 
 export function openDialogue(name, role, seal, text, actions, portraitId = 'default', focusTarget = null) {
@@ -44,9 +47,12 @@ export function openDialogue(name, role, seal, text, actions, portraitId = 'defa
     portraitId = portraitId.portraitId || 'default';
   }
   state.paused = true;
+  state.dialogueSpeaker = name || null;
+  state.dialogueSpeechTimer = Math.min(5.2, Math.max(1.5, ((text || '').length || 40) * 0.032));
   if (focusTarget) {
     state.cinematicCam = focusTarget;
-    setCinemaDof(0.52);
+    setCinemaFocusDistance(4.4);
+    setCinemaDof(0.58);
   }
   document.getElementById('dlg-name').textContent = name;
   document.getElementById('dlg-role').textContent = role;

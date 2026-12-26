@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { spawnTransientLight } from '../../core/localLights.js';
 import { effectsGroup } from '../../core/scene.js';
 import { TEX } from '../../world/textures.js';
 import {
@@ -12,7 +13,7 @@ import {
   slashVfx
 } from './shared.js';
 
-// Multi-layered Demon Slayer / Genshin anime crescent blade arc
+// Multi-layered Sumukhwa Calligraphy & Demon Slayer anime crescent blade arc
 export function spawnSlashVfx(x, y, z, facing, radius = 2.2, color = 0x7ee0c3, tiltZ = 0, reverse = false, opts = null) {
   const grp = new THREE.Group();
   const mats = [];
@@ -21,30 +22,33 @@ export function spawnSlashVfx(x, y, z, facing, radius = 2.2, color = 0x7ee0c3, t
   const life = opts?.life ?? 0.30;
 
   const outerMat = new THREE.MeshBasicMaterial({
+    map: TEX.brushSlash,
     color,
     side: THREE.DoubleSide,
     transparent: true,
-    opacity: 0.94,
+    opacity: 0.96,
     blending: THREE.AdditiveBlending,
     depthWrite: false
   });
   const outerArc = new THREE.Mesh(buildCrescentRibbonGeo(radius * 1.06, 0.05, 0.58, arcSpan, 0.38, 24), outerMat);
   grp.add(outerArc);
-  mats.push({ mat: outerMat, baseAlpha: 0.94 });
+  mats.push({ mat: outerMat, baseAlpha: 0.96 });
 
   const inkMat = new THREE.MeshBasicMaterial({
+    map: TEX.brushSlash,
     color: 0x130e18,
     side: THREE.DoubleSide,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.72,
     depthWrite: false
   });
   const inkArc = new THREE.Mesh(buildCrescentRibbonGeo(radius * 0.88, 0.025, 0.28, arcSpan * 0.92, 0.25, 18), inkMat);
   inkArc.position.y = -0.04;
   grp.add(inkArc);
-  mats.push({ mat: inkMat, baseAlpha: 0.62 });
+  mats.push({ mat: inkMat, baseAlpha: 0.72 });
 
   const coreMat = new THREE.MeshBasicMaterial({
+    map: TEX.brushSlash,
     color: accentColor,
     side: THREE.DoubleSide,
     transparent: true,
@@ -58,6 +62,7 @@ export function spawnSlashVfx(x, y, z, facing, radius = 2.2, color = 0x7ee0c3, t
   mats.push({ mat: coreMat, baseAlpha: 1.0 });
 
   const echoMat = new THREE.MeshBasicMaterial({
+    map: TEX.brushSlash,
     color,
     side: THREE.DoubleSide,
     transparent: true,
@@ -84,6 +89,10 @@ export function spawnSlashVfx(x, y, z, facing, radius = 2.2, color = 0x7ee0c3, t
   tipGlow.scale.set(gSc, gSc, 1);
   grp.add(tipGlow);
   mats.push({ mat: tipMat, baseAlpha: 0.88 });
+
+  if (radius >= 2.8) {
+    spawnTransientLight(x, y + 0.4, z, color, Math.min(12, radius * 2.4), 1.35, 0.28);
+  }
 
   grp.position.set(x, y, z);
   grp.rotation.order = 'YXZ';
@@ -176,6 +185,18 @@ export function spawnImpactCrossVfx(x, y, z, color = 0xf6d58e, scale = 1.0) {
   ring.rotation.y = Math.random() * Math.PI;
   grp.add(ring);
 
+  const inkSplatterMat = new THREE.SpriteMaterial({
+    map: TEX.brushInkSplatter,
+    color: 0x161114,
+    transparent: true,
+    opacity: 0.76,
+    depthWrite: false
+  });
+  mats.push({ mat: inkSplatterMat, baseAlpha: 0.76 });
+  const inkSplatter = new THREE.Sprite(inkSplatterMat);
+  inkSplatter.scale.set(1.65 * scale, 1.65 * scale, 1);
+  grp.add(inkSplatter);
+
   const glowMat = new THREE.SpriteMaterial({
     map: TEX.glow,
     color,
@@ -188,6 +209,10 @@ export function spawnImpactCrossVfx(x, y, z, color = 0xf6d58e, scale = 1.0) {
   const glow = new THREE.Sprite(glowMat);
   glow.scale.set(1.85 * scale, 1.85 * scale, 1);
   grp.add(glow);
+
+  if (scale >= 1.2) {
+    spawnTransientLight(x, y, z, color, 8.5 * scale, 1.6, 0.30);
+  }
 
   grp.position.set(x, y, z);
   grp.rotation.y = Math.random() * Math.PI * 2;

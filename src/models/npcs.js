@@ -4,7 +4,12 @@ import { state } from '../core/state.js';
 import { addCircleCol } from '../world/collision.js';
 import { isNightMarketOpen } from '../world/landmarks.js';
 import { DOCK_X, DOCK_Z, getTerrainHeight } from '../world/topography.js';
-import { createJoseonCharacter, updateCharacterBlink } from './characterBuilder.js';
+import {
+  createJoseonCharacter,
+  setCharacterExpression,
+  updateCharacterBlink,
+  updateCharacterLipSync
+} from './characterBuilder.js';
 import { getFollowingCompanionId } from './companionFollower.js';
 
 export const npcs = [];
@@ -367,6 +372,7 @@ export function updateNpcs(dt, player) {
       n.rig.head.rotation.x = lerp(n.rig.head.rotation.x, headTargetX, headSmooth);
     }
     updateCharacterBlink(n.rig, dt);
+    updateCharacterLipSync(n.rig, dt, false);
 
     // Live GPU cloth ripples & multi-segment spring physics for Chima skirts, Dopo robes, Goreum ribbons & hair tails!
     updateRigClothAndSprings(n.rig, dt, {
@@ -375,5 +381,25 @@ export function updateNpcs(dt, player) {
       impulse: clothImpulse,
       time: t
     });
+  }
+}
+
+// Keep speaking NPC breathing, blinking, and animating syllable-cadence 3D lip-sync while dialogue modal is open!
+export function updateDialogueLipSync(dt) {
+  if (!state.dialogueSpeaker) return;
+  if ((state.dialogueSpeechTimer || 0) > 0) {
+    state.dialogueSpeechTimer = Math.max(0, state.dialogueSpeechTimer - dt);
+  }
+  const speaking = (state.dialogueSpeechTimer || 0) > 0.01;
+  for (const n of npcs) {
+    if (!n.rig?.root?.visible) continue;
+    const isSpeaker = n.name === state.dialogueSpeaker;
+    updateCharacterBlink(n.rig, dt);
+    if (isSpeaker) {
+      setCharacterExpression(n.rig, speaking ? 'joy' : 'calm', 0, 0);
+      updateCharacterLipSync(n.rig, dt, speaking);
+    } else {
+      updateCharacterLipSync(n.rig, dt, false);
+    }
   }
 }

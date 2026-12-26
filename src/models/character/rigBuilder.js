@@ -6,11 +6,12 @@ import { scene } from '../../core/scene.js';
 import { mergeStaticGroupByMaterial } from '../../world/geoMerge.js';
 import { TEX } from '../../world/textures.js';
 import { getContactShadowMat, SHARED_GEO, SHARED_GEO_LOW } from './sharedGeos.js';
+import { createSkinnedHeroTorso } from './skinnedMeshes.js';
 import { applyPlayerAppearance, attachCharacterWeaponsAndGear, attachPlayerExtras } from './weaponsAndGear.js';
 
 // Unified sleek, multi-jointed 3D Anime Joseon character builder (+Z facing)
-// with split pelvis/spine (`torso` -> `chestPivot`), articulated wrists/ankles/elbows/knees,
-// 2-segment spring hair & ribbons, GPU-rippling Hanbok fabrics, and 2-tier detail (`lowDetail`)!
+// with smooth-weighted SkinnedMesh hero torsos, articulated wrists/ankles/elbows/knees,
+// 2-segment spring hair & wind-fluttering bangs, sculpted Hanbok fold normals, GPU cloth & 2-tier detail!
 export function createJoseonCharacter(cfg) {
   const root = new THREE.Group();
   const low = Boolean(cfg.lowDetail);
@@ -22,6 +23,8 @@ export function createJoseonCharacter(cfg) {
   const trimColor = cfg.trim || 0xd9ae59;
   const isPlayerDyeRig = Boolean(cfg.multiWeapon);
   const skirtKey = cfg.skirt ? 'sk' : 'dp';
+  const clothNorm = low ? TEX.clothNormal : TEX.hanbokFoldNormal || TEX.clothNormal;
+  const clothNormScale = low ? 0.75 : 1.05;
 
   // Core tailored torso & upper-sleeve cloth material (pooled for NPCs/villagers; unique on player for live Hanbok Dyes)
   const makeCoatMat = () =>
@@ -29,15 +32,17 @@ export function createJoseonCharacter(cfg) {
       new THREE.MeshStandardMaterial({
         color: coatColor,
         map: TEX.cloth,
-        normalMap: TEX.clothNormal,
-        normalScale: new THREE.Vector2(0.75, 0.75),
+        normalMap: clothNorm,
+        normalScale: new THREE.Vector2(clothNormScale, clothNormScale),
         roughnessMap: TEX.clothRough,
         roughness: 0.62,
         side: THREE.DoubleSide
       }),
       { rimStrength: 0.46, celBlend: 0.52, shadowLift: 0.20, hairSheen: 0.18 }
     );
-  const coatMat = isPlayerDyeRig ? makeCoatMat() : getSharedMaterial(`char_coat_${coatColor}`, makeCoatMat);
+  const coatMat = isPlayerDyeRig
+    ? makeCoatMat()
+    : getSharedMaterial(`char_coat_${coatColor}_${low ? 'lo' : 'hi'}`, makeCoatMat);
 
   // GPU Vertex-Rippling Flowing Skirt / Dopo Coat Panel Material
   // (Hero rigs get dedicated velocity/impulse uniform; lowDetail ambient/townsfolk share pooled global-wind cloth materials!)
@@ -46,8 +51,8 @@ export function createJoseonCharacter(cfg) {
       new THREE.MeshStandardMaterial({
         color: coatColor,
         map: TEX.cloth,
-        normalMap: TEX.clothNormal,
-        normalScale: new THREE.Vector2(0.75, 0.75),
+        normalMap: clothNorm,
+        normalScale: new THREE.Vector2(clothNormScale, clothNormScale),
         roughnessMap: TEX.clothRough,
         roughness: 0.60,
         side: THREE.DoubleSide
@@ -72,8 +77,8 @@ export function createJoseonCharacter(cfg) {
       new THREE.MeshStandardMaterial({
         color: coatColor,
         map: TEX.cloth,
-        normalMap: TEX.clothNormal,
-        normalScale: new THREE.Vector2(0.7, 0.7),
+        normalMap: clothNorm,
+        normalScale: new THREE.Vector2(clothNormScale * 0.9, clothNormScale * 0.9),
         roughnessMap: TEX.clothRough,
         roughness: 0.62,
         side: THREE.DoubleSide
@@ -272,22 +277,35 @@ export function createJoseonCharacter(cfg) {
 
   // =========================================================================
   // SPLIT-SPINE ARTICULATED TORSO (`torso` = Pelvis/Hips -> `chestPivot` = Upper Spine!)
+  // Hero (!low) rigs mount a true smooth-weighted 2-bone SkinnedMesh torso (`pelvisBone` -> `spineBone`)!
   // =========================================================================
   const torso = new THREE.Group();
   torso.position.y = hipY;
-  const pelvisMesh = new THREE.Mesh(G.pelvisGeo, coatMat);
-  pelvisMesh.castShadow = true;
-  pelvisMesh.receiveShadow = true;
-  torso.add(pelvisMesh);
+  let skinnedTorso = null;
+  let pelvisBone = null;
+  let spineBone = null;
 
-  // Upper Spine & Ribcage Pivot (`chestPivot`) allows natural S-curve torso twist, breathing & combat torque!
   const chestPivot = new THREE.Group();
   chestPivot.position.y = 0.24;
-  const chestMesh = new THREE.Mesh(cfg.skirt ? G.jeogoriChest : G.dopoChest, coatMat);
-  chestMesh.castShadow = true;
-  chestMesh.receiveShadow = true;
-  attachInkOutline(chestMesh, 0.013, 0x1a1312);
-  chestPivot.add(chestMesh);
+
+  if (!low) {
+    const sk = createSkinnedHeroTorso(cfg.skirt, coatMat);
+    skinnedTorso = sk.mesh;
+    pelvisBone = sk.pelvisBone;
+    spineBone = sk.spineBone;
+    torso.add(skinnedTorso);
+  } else {
+    const pelvisMesh = new THREE.Mesh(G.pelvisGeo, coatMat);
+    pelvisMesh.castShadow = true;
+    pelvisMesh.receiveShadow = true;
+    torso.add(pelvisMesh);
+
+    const chestMesh = new THREE.Mesh(cfg.skirt ? G.jeogoriChest : G.dopoChest, coatMat);
+    chestMesh.castShadow = true;
+    chestMesh.receiveShadow = true;
+    attachInkOutline(chestMesh, 0.013, 0x1a1312);
+    chestPivot.add(chestMesh);
+  }
   torso.add(chestPivot);
 
   // Swaying Traditional Joseon Norigae (Celadon-Jade Ring & Silk Tassel Waist Pendant!)
@@ -443,6 +461,46 @@ export function createJoseonCharacter(cfg) {
     sideLock.position.set(sx * 0.165, -0.032, 0.060);
     sideLock.rotation.set(-0.08, sx * 0.36, sx * 0.10);
     head.add(sideLock);
+  }
+
+  // Multi-Layer Wind-Fluttering Forehead Hair Bangs & Stylized Anime Determination Spark (!low hero rigs!)
+  let hairBangsPivot = null;
+  let emotionSparkPivot = null;
+  if (!low) {
+    hairBangsPivot = new THREE.Group();
+    hairBangsPivot.userData.dynamic = true;
+    hairBangsPivot.position.set(0, 0.115, 0.145);
+    const bangStrandGeo = getSharedGeometry('char_bang_strand_geo', () => {
+      const geo = new THREE.ConeGeometry(0.032, 0.11, 5);
+      geo.rotateX(Math.PI);
+      geo.translate(0, -0.045, 0);
+      return geo;
+    });
+    for (const [bx, bz, ry, rz, sc] of [
+      [-0.056, 0.012, -0.22, 0.14, 0.96],
+      [0.0, 0.022, 0.0, 0.03, 1.08],
+      [0.058, 0.012, 0.22, -0.14, 0.94]
+    ]) {
+      const strand = new THREE.Mesh(bangStrandGeo, hairMat);
+      strand.position.set(bx, 0, bz);
+      strand.rotation.set(0.14, ry, rz);
+      strand.scale.setScalar(sc);
+      hairBangsPivot.add(strand);
+    }
+    head.add(hairBangsPivot);
+
+    emotionSparkPivot = new THREE.Group();
+    emotionSparkPivot.userData.dynamic = true;
+    emotionSparkPivot.position.set(0.185, 0.165, 0.08);
+    emotionSparkPivot.visible = false;
+    const sparkMat = getSharedMaterial('char_emotion_spark_mat', () =>
+      new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.92 })
+    );
+    const sparkGeo = getSharedGeometry('char_emotion_spark_geo', () => new THREE.OctahedronGeometry(0.032, 0));
+    const spMesh = new THREE.Mesh(sparkGeo, sparkMat);
+    spMesh.scale.set(0.55, 1.45, 0.55);
+    emotionSparkPivot.add(spMesh);
+    head.add(emotionSparkPivot);
   }
 
   // 2-Segment Multi-Link Dynamic Rear Hair / Daenggi Silk Ribbon Chain (`hairTail` -> `hairTailTip`!)
@@ -682,10 +740,13 @@ export function createJoseonCharacter(cfg) {
   // then batch static sub-meshes inside each rigid segment (e.g. skull/hair/hat/brows/ears, eye layers, limbs & weapon hilts)
   const dynPivots = [
     torso,
+    skinnedTorso,
     chestPivot,
     neckPivot,
     head,
     mouth,
+    hairBangsPivot,
+    emotionSparkPivot,
     eyeBlinkGrp,
     eyeGazeGrp,
     leftBrowPivot,
@@ -752,10 +813,15 @@ export function createJoseonCharacter(cfg) {
   return {
     root,
     torso,
+    skinnedTorso,
+    pelvisBone,
+    spineBone,
     chestPivot,
     neckPivot,
     head,
     mouth,
+    hairBangsPivot,
+    emotionSparkPivot,
     eyeBlinkGrp,
     eyeGazeGrp,
     leftBrowPivot,
@@ -797,6 +863,7 @@ export function createJoseonCharacter(cfg) {
     hipBaseY: hipY,
     blinkTimer: 1.8 + Math.random() * 3.6,
     blinkProg: 0,
+    lipSyncPhase: 0,
     expressionMood: 'calm'
   };
 }
@@ -860,10 +927,34 @@ export function setCharacterExpression(rig, mood = 'calm', gazeX = 0, gazeY = 0)
     }
   }
 
+  if (rig.emotionSparkPivot) {
+    const showSpark = targetMood === 'awe' || targetMood === 'joy';
+    rig.emotionSparkPivot.visible = showSpark;
+    if (showSpark) {
+      rig.emotionSparkPivot.rotation.z = targetMood === 'awe' ? 0.35 : 0.18;
+      rig.emotionSparkPivot.scale.setScalar(targetMood === 'awe' ? 1.18 : 0.92);
+    }
+  }
+
   if (rig.eyeGazeGrp) {
     const gx = Math.max(-1, Math.min(1, gazeX || 0));
     const gy = Math.max(-1, Math.min(1, gazeY || 0));
     rig.eyeGazeGrp.position.set(gx * 0.012, gy * 0.006, 0);
+  }
+}
+
+// Natural syllable-cadence 3D Dialogue Lip-Sync driving anime mouth aperture while speaking!
+export function updateCharacterLipSync(rig, dt, speaking = false) {
+  if (!rig || !rig.mouth) return;
+  if (speaking) {
+    rig.lipSyncPhase = (rig.lipSyncPhase || 0) + dt * 18.5;
+    const syl = Math.max(0, Math.sin(rig.lipSyncPhase) * 0.65 + Math.sin(rig.lipSyncPhase * 1.73 + 0.8) * 0.35);
+    rig.mouth.scale.set(1.05 + syl * 0.24, 0.95 + syl * 1.45, 1.0);
+    rig.mouth.position.y = -0.078 - syl * 0.006;
+  } else if ((rig.lipSyncPhase || 0) > 0) {
+    rig.lipSyncPhase = 0;
+    rig.mouth.scale.set(1.0, 1.0, 1.0);
+    rig.mouth.position.y = -0.078;
   }
 }
 

@@ -7,12 +7,11 @@ import { overworldGroup } from '../../core/scene.js';
 import { addBoxCol, addCircleCol } from '../collision.js';
 import { TEX } from '../textures.js';
 import { DOCK_X, DOCK_Z, getGroundHeight } from '../topography.js';
+import { addHongyegyoBridge, createCurvedRoofMesh } from './hanokBuilder.js';
 import {
-  addHongyegyoBridge,
   addRisingSmoke,
   addRoyalBanner,
   createCurvedAwningMesh,
-  createCurvedRoofMesh,
   createHangingJoseonLantern,
   createSculptedSpiritFlame,
   getHanokMats,

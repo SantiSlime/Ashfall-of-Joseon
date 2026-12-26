@@ -39,8 +39,10 @@ export {
 
 export {
   clearWeaponTrailAndDecals,
+  getActiveFootprints,
   getActiveGroundDecals,
   getWeaponTrailState,
+  spawnFootprintDecal,
   spawnGroundDecal,
   updateWeaponTrail
 } from './vfx/ribbonsAndDecals.js';

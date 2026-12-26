@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import { applyAnimeStylize, attachInkOutline } from '../../core/animeShader.js';
+import { registerStaticLocalLight } from '../../core/localLights.js';
 import { getSharedGeometry, getSharedMaterial } from '../../core/materialPool.js';
 import { overworldGroup } from '../../core/scene.js';
 import { addBoxCol, addCircleCol } from '../collision.js';
 import { mergeStaticGroupByMaterial } from '../geoMerge.js';
 import { TEX } from '../textures.js';
 import { getGroundHeight } from '../topography.js';
+import { addHanok, createCurvedRoofMesh } from './hanokBuilder.js';
 import { buildMiryangStallsAndProps } from './miryangStallsAndProps.js';
 import {
-  addHanok,
   addJangdokdae,
   addJangseung,
   addRisingSmoke,
-  createCurvedRoofMesh,
   createHangingJoseonLantern,
   createSculptedSpiritFlame,
   getHanokMats,
@@ -20,6 +20,7 @@ import {
   makeGlowHalo,
   registerSwayingLantern
 } from './shared.js';
+import { buildInstancedVillageLanterns, buildVillageMicroProps } from './villageProps.js';
 
 export function buildMiryangVillageLandmarks(isNightMarketOpen) {
   const villageStaticGroup = new THREE.Group();
@@ -464,6 +465,21 @@ export function buildMiryangVillageLandmarks(isNightMarketOpen) {
 
 
   buildMiryangStallsAndProps(villageStaticGroup, isNightMarketOpen);
+  buildVillageMicroProps(villageStaticGroup);
+  buildInstancedVillageLanterns(overworldGroup);
+
+  // Register Master Jang's blazing open-air Blacksmith Forge Hearth into the 12-slot shader light engine (active day & night!)
+  registerStaticLocalLight({
+    x: -9.4,
+    y: getGroundHeight(-9.4, 13.0) + 1.35,
+    z: 13.0,
+    color: 0xff7626,
+    radius: 13.5,
+    intensity: 1.45,
+    nightOnly: false,
+    flickerSpeed: 7.4,
+    flickerAmp: 0.22
+  });
 
   // Consolidate all static Miryang Village architecture AND static frames inside dynamic toggle groups (Night Market, 7-Day Lanterns/Wards, Sampan Boat)
   overworldGroup.add(villageStaticGroup);

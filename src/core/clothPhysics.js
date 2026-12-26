@@ -259,6 +259,21 @@ export function updateRigClothAndSprings(rig, dt, motion = {}) {
     }
   }
 
+  // Sync smooth-weighted SkinnedMesh hero torso spine bone to chestPivot for zero-seam combat deformation!
+  if (rig.spineBone && rig.chestPivot) {
+    rig.spineBone.rotation.copy(rig.chestPivot.rotation);
+    rig.spineBone.scale.copy(rig.chestPivot.scale);
+  }
+
+  // Wind-fluttering multi-layer hero forehead hair bangs
+  if (rig.hairBangsPivot) {
+    const bangPitch = -0.04 - speed * 0.14 - impulse * 0.18 + breeze * 1.1;
+    const bangRoll = -swirl * 0.35 + breezeZ * 1.15;
+    const bAlpha = 1 - Math.exp(-13 * dt);
+    rig.hairBangsPivot.rotation.x = THREE.MathUtils.lerp(rig.hairBangsPivot.rotation.x, bangPitch, bAlpha);
+    rig.hairBangsPivot.rotation.z = THREE.MathUtils.lerp(rig.hairBangsPivot.rotation.z, bangRoll, bAlpha);
+  }
+
   // Articulated Lamellar Hip Tassets (flare out smoothly as legs stride & bosses lunge!)
   if (rig.tassetPivots && rig.tassetPivots.length) {
     const flare = 0.08 + speed * 0.26 + impulse * 0.38;
