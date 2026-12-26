@@ -22,6 +22,7 @@ import {
   updatePrologueCoachHud
 } from '../quests/prologue.js';
 import { STORY } from '../quests/storyData.js';
+import { getActiveWorldEvents, getWorldEventProgress } from '../quests/worldEvents.js';
 import { syncGamepadGlyphs } from '../core/gamepad.js';
 import { setWeatherMode } from '../world/weather.js';
 import { WEAPON_ICONS } from './icons.js';
@@ -411,6 +412,32 @@ export function updateHud() {
       val.textContent = String(count);
       btn.classList.remove(`active-${id}`);
       btn.classList.toggle('empty', count <= 0);
+    }
+  }
+
+  // Live Dynamic Joseon World Event HUD pill
+  const evPill = document.getElementById('world-event-pill');
+  if (evPill) {
+    const activeEvs = !dgDef && !state.photoMode ? getActiveWorldEvents() : [];
+    if (activeEvs.length > 0) {
+      let nearest = activeEvs[0];
+      let bestDist = Math.hypot(nearest.x - p.x, nearest.z - p.z);
+      for (let i = 1; i < activeEvs.length; i++) {
+        const d = Math.hypot(activeEvs[i].x - p.x, activeEvs[i].z - p.z);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = activeEvs[i];
+        }
+      }
+      const prog = getWorldEventProgress(nearest.id);
+      const progTxt = prog.requiredKills > 0 ? ` · ${prog.kills}/${prog.requiredKills}` : '';
+      evPill.style.display = 'inline-flex';
+      evPill.style.borderColor = nearest.cssColor;
+      evPill.style.color = nearest.cssColor;
+      evPill.textContent = `${nearest.icon} ${nearest.shortLabel} · ${Math.round(bestDist)}m${progTxt}`;
+      evPill.title = `${nearest.name} (${nearest.kr}): ${nearest.desc}`;
+    } else if (evPill.style.display !== 'none') {
+      evPill.style.display = 'none';
     }
   }
 }

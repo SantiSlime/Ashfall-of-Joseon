@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { applyAnimeStylize } from '../../core/animeShader.js';
 import { WATER_Y, WAYSTONES } from '../../core/constants.js';
-import { getSharedMaterial } from '../../core/materialPool.js';
+import { getSharedGeometry, getSharedMaterial } from '../../core/materialPool.js';
 import { overworldGroup } from '../../core/scene.js';
 import { addBarrier, addCircleCol } from '../collision.js';
-import { mergeStaticGroupByMaterial } from '../geoMerge.js';
+import { mergeGeometryParts, mergeStaticGroupByMaterial } from '../geoMerge.js';
 import { BRIDGE_RX, BRIDGE_Z, DOCK_X, DOCK_Z, getGroundHeight, getTerrainHeight } from '../topography.js';
 import {
   createSculptedSpiritFlame,
@@ -18,25 +18,35 @@ export function buildWorldInteractables() {
   const { stoneMat, goldTrimMat } = getHanokMats();
   const staticPedestalsGroup = new THREE.Group();
 
-  // Fast-Travel Waystones (Fluted Celadon Jade Tablet + Orbiting Brass Ohaeng Ring on Stepped Lotus Pedestal)
-  const wsTabletPts = [
-    new THREE.Vector2(0.01, -0.78),
-    new THREE.Vector2(0.28, -0.45),
-    new THREE.Vector2(0.42, 0.0),
-    new THREE.Vector2(0.32, 0.48),
-    new THREE.Vector2(0.14, 0.72),
-    new THREE.Vector2(0.01, 0.88)
-  ];
-  const wsTabletGeo = new THREE.LatheGeometry(wsTabletPts, 6);
-  const wsJadeMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({
-      color: 0x4fa890,
-      emissive: 0x1d6856,
-      emissiveIntensity: 0.48,
-      roughness: 0.16,
-      metalness: 0.32
-    }),
-    { rimStrength: 0.55, celBlend: 0.35, rimColor: 0xa7f3d0 }
+  // Fast-Travel Waystones (Fluted Celadon Jade Tablet + Orbiting Brass Ohaeng Rings — pooled geos & mats!)
+  const wsTabletGeo = getSharedGeometry('lm_ws_tablet', () => {
+    const wsTabletPts = [
+      new THREE.Vector2(0.01, -0.78),
+      new THREE.Vector2(0.28, -0.45),
+      new THREE.Vector2(0.42, 0.0),
+      new THREE.Vector2(0.32, 0.48),
+      new THREE.Vector2(0.14, 0.72),
+      new THREE.Vector2(0.01, 0.88)
+    ];
+    return new THREE.LatheGeometry(wsTabletPts, 6);
+  });
+  const wsRingsGeo = getSharedGeometry('lm_ws_rings', () =>
+    mergeGeometryParts([
+      { geo: new THREE.TorusGeometry(0.62, 0.036, 8, 22), rot: [0.55, 0, 0] },
+      { geo: new THREE.TorusGeometry(0.48, 0.025, 6, 18), rot: [-0.45, 0.6, 0] }
+    ])
+  );
+  const wsJadeMat = getSharedMaterial('lm_ws_jade', () =>
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        color: 0x4fa890,
+        emissive: 0x1d6856,
+        emissiveIntensity: 0.48,
+        roughness: 0.16,
+        metalness: 0.32
+      }),
+      { rimStrength: 0.55, celBlend: 0.35, rimColor: 0xa7f3d0 }
+    )
   );
   for (const ws of WAYSTONES) {
     const wy2 = getGroundHeight(ws.x, ws.z);
@@ -44,11 +54,8 @@ export function buildWorldInteractables() {
     stGrp.userData.dynamic = true;
     const tablet = new THREE.Mesh(wsTabletGeo, wsJadeMat);
     tablet.castShadow = true;
-    const brassRing = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.036, 8, 24), goldTrimMat);
-    brassRing.rotation.x = 0.55;
-    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.025, 6, 18), goldTrimMat);
-    innerRing.rotation.set(-0.45, 0.6, 0);
-    stGrp.add(tablet, brassRing, innerRing);
+    const rings = new THREE.Mesh(wsRingsGeo, goldTrimMat);
+    stGrp.add(tablet, rings);
     stGrp.position.set(ws.x, wy2 + 1.92, ws.z);
     overworldGroup.add(stGrp);
 
@@ -93,44 +100,107 @@ export function buildWorldInteractables() {
     { kind: 'moon_lotus', mat: 'mugwort', name: 'Moon-Lotus Bloom (달연꽃)', x: -23.5, z: -6.0, color: 0xa5f3fc, rainOnly: true },
     { kind: 'moon_lotus', mat: 'mugwort', name: 'Moon-Lotus Bloom (달연꽃)', x: -19.5, z: -28.0, color: 0xa5f3fc, rainOnly: true }
   ];
-  const moonPadMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({ color: 0x1f6e5c, roughness: 0.45, side: THREE.DoubleSide }),
-    { rimStrength: 0.35, celBlend: 0.4 }
+  const moonPadMat = getSharedMaterial('lm_moon_pad', () =>
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({ color: 0x1f6e5c, roughness: 0.45, side: THREE.DoubleSide }),
+      { rimStrength: 0.35, celBlend: 0.4 }
+    )
   );
-  const moonPetalMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({
-      color: 0xe0f7fa,
-      emissive: 0x67e8f9,
-      emissiveIntensity: 0.72,
-      roughness: 0.22,
-      side: THREE.DoubleSide
-    }),
-    { rimStrength: 0.65, celBlend: 0.35 }
+  const moonPetalMat = getSharedMaterial('lm_moon_petal', () =>
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        color: 0xe0f7fa,
+        emissive: 0x67e8f9,
+        emissiveIntensity: 0.72,
+        roughness: 0.22,
+        side: THREE.DoubleSide
+      }),
+      { rimStrength: 0.65, celBlend: 0.35 }
+    )
   );
-  const moonPearlMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xa5f3fc, emissiveIntensity: 1.1, roughness: 0.12 });
+  const moonPearlMat = getSharedMaterial('lm_moon_pearl', () =>
+    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xa5f3fc, emissiveIntensity: 1.1, roughness: 0.12 })
+  );
+
+  // Pre-merged reusable gather-node geometries shared across all herb / ore / moon-lotus spawns
+  const moonPadGeo = getSharedGeometry('lm_moon_pad_geo', () =>
+    mergeGeometryParts([{ geo: new THREE.CircleGeometry(0.46, 12), pos: [0, 0.06, 0], rot: [-Math.PI / 2, 0, 0] }])
+  );
+  const moonPetalsGeo = getSharedGeometry('lm_moon_petals_geo', () => {
+    const parts = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      parts.push({
+        geo: new THREE.ConeGeometry(0.11, 0.36, 5),
+        pos: [Math.cos(a) * 0.16, 0.22, Math.sin(a) * 0.16],
+        rot: [0.55, -a + Math.PI / 2, 0],
+        scale: [1.0, 1.0, 0.38]
+      });
+    }
+    return mergeGeometryParts(parts);
+  });
+  const moonPearlGeo = getSharedGeometry('lm_moon_pearl_geo', () =>
+    mergeGeometryParts([{ geo: new THREE.SphereGeometry(0.1, 10, 8), pos: [0, 0.26, 0] }])
+  );
+
+  const herbFoliageGeo = getSharedGeometry('lm_herb_foliage_geo', () => {
+    const parts = [{ geo: new THREE.CylinderGeometry(0.025, 0.035, 0.56, 6), pos: [0, 0.28, 0] }];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      parts.push({
+        geo: new THREE.PlaneGeometry(0.28, 0.56),
+        pos: [Math.cos(a) * 0.22, 0.22, Math.sin(a) * 0.22],
+        rot: [0.68, -a + Math.PI / 2, 0]
+      });
+    }
+    return mergeGeometryParts(parts);
+  });
+  const herbBerriesGeo = getSharedGeometry('lm_herb_berries_geo', () => {
+    const parts = [];
+    for (let b = 0; b < 4; b++) {
+      const ba = (b / 4) * Math.PI * 2;
+      parts.push({
+        geo: new THREE.SphereGeometry(0.085, 8, 8),
+        pos: [Math.cos(ba) * 0.09, 0.58 + (b % 2) * 0.07, Math.sin(ba) * 0.09]
+      });
+    }
+    return mergeGeometryParts(parts);
+  });
+
+  const oreRockGeo = getSharedGeometry('lm_ore_rock_geo', () =>
+    mergeGeometryParts([
+      { geo: new THREE.DodecahedronGeometry(0.62, 0), pos: [0, 0.28, 0], scale: [1.15, 0.68, 1.0] }
+    ])
+  );
+  const oreShardsGeo = getSharedGeometry('lm_ore_shards_geo', () => {
+    const shards = [
+      [0, 0.65, 0, 0.18, 0.72, 0.08, 0.05],
+      [-0.28, 0.52, 0.18, 0.13, 0.54, 0.32, -0.35],
+      [0.26, 0.50, -0.16, 0.14, 0.50, -0.28, 0.32],
+      [0.12, 0.45, 0.28, 0.11, 0.42, 0.4, 0.22]
+    ];
+    return mergeGeometryParts(
+      shards.map(([sx, sy2, sz, sr, sh, rx, rz]) => ({
+        geo: new THREE.CylinderGeometry(0.02, sr, sh, 6),
+        pos: [sx, sy2, sz],
+        rot: [rx, 0, rz]
+      }))
+    );
+  });
 
   for (const n of nodes) {
     const ny = getGroundHeight(n.x, n.z);
     const nodeGrp = new THREE.Group();
     nodeGrp.userData.dynamic = true;
     if (n.kind === 'moon_lotus') {
-      const pad = new THREE.Mesh(new THREE.CircleGeometry(0.46, 12), moonPadMat);
-      pad.rotation.x = -Math.PI / 2;
-      pad.position.y = 0.06;
-      nodeGrp.add(pad);
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const pet = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.36, 5), moonPetalMat);
-        pet.scale.set(1.0, 1.0, 0.38);
-        pet.position.set(Math.cos(a) * 0.16, 0.22, Math.sin(a) * 0.16);
-        pet.rotation.set(0.55, -a + Math.PI / 2, 0);
-        nodeGrp.add(pet);
-      }
-      const pearlCore = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), moonPearlMat);
-      pearlCore.position.y = 0.26;
       const mGlow = makeGlowHalo(0xa5f3fc, 1.65, 0.56);
       mGlow.position.y = 0.42;
-      nodeGrp.add(pearlCore, mGlow);
+      nodeGrp.add(
+        new THREE.Mesh(moonPadGeo, moonPadMat),
+        new THREE.Mesh(moonPetalsGeo, moonPetalMat),
+        new THREE.Mesh(moonPearlGeo, moonPearlMat),
+        mGlow
+      );
       nodeGrp.position.set(n.x, ny, n.z);
       nodeGrp.visible = false;
     } else if (n.kind === 'herb') {
@@ -153,32 +223,13 @@ export function buildWorldInteractables() {
           roughness: 0.35
         })
       );
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.56), leafMat);
-        leaf.position.set(Math.cos(a) * 0.22, 0.22, Math.sin(a) * 0.22);
-        leaf.rotation.set(0.68, -a + Math.PI / 2, 0);
-        nodeGrp.add(leaf);
-      }
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.56, 6), leafMat);
-      stem.position.y = 0.28;
-      nodeGrp.add(stem);
-      for (let b = 0; b < 4; b++) {
-        const ba = (b / 4) * Math.PI * 2;
-        const berry = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), bloomMat);
-        berry.position.set(Math.cos(ba) * 0.09, 0.58 + (b % 2) * 0.07, Math.sin(ba) * 0.09);
-        nodeGrp.add(berry);
-      }
       const hGlow = makeGlowHalo(n.color, 1.15, 0.4);
       hGlow.position.y = 0.5;
-      nodeGrp.add(hGlow);
+      nodeGrp.add(new THREE.Mesh(herbFoliageGeo, leafMat), new THREE.Mesh(herbBerriesGeo, bloomMat), hGlow);
       nodeGrp.position.set(n.x, ny, n.z);
     } else if (n.kind === 'ore') {
-      const rockBase = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 1), stoneMat);
-      rockBase.scale.set(1.15, 0.68, 1.0);
-      rockBase.position.y = 0.28;
+      const rockBase = new THREE.Mesh(oreRockGeo, stoneMat);
       rockBase.castShadow = true;
-      nodeGrp.add(rockBase);
       const crystalMat = getSharedMaterial(`gather_ore_${n.mat}_${n.color}`, () =>
         applyAnimeStylize(
           new THREE.MeshStandardMaterial({
@@ -191,21 +242,9 @@ export function buildWorldInteractables() {
           { rimStrength: 0.46, celBlend: 0.35 }
         )
       );
-      const shards = [
-        [0, 0.65, 0, 0.18, 0.72, 0.08, 0.05],
-        [-0.28, 0.52, 0.18, 0.13, 0.54, 0.32, -0.35],
-        [0.26, 0.50, -0.16, 0.14, 0.50, -0.28, 0.32],
-        [0.12, 0.45, 0.28, 0.11, 0.42, 0.4, 0.22]
-      ];
-      for (const [sx, sy2, sz, sr, sh, rx, rz] of shards) {
-        const shard = new THREE.Mesh(new THREE.CylinderGeometry(0.02, sr, sh, 6), crystalMat);
-        shard.position.set(sx, sy2, sz);
-        shard.rotation.set(rx, 0, rz);
-        nodeGrp.add(shard);
-      }
       const oGlow = makeGlowHalo(n.color, 1.35, 0.35);
       oGlow.position.y = 0.65;
-      nodeGrp.add(oGlow);
+      nodeGrp.add(rockBase, new THREE.Mesh(oreShardsGeo, crystalMat), oGlow);
       nodeGrp.position.set(n.x, ny, n.z);
     } else {
       // Concentric rippling water rings + painted red-and-white Joseon fishing bobber
@@ -233,14 +272,14 @@ export function buildWorldInteractables() {
       bobberBot.rotation.x = Math.PI;
       bobberBot.position.y = 0.02;
       nodeGrp.add(r1, r2, bobberTop, bobberBot);
+      mergeStaticGroupByMaterial(nodeGrp);
       nodeGrp.position.set(n.x, WATER_Y + 0.12, n.z);
     }
-    mergeStaticGroupByMaterial(nodeGrp);
     overworldGroup.add(nodeGrp);
     interactables.push({ type: 'gather', ...n, mesh: nodeGrp, cd: 0 });
   }
 
-  // 4 Investigation Clues — Sculpted Floating Unrolled Hanji Calligraphy Scrolls with Vermilion Wax Seals!
+  // 4 Investigation Clues — Sculpted Floating Unrolled Hanji Calligraphy Scrolls with Vermilion Wax Seals (pooled geos!)
   const clueDefs = [
     {
       id: 'c_well',
@@ -279,37 +318,50 @@ export function buildWorldInteractables() {
       text: 'The ledger bears the personal vermilion seal of Chief State Councilor Lord Cho: shipments of cursed ash-incense fired inside the Kiln Cataclysm Foundry and routed straight to Gyeongbok Palace!'
     }
   ];
-  const scrollPaperMat = new THREE.MeshStandardMaterial({
-    color: 0xfaeccd,
-    emissive: 0xd9ae59,
-    emissiveIntensity: 0.45,
-    roughness: 0.65,
-    side: THREE.DoubleSide
+  const scrollPaperMat = getSharedMaterial('lm_clue_paper', () =>
+    new THREE.MeshStandardMaterial({
+      color: 0xfaeccd,
+      emissive: 0xd9ae59,
+      emissiveIntensity: 0.45,
+      roughness: 0.65,
+      side: THREE.DoubleSide
+    })
+  );
+  const scrollRodMat = getSharedMaterial('lm_clue_rod', () => new THREE.MeshStandardMaterial({ color: 0x4b2416, roughness: 0.5 }));
+  const sealWaxMat = getSharedMaterial('lm_seal_crimson', () => new THREE.MeshBasicMaterial({ color: 0xc83b32 }));
+
+  const clueSheetGeo = getSharedGeometry('lm_clue_sheet_geo', () => new THREE.PlaneGeometry(0.68, 0.52));
+  const clueRodsGeo = getSharedGeometry('lm_clue_rods_geo', () =>
+    mergeGeometryParts([
+      { geo: new THREE.CylinderGeometry(0.042, 0.042, 0.64, 8), pos: [-0.35, 0, 0] },
+      { geo: new THREE.CylinderGeometry(0.042, 0.042, 0.64, 8), pos: [0.35, 0, 0] }
+    ])
+  );
+  const clueCapsGeo = getSharedGeometry('lm_clue_caps_geo', () => {
+    const parts = [];
+    for (const sx of [-0.35, 0.35]) {
+      for (const sy of [-0.33, 0.33]) {
+        parts.push({ geo: new THREE.SphereGeometry(0.052, 7, 7), pos: [sx, sy, 0] });
+      }
+    }
+    return mergeGeometryParts(parts);
   });
-  const scrollRodMat = new THREE.MeshStandardMaterial({ color: 0x4b2416, roughness: 0.5 });
-  const sealWaxMat = new THREE.MeshBasicMaterial({ color: 0xc83b32 });
+  const clueWaxGeo = getSharedGeometry('lm_clue_wax_geo', () =>
+    mergeGeometryParts([{ geo: new THREE.CylinderGeometry(0.085, 0.085, 0.03, 10), pos: [0, -0.05, 0.02], rot: [Math.PI / 2, 0, 0] }])
+  );
 
   for (const cl of clueDefs) {
     const cy = getTerrainHeight(cl.x, cl.z);
     const scrollGrp = new THREE.Group();
     scrollGrp.userData.dynamic = true;
-    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.52), scrollPaperMat);
-    for (const sx of [-0.35, 0.35]) {
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.64, 8), scrollRodMat);
-      rod.position.x = sx;
-      scrollGrp.add(rod);
-      for (const sy of [-0.33, 0.33]) {
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.052, 7, 7), goldTrimMat);
-        cap.position.set(sx, sy, 0);
-        scrollGrp.add(cap);
-      }
-    }
-    const waxSeal = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.03, 10), sealWaxMat);
-    waxSeal.rotation.x = Math.PI / 2;
-    waxSeal.position.set(0, -0.05, 0.02);
     const halo = makeGlowHalo(0xf6d58e, 1.85, 0.54);
-    scrollGrp.add(sheet, waxSeal, halo);
-    mergeStaticGroupByMaterial(scrollGrp);
+    scrollGrp.add(
+      new THREE.Mesh(clueSheetGeo, scrollPaperMat),
+      new THREE.Mesh(clueRodsGeo, scrollRodMat),
+      new THREE.Mesh(clueCapsGeo, goldTrimMat),
+      new THREE.Mesh(clueWaxGeo, sealWaxMat),
+      halo
+    );
     scrollGrp.position.set(cl.x, cy + 1.4, cl.z);
     overworldGroup.add(scrollGrp);
     interactables.push({ type: 'clue', ...cl, mesh: scrollGrp, baseY: cy + 1.4 });
@@ -324,7 +376,9 @@ export function buildWorldInteractables() {
     { puzzle: 'palace', elem: 'GOLD', label: 'Gold Brazier', color: 0xfbbf24, x: 0, z: -83.8 },
     { puzzle: 'palace', elem: 'VERMILION', label: 'Vermilion Brazier', color: 0xef4444, x: 9.2, z: -83.0 }
   ];
-  const bronzeBowlMat = new THREE.MeshStandardMaterial({ color: 0x7c5a2d, metalness: 0.72, roughness: 0.32 });
+  const bronzeBowlMat = getSharedMaterial('lm_bronze_bowl', () =>
+    new THREE.MeshStandardMaterial({ color: 0x7c5a2d, metalness: 0.72, roughness: 0.32 })
+  );
   for (const pn of puzzleNodes) {
     const py2 = getTerrainHeight(pn.x, pn.z);
     const grp = new THREE.Group();
@@ -346,7 +400,7 @@ export function buildWorldInteractables() {
   }
 
   overworldGroup.add(staticPedestalsGroup);
-  mergeStaticGroupByMaterial(staticPedestalsGroup);
+  mergeStaticGroupByMaterial(staticPedestalsGroup, { disposeOriginals: false });
 
   // Live 3D Wayfinding Objective Beacon Pillar (guides players visibly through Prologue & all 7 Days!)
   const beacon = new THREE.Group();
@@ -384,4 +438,72 @@ export function buildWorldInteractables() {
   beacon.userData = { dynamic: true, beam, beamMat, ring, ringMat, orb, phase: 0 };
   overworldGroup.add(beacon);
   landmarkRefs.objectiveBeacon = beacon;
+
+  // Dynamic Day/Night Living Joseon World Event 3D Beacons (toggled cleanly by quests/worldEvents.js!)
+  const eventDefs = [
+    { id: 'dawn_koi', x: DOCK_X - 2.2, z: DOCK_Z + 0.6, y: WATER_Y + 0.16, color: 0xf6d58e, ringR: 1.45, crestY: 1.15 },
+    { id: 'dusk_vigil', x: 0, z: 14.2, y: getGroundHeight(0, 14.2), color: 0xff7a3d, ringR: 1.25, crestY: 1.65 },
+    { id: 'road_ambush', x: -28, z: -26, y: getGroundHeight(-28, -26), color: 0x7ee0c3, ringR: 1.35, crestY: 1.55 }
+  ];
+  const evRingGeo = getSharedGeometry('lm_ev_ring_geo', () => new THREE.RingGeometry(0.92, 1.18, 22));
+  const evCrestGeo = getSharedGeometry('lm_ev_crest_geo', () => new THREE.OctahedronGeometry(0.28, 0));
+  const evCrateGeo = getSharedGeometry('lm_ev_crate_geo', () => new THREE.BoxGeometry(1.1, 0.72, 0.82));
+  const evBrazierGeo = getSharedGeometry('lm_ev_brazier_geo', () => new THREE.CylinderGeometry(0.46, 0.30, 0.56, 8));
+  landmarkRefs.eventMarkers = {};
+
+  for (const ed of eventDefs) {
+    const grp = new THREE.Group();
+    grp.userData.dynamic = true;
+    const evRingMat = getSharedMaterial(`lm_ev_ring_${ed.color}`, () =>
+      new THREE.MeshBasicMaterial({
+        color: ed.color,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      })
+    );
+    const evRing = new THREE.Mesh(evRingGeo, evRingMat);
+    evRing.rotation.x = -Math.PI / 2;
+    evRing.position.y = 0.12;
+    evRing.scale.setScalar(ed.ringR);
+    const evCrestMat = getSharedMaterial(`lm_ev_crest_${ed.color}`, () =>
+      new THREE.MeshBasicMaterial({ color: ed.color, transparent: true, opacity: 0.92 })
+    );
+    const evCrest = new THREE.Mesh(evCrestGeo, evCrestMat);
+    evCrest.position.y = ed.crestY;
+    const evHalo = makeGlowHalo(ed.color, 3.0, 0.62);
+    evHalo.position.y = ed.crestY;
+    grp.add(evRing, evCrest, evHalo);
+
+    if (ed.id === 'dusk_vigil') {
+      const brazier = new THREE.Mesh(evBrazierGeo, bronzeBowlMat);
+      brazier.position.y = 0.28;
+      const flame = createSculptedSpiritFlame(0xff7a3d, 0.95);
+      flame.position.y = 0.58;
+      grp.add(brazier, flame);
+    } else if (ed.id === 'road_ambush') {
+      const crate = new THREE.Mesh(
+        evCrateGeo,
+        getSharedMaterial('lm_ev_crate_mat', () =>
+          new THREE.MeshStandardMaterial({ color: 0x7c3626, roughness: 0.72 })
+        )
+      );
+      crate.position.y = 0.36;
+      const trim = new THREE.Mesh(
+        getSharedGeometry('lm_ev_crate_trim', () => new THREE.BoxGeometry(1.14, 0.1, 0.86)),
+        goldTrimMat
+      );
+      trim.position.y = 0.56;
+      grp.add(crate, trim);
+    }
+    grp.position.set(ed.x, ed.y, ed.z);
+    grp.visible = false;
+    grp.userData.ring = evRing;
+    grp.userData.crest = evCrest;
+    grp.userData.baseCrestY = ed.crestY;
+    overworldGroup.add(grp);
+    landmarkRefs.eventMarkers[ed.id] = grp;
+  }
 }

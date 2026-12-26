@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { applyAnimeStylize } from '../../core/animeShader.js';
 import { SHRINE_DEFS } from '../../core/constants.js';
+import { getSharedMaterial } from '../../core/materialPool.js';
 import { overworldGroup } from '../../core/scene.js';
 import { DUNGEON_DEFS } from '../../dungeons/dungeonDefs.js';
 import { addBoxCol, addCircleCol } from '../collision.js';
@@ -15,11 +16,16 @@ import {
   addSeokdeung,
   addStoneWall,
   createCurvedRoofMesh,
-  getHanokMats
+  getHanokMats,
+  landmarkZones
 } from './shared.js';
 
 export function buildOuterRealmLandmarks() {
-  const outerStaticGroup = new THREE.Group();
+  const miryangOuterGroup = new THREE.Group();
+  const bambooZone = new THREE.Group();
+  const kilnZone = new THREE.Group();
+  const palaceZone = new THREE.Group();
+  const sanctumZone = new THREE.Group();
   const { stoneMat, mossStoneMat, woodMat, goldTrimMat } = getHanokMats();
 
   // 5-Tier Mossy Pagoda in Whispering Bamboo Woods
@@ -27,9 +33,11 @@ export function buildOuterRealmLandmarks() {
   const pz = -24;
   const py = getGroundHeight(px, pz);
   const pagoda = new THREE.Group();
-  const pagodaRoofMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({ color: 0x36523d, normalMap: TEX.giwaNormal, roughness: 0.64, side: THREE.DoubleSide }),
-    { rimStrength: 0.32 }
+  const pagodaRoofMat = getSharedMaterial('lm_pagoda_roof', () =>
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({ color: 0x36523d, normalMap: TEX.giwaNormal, roughness: 0.64, side: THREE.DoubleSide }),
+      { rimStrength: 0.32 }
+    )
   );
   for (let t = 0; t < 5; t++) {
     const s = 2.4 - t * 0.34;
@@ -45,7 +53,7 @@ export function buildOuterRealmLandmarks() {
   spire.position.y = 6.55;
   pagoda.add(spire);
   pagoda.position.set(px, py, pz);
-  outerStaticGroup.add(pagoda);
+  bambooZone.add(pagoda);
   addCircleCol(px, pz, 1.8);
 
   // Shattered Royal Carriage Prop (North Bamboo Road, Clue 3) — front wheels + rear axle + broken detached wheel
@@ -55,7 +63,9 @@ export function buildOuterRealmLandmarks() {
   const carriage = new THREE.Group();
   const cartBody = new THREE.Mesh(
     new THREE.BoxGeometry(2.8, 1.5, 1.9),
-    new THREE.MeshStandardMaterial({ color: 0x6b211c, map: TEX.wood, normalMap: TEX.woodNormal, roughness: 0.72 })
+    getSharedMaterial('lm_carriage_body', () =>
+      new THREE.MeshStandardMaterial({ color: 0x6b211c, map: TEX.wood, normalMap: TEX.woodNormal, roughness: 0.72 })
+    )
   );
   cartBody.position.y = 0.85;
   cartBody.rotation.z = 0.28;
@@ -67,7 +77,6 @@ export function buildOuterRealmLandmarks() {
     wheel.position.set(wx, 0.55, 1.0);
     carriage.add(wheel);
   }
-  // Intact rear-left wheel on -Z axle + snapped rear-right wheel lying tilted in the mud
   const rearWheelL = new THREE.Mesh(wheelGeo, woodMat);
   rearWheelL.position.set(-1.1, 0.55, -1.0);
   const rearWheelR = new THREE.Mesh(wheelGeo, woodMat);
@@ -75,11 +84,13 @@ export function buildOuterRealmLandmarks() {
   rearWheelR.rotation.set(Math.PI * 0.44, 0.3, 0.18);
   carriage.add(rearWheelL, rearWheelR);
   carriage.position.set(cgx, cgy, cgz);
-  outerStaticGroup.add(carriage);
+  bambooZone.add(carriage);
   addBoxCol(cgx, cgz, 1.6, 1.2);
 
   // Sunken Kiln Ruins Domes (shared material -> batched cleanly into 1 draw call!)
-  const kilnDomeMat = new THREE.MeshStandardMaterial({ color: 0x4a342c, normalMap: TEX.stoneNormal, roughness: 0.9 });
+  const kilnDomeMat = getSharedMaterial('lm_kiln_dome', () =>
+    new THREE.MeshStandardMaterial({ color: 0x4a342c, normalMap: TEX.stoneNormal, roughness: 0.9 })
+  );
   for (const [kx, kz] of [
     [68, -22],
     [82, -36],
@@ -87,29 +98,29 @@ export function buildOuterRealmLandmarks() {
   ]) {
     const ky = getGroundHeight(kx, kz);
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(3.4, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.6),
+      new THREE.SphereGeometry(3.4, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.6),
       kilnDomeMat
     );
     dome.position.set(kx, ky - 0.25, kz);
     dome.castShadow = true;
-    outerStaticGroup.add(dome);
+    kilnZone.add(dome);
     const glow = new THREE.PointLight(0xff5522, 1.25, 14, 0);
     glow.position.set(kx, ky + 1.5, kz);
-    outerStaticGroup.add(glow);
+    kilnZone.add(glow);
     addCircleCol(kx, kz, 3.4);
   }
 
   // Gyeongbok Palace Courtyard, Main Geunjeongjeon Hall, Haetae Guardians, Banners & Enclosed Perimeter Walls
-  addHanok(0, -92, 18, 10, 5.2, 0, true, outerStaticGroup);
-  addHanok(-18, -78, 8, 6, 3.5, Math.PI / 2, true, outerStaticGroup);
-  addHanok(18, -78, 8, 6, 3.5, -Math.PI / 2, true, outerStaticGroup);
+  addHanok(0, -92, 18, 10, 5.2, 0, true, palaceZone);
+  addHanok(-18, -78, 8, 6, 3.5, Math.PI / 2, true, palaceZone);
+  addHanok(18, -78, 8, 6, 3.5, -Math.PI / 2, true, palaceZone);
   // Seamless 4-sided stone perimeter enclosing x = ±25, z = -56..-104 (gates at x = ±11 sealed by b_palace & b_sanctum)
-  addStoneWall(-18.35, -56, 14.7, 3.8, 1.4, 0, outerStaticGroup);
-  addStoneWall(18.35, -56, 14.7, 3.8, 1.4, 0, outerStaticGroup);
-  addStoneWall(-18.35, -104, 14.7, 4.0, 1.4, 0, outerStaticGroup);
-  addStoneWall(18.35, -104, 14.7, 4.0, 1.4, 0, outerStaticGroup);
-  addStoneWall(-25, -80, 1.4, 3.8, 48, 0, outerStaticGroup);
-  addStoneWall(25, -80, 1.4, 3.8, 48, 0, outerStaticGroup);
+  addStoneWall(-18.35, -56, 14.7, 3.8, 1.4, 0, palaceZone);
+  addStoneWall(18.35, -56, 14.7, 3.8, 1.4, 0, palaceZone);
+  addStoneWall(-18.35, -104, 14.7, 4.0, 1.4, 0, palaceZone);
+  addStoneWall(18.35, -104, 14.7, 4.0, 1.4, 0, palaceZone);
+  addStoneWall(-25, -80, 1.4, 3.8, 48, 0, palaceZone);
+  addStoneWall(25, -80, 1.4, 3.8, 48, 0, palaceZone);
 
   // Sculpted Stone Haetae Mythic Fire-Warding Guardian Statues flanking Gyeongbok Geunjeongjeon steps
   for (const hx of [-6.4, 6.4]) {
@@ -136,7 +147,7 @@ export function buildOuterRealmLandmarks() {
     }
     haetae.add(ped, hBody, hChest, hHead, hMane, hSnout);
     haetae.position.set(hx, hy2, -81.5);
-    outerStaticGroup.add(haetae);
+    palaceZone.add(haetae);
     addCircleCol(hx, -81.5, 0.85);
   }
 
@@ -159,12 +170,12 @@ export function buildOuterRealmLandmarks() {
     rankInst.setMatrixAt(idx, dummy.matrix);
   });
   rankInst.instanceMatrix.needsUpdate = true;
-  outerStaticGroup.add(rankInst);
+  palaceZone.add(rankInst);
 
-  addRoyalBanner(outerStaticGroup, -7.2, -59, 0xa8241d);
-  addRoyalBanner(outerStaticGroup, 7.2, -59, 0xa8241d);
-  addRoyalBanner(outerStaticGroup, -11.4, -85.5, 0xd9ae59);
-  addRoyalBanner(outerStaticGroup, 11.4, -85.5, 0xd9ae59);
+  addRoyalBanner(palaceZone, -7.2, -59, 0xa8241d);
+  addRoyalBanner(palaceZone, 7.2, -59, 0xa8241d);
+  addRoyalBanner(palaceZone, -11.4, -85.5, 0xd9ae59);
+  addRoyalBanner(palaceZone, 11.4, -85.5, 0xd9ae59);
 
   // Sanctum of the Eternal Censer (Far North)
   const sy = getGroundHeight(0, -126);
@@ -179,13 +190,17 @@ export function buildOuterRealmLandmarks() {
   ];
   const censer = new THREE.Mesh(
     new THREE.LatheGeometry(censerPts, 20),
-    new THREE.MeshStandardMaterial({ color: 0x9c7032, metalness: 0.78, roughness: 0.26, emissive: 0x551608 })
+    getSharedMaterial('lm_eternal_censer', () =>
+      new THREE.MeshStandardMaterial({ color: 0x9c7032, metalness: 0.78, roughness: 0.26, emissive: 0x551608 })
+    )
   );
   censer.position.set(0, sy, -126);
   censer.castShadow = true;
-  outerStaticGroup.add(censer);
+  sanctumZone.add(censer);
   addCircleCol(0, -126, 2.0);
-  const sanctumPillarMat = new THREE.MeshStandardMaterial({ color: 0x632420, normalMap: TEX.stoneNormal, roughness: 0.72 });
+  const sanctumPillarMat = getSharedMaterial('lm_sanctum_pillar', () =>
+    new THREE.MeshStandardMaterial({ color: 0x632420, normalMap: TEX.stoneNormal, roughness: 0.72 })
+  );
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     const cx = Math.cos(a) * 14;
@@ -193,28 +208,37 @@ export function buildOuterRealmLandmarks() {
     const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.78, 6.8, 12), sanctumPillarMat);
     pil.position.set(cx, getGroundHeight(cx, cz) + 3.2, cz);
     pil.castShadow = true;
-    outerStaticGroup.add(pil);
+    sanctumZone.add(pil);
     addCircleCol(cx, cz, 0.8);
   }
 
-  // Seokdeung Lanterns (real PointLights on core Miryang Square lanterns; outer lanterns shine via additive glow halos)
+  // Seokdeung Lanterns (Miryang Square stays always visible; Palace courtyard lanterns live in palaceZone)
   [
     [-6.6, 19.6, true],
     [6.6, 19.6, true],
     [-6, 8, true],
-    [6, 8, true],
+    [6, 8, true]
+  ].forEach(([lx, lz, lit]) => addSeokdeung(lx, lz, lit, miryangOuterGroup));
+  [
     [-10, -68, false],
     [10, -68, false],
     [-9.5, -78.5, false],
     [9.5, -78.5, false]
-  ].forEach(([lx, lz, lit]) => addSeokdeung(lx, lz, lit, outerStaticGroup));
+  ].forEach(([lx, lz, lit]) => addSeokdeung(lx, lz, lit, palaceZone));
 
-  // 4 Hidden Jangseung Exploration Shrines
+  // Route each Hidden Shrine and Dungeon Portal into its regional spatial culling zone
+  const pickZone = (x, z) => {
+    if (z < -102) return sanctumZone;
+    if (x < -38 && z < 8) return bambooZone;
+    if (x > 36 && z < 8) return kilnZone;
+    if (z < -52) return palaceZone;
+    return miryangOuterGroup;
+  };
+
   for (const sh of SHRINE_DEFS) {
-    addHiddenShrine(sh, outerStaticGroup);
+    addHiddenShrine(sh, pickZone(sh.x, sh.z));
   }
 
-  // 4 Instanced 3D Dungeon Portals (names & minStep driven directly from DUNGEON_DEFS so UI & world NEVER diverge!)
   const portalVisuals = {
     d_catacombs: { rot: 1.32, color: 0x4fa890 },
     d_foundry: { rot: -0.7, color: 0xff6a33 },
@@ -233,11 +257,24 @@ export function buildOuterRealmLandmarks() {
         rot: pv.rot,
         color: pv.color
       },
-      outerStaticGroup
+      pickZone(dg.portalPos.x, dg.portalPos.z)
     );
   }
 
-  // Consolidate all static Palace, Pagoda, Kiln, Sanctum, Lantern, Shrine & Portal masonry by shared material
-  overworldGroup.add(outerStaticGroup);
-  mergeStaticGroupByMaterial(outerStaticGroup);
+  // Merge each regional landmark group independently and register distant zones for smooth fog-distance culling
+  landmarkZones.length = 0;
+  const zoneSpecs = [
+    { id: 'miryang_outer', group: miryangOuterGroup, alwaysVisible: true },
+    { id: 'bamboo_zone', group: bambooZone, cx: -64, cz: -34, cullDist: 82 },
+    { id: 'kiln_zone', group: kilnZone, cx: 72, cz: -32, cullDist: 86 },
+    { id: 'palace_zone', group: palaceZone, cx: 0, cz: -84, cullDist: 98 },
+    { id: 'sanctum_zone', group: sanctumZone, cx: 0, cz: -126, cullDist: 96 }
+  ];
+  for (const z of zoneSpecs) {
+    overworldGroup.add(z.group);
+    mergeStaticGroupByMaterial(z.group, { disposeOriginals: false });
+    if (!z.alwaysVisible) {
+      landmarkZones.push({ id: z.id, group: z.group, cx: z.cx, cz: z.cz, cullDist: z.cullDist });
+    }
+  }
 }

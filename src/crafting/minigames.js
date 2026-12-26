@@ -2,6 +2,7 @@ import { MATS, RARITY } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
 import { triggerGamepadRumble } from '../core/gamepad.js';
 import { emitPrologueEvent, gainXp, notifyHudUpdate, saveGame, state } from '../core/state.js';
+import { completeWorldEvent, isWorldEventActive } from '../quests/worldEvents.js';
 import { popWorldText, toast } from '../ui/notifications.js';
 import { craftRecipe } from './craftingSystem.js';
 import { gainMasteryXp, getMasteryInfo, rollBonusYield, rollSpecialDiscovery } from './mastery.js';
@@ -162,6 +163,9 @@ export function triggerMinigameAction() {
         toast('Fishing Mastery Discovery: Moonlight Pearl!', RARITY.masterwork.color);
       }
       emitPrologueEvent('catch_fish');
+      if (isWorldEventActive('dawn_koi')) {
+        completeWorldEvent('dawn_koi');
+      }
       saveGame();
     } else {
       playSfx('hit');

@@ -94,6 +94,7 @@ import {
 } from './quests/prologue.js';
 import { syncFoundClues } from './quests/questSystem.js';
 import { STORY } from './quests/storyData.js';
+import { recordWorldEventKill, updateWorldEvents } from './quests/worldEvents.js';
 import {
   closeDialogue,
   openCompanionCounsel,
@@ -134,7 +135,9 @@ import { buildAtmosphere, updateAtmosphere } from './world/atmosphere.js';
 import { resolveWorldCollision } from './world/collision.js';
 import {
   buildOpenWorldLandmarks,
+  landmarkRefs,
   updateInteractables,
+  updateLandmarkZones,
   updateObjectiveBeacon
 } from './world/landmarks.js';
 import { buildFoliageAndNature, buildTerrain, updateKoiFish } from './world/terrain.js';
@@ -182,7 +185,10 @@ function boot() {
   registerEndingRunner(openEndingModal);
   registerEndingModalOpener(openEndingModal);
   registerPhotoModeHook(togglePhotoMode);
-  registerBountyKillHook(recordBountyKill);
+  registerBountyKillHook((enemy) => {
+    recordBountyKill(typeof enemy === 'string' ? enemy : enemy?.tag);
+    if (enemy && typeof enemy === 'object') recordWorldEventKill(enemy);
+  });
   registerNgPlusResetHook(resetWorldForNgPlus);
   registerModalNgPlusHook(resetWorldForNgPlus);
   registerSparringDummySync(syncPrologueDummy);
@@ -796,10 +802,12 @@ function boot() {
         updateDungeonObjects(dt);
       } else {
         updateInteractables(dt);
+        updateLandmarkZones(p.x, p.z);
         updateNpcs(dt, p);
         updateAmbientNpcs(dt, p);
         updateWildlife(dt);
       }
+      updateWorldEvents(dt, landmarkRefs.eventMarkers);
       updateObjectiveBeacon(dt, getActiveObjectiveTarget());
 
       const activePool = getActiveEnemies();

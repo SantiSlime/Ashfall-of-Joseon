@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { applyAnimeStylize, attachInkOutline } from '../../core/animeShader.js';
 import { applyClothFlow } from '../../core/clothPhysics.js';
-import { getSharedMaterial } from '../../core/materialPool.js';
+import { getSharedGeometry, getSharedMaterial } from '../../core/materialPool.js';
 import { nightLights, overworldGroup, windowMats } from '../../core/scene.js';
 import { addBoxCol, addCircleCol } from '../collision.js';
-import { mergeStaticGroupByMaterial } from '../geoMerge.js';
+import { mergeGeometryParts } from '../geoMerge.js';
 import { TEX } from '../textures.js';
 import { BRIDGE_RX, BRIDGE_Z, getGroundHeight, getTerrainHeight } from '../topography.js';
 
@@ -15,6 +15,7 @@ export const swayingBanners = [];
 export const swayingLanterns = [];
 export const animatedFlames = [];
 export const risingSmokePuffs = [];
+export const landmarkZones = [];
 
 export const landmarkRefs = {
   nightMarketGroup: null,
@@ -25,7 +26,8 @@ export const landmarkRefs = {
   mooredBoat: null,
   wellBucketPivot: null,
   wellWaterRipple: null,
-  objectiveBeacon: null
+  objectiveBeacon: null,
+  eventMarkers: {}
 };
 
 export function registerSwayingBanner(cloth, softSway = true, phase = Math.random() * 6.28) {
@@ -108,64 +110,93 @@ export function makeGlowHalo(colorHex, size = 1.8, opacity = 0.58) {
   return sp;
 }
 
+function getSpiritFlameGeos() {
+  const outerGeo = getSharedGeometry('lm_flame_outer_geo', () => {
+    const mainPts = [
+      new THREE.Vector2(0.01, 0),
+      new THREE.Vector2(0.16, 0.08),
+      new THREE.Vector2(0.14, 0.24),
+      new THREE.Vector2(0.06, 0.44),
+      new THREE.Vector2(0.005, 0.56)
+    ];
+    const parts = [{ geo: new THREE.LatheGeometry(mainPts, 10) }];
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      parts.push({
+        geo: new THREE.ConeGeometry(0.065, 0.34, 6),
+        pos: [Math.cos(a) * 0.09, 0.17, Math.sin(a) * 0.09],
+        rot: [Math.sin(a) * 0.24, 0, -Math.cos(a) * 0.24]
+      });
+    }
+    return mergeGeometryParts(parts);
+  });
+  const coreGeo = getSharedGeometry('lm_flame_core_geo', () => {
+    const mainPts = [
+      new THREE.Vector2(0.01, 0),
+      new THREE.Vector2(0.16, 0.08),
+      new THREE.Vector2(0.14, 0.24),
+      new THREE.Vector2(0.06, 0.44),
+      new THREE.Vector2(0.005, 0.56)
+    ];
+    return mergeGeometryParts([{ geo: new THREE.LatheGeometry(mainPts, 8), pos: [0, 0.04, 0], scale: [0.55, 0.68, 0.55] }]);
+  });
+  return { outerGeo, coreGeo };
+}
+
 export function createSculptedSpiritFlame(colorHex, scale = 1.0) {
   const grp = new THREE.Group();
   const outerMat = getSharedMaterial(`flame_outer_${colorHex}`, () =>
     new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9 })
   );
   const coreMat = getSharedMaterial('flame_core', () => new THREE.MeshBasicMaterial({ color: 0xfff8dc }));
-  const mainPts = [
-    new THREE.Vector2(0.01, 0),
-    new THREE.Vector2(0.16, 0.08),
-    new THREE.Vector2(0.14, 0.24),
-    new THREE.Vector2(0.06, 0.44),
-    new THREE.Vector2(0.005, 0.56)
-  ];
-  const main = new THREE.Mesh(new THREE.LatheGeometry(mainPts, 10), outerMat);
-  const core = new THREE.Mesh(new THREE.LatheGeometry(mainPts, 8), coreMat);
-  core.scale.set(0.55, 0.68, 0.55);
-  core.position.y = 0.04;
-  grp.add(main, core);
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2;
-    const lick = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.34, 6), outerMat);
-    lick.position.set(Math.cos(a) * 0.09, 0.17, Math.sin(a) * 0.09);
-    lick.rotation.set(Math.sin(a) * 0.24, 0, -Math.cos(a) * 0.24);
-    grp.add(lick);
-  }
-  mergeStaticGroupByMaterial(grp);
+  const { outerGeo, coreGeo } = getSpiritFlameGeos();
+  grp.add(new THREE.Mesh(outerGeo, outerMat), new THREE.Mesh(coreGeo, coreMat));
   grp.scale.setScalar(scale);
   registerAnimatedFlame(grp, scale);
   return grp;
+}
+
+function getHangingLanternGeos() {
+  const roofGeo = getSharedGeometry('lm_lantern_roof_geo', () =>
+    mergeGeometryParts([{ geo: new THREE.ConeGeometry(0.32, 0.16, 6), pos: [0, 0.24, 0] }])
+  );
+  const goldGeo = getSharedGeometry('lm_lantern_gold_geo', () =>
+    mergeGeometryParts([
+      { geo: new THREE.CylinderGeometry(0.22, 0.24, 0.05, 6), pos: [0, 0.15, 0] },
+      { geo: new THREE.CylinderGeometry(0.19, 0.15, 0.05, 6), pos: [0, -0.19, 0] }
+    ])
+  );
+  const drumGeo = getSharedGeometry('lm_lantern_drum_geo', () => {
+    const drumPts = [
+      new THREE.Vector2(0.17, -0.18),
+      new THREE.Vector2(0.24, -0.06),
+      new THREE.Vector2(0.24, 0.08),
+      new THREE.Vector2(0.19, 0.15)
+    ];
+    return new THREE.LatheGeometry(drumPts, 6);
+  });
+  const tasselGeo = getSharedGeometry('lm_lantern_tassel_geo', () =>
+    mergeGeometryParts([{ geo: new THREE.ConeGeometry(0.055, 0.28, 6), pos: [0, -0.34, 0] }])
+  );
+  return { roofGeo, goldGeo, drumGeo, tasselGeo };
 }
 
 export function createHangingJoseonLantern(silkHex, glowHex, tasselHex) {
   const grp = new THREE.Group();
   const { darkWoodLantern, goldTrimMat } = getHanokMats();
   const silk = getSharedMaterial(`lantern_silk_${silkHex}`, () => new THREE.MeshBasicMaterial({ color: silkHex }));
-  // Curved hexagonal lantern roof cap
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.16, 6), darkWoodLantern);
-  roof.position.y = 0.24;
-  const collarTop = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.05, 6), goldTrimMat);
-  collarTop.position.y = 0.15;
-  // Ribbed lantern silk drum (LatheGeometry silhouette)
-  const drumPts = [
-    new THREE.Vector2(0.17, -0.18),
-    new THREE.Vector2(0.24, -0.06),
-    new THREE.Vector2(0.24, 0.08),
-    new THREE.Vector2(0.19, 0.15)
-  ];
-  const drum = new THREE.Mesh(new THREE.LatheGeometry(drumPts, 6), silk);
-  const collarBot = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.15, 0.05, 6), goldTrimMat);
-  collarBot.position.y = -0.19;
-  const tassel = new THREE.Mesh(
-    new THREE.ConeGeometry(0.055, 0.28, 6),
-    getSharedMaterial(`lantern_tassel_${tasselHex}`, () => new THREE.MeshStandardMaterial({ color: tasselHex, roughness: 0.78 }))
+  const tasselMat = getSharedMaterial(`lantern_tassel_${tasselHex}`, () =>
+    new THREE.MeshStandardMaterial({ color: tasselHex, roughness: 0.78 })
   );
-  tassel.position.y = -0.34;
+  const { roofGeo, goldGeo, drumGeo, tasselGeo } = getHangingLanternGeos();
   const halo = makeGlowHalo(glowHex, 2.25, 0.56);
-  grp.add(roof, collarTop, drum, collarBot, tassel, halo);
-  mergeStaticGroupByMaterial(grp);
+  grp.add(
+    new THREE.Mesh(roofGeo, darkWoodLantern),
+    new THREE.Mesh(goldGeo, goldTrimMat),
+    new THREE.Mesh(drumGeo, silk),
+    new THREE.Mesh(tasselGeo, tasselMat),
+    halo
+  );
   registerSwayingLantern(grp);
   return grp;
 }
@@ -463,7 +494,7 @@ export function addHanok(x, z, w, d, h, rot = 0, isPalace = false, parent = over
     chimCap.rotation.y = Math.PI / 4;
     chimCap.position.set(-w * 0.5 - 0.55, 1.05 + h * 0.96, -d * 0.25);
     g.add(chimBase, chimCap);
-    addRisingSmoke(g, -w * 0.5 - 0.55, 1.05 + h * 1.15, -d * 0.25, 0xf2eee4, 3, 2.8, 0.36);
+    addRisingSmoke(g, -w * 0.5 - 0.55, 1.05 + h * 1.15, -d * 0.25, 0xf2eee4, 2, 2.8, 0.42);
   }
 
   // Ornate Dancheong Bracket Frieze + Exposed Round Seokkarae Rafter Beams
@@ -517,33 +548,39 @@ export function addHanok(x, z, w, d, h, rot = 0, isPalace = false, parent = over
     g.add(chimi);
   }
 
-  // Swaying Traditional Cheongsachorong Red & Blue Silk Lanterns with Tassels under Front Eaves!
+  // Swaying Traditional Cheongsachorong Red & Blue Silk Lanterns with Tassels under Front Eaves (fully pooled geos!)
+  const eaveFrameGeo = getSharedGeometry('lm_eave_lan_frame', () =>
+    mergeGeometryParts([
+      { geo: new THREE.CylinderGeometry(0.015, 0.015, 0.34, 5), pos: [0, -0.16, 0] },
+      { geo: new THREE.CylinderGeometry(0.18, 0.18, 0.045, 10), pos: [0, -0.32, 0] },
+      { geo: new THREE.CylinderGeometry(0.15, 0.12, 0.04, 10), pos: [0, -0.81, 0] }
+    ])
+  );
+  const eaveRedGeo = getSharedGeometry('lm_eave_lan_red_geo', () =>
+    mergeGeometryParts([{ geo: new THREE.CylinderGeometry(0.15, 0.17, 0.24, 10), pos: [0, -0.45, 0] }])
+  );
+  const eaveBlueGeo = getSharedGeometry('lm_eave_lan_blue_geo', () =>
+    mergeGeometryParts([{ geo: new THREE.CylinderGeometry(0.17, 0.14, 0.24, 10), pos: [0, -0.68, 0] }])
+  );
+  const eaveTasselGeo = getSharedGeometry('lm_eave_lan_tassel_geo', () =>
+    mergeGeometryParts([{ geo: new THREE.ConeGeometry(0.045, 0.22, 6), pos: [0, -0.94, 0] }])
+  );
+  const eaveRedMat = getSharedMaterial('eave_lantern_red', () => new THREE.MeshBasicMaterial({ color: 0xe64539 }));
+  const eaveBlueMat = getSharedMaterial('eave_lantern_blue', () => new THREE.MeshBasicMaterial({ color: 0x2665a0 }));
   for (const lx of [-w * 0.36, w * 0.36]) {
     const lz = d / 2 + 0.68;
     const ly = 1.05 + h - 0.14;
     const lanPivot = new THREE.Group();
     lanPivot.position.set(lx, ly, lz);
-    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.34, 5), ridgeMat);
-    cord.position.y = -0.16;
-    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.045, 10), ridgeMat);
-    capTop.position.y = -0.32;
-    const lanTop = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.15, 0.17, 0.24, 12),
-      getSharedMaterial('eave_lantern_red', () => new THREE.MeshBasicMaterial({ color: 0xe64539 }))
-    );
-    const lanBot = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.17, 0.14, 0.24, 12),
-      getSharedMaterial('eave_lantern_blue', () => new THREE.MeshBasicMaterial({ color: 0x2665a0 }))
-    );
-    lanTop.position.y = -0.45;
-    lanBot.position.y = -0.68;
-    const capBot = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.04, 10), ridgeMat);
-    capBot.position.y = -0.81;
-    const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.22, 6), goldTrimMat);
-    tassel.position.y = -0.94;
     const halo = makeGlowHalo(0xffbe6b, 1.65, 0.44);
     halo.position.y = -0.56;
-    lanPivot.add(cord, capTop, lanTop, lanBot, capBot, tassel, halo);
+    lanPivot.add(
+      new THREE.Mesh(eaveFrameGeo, ridgeMat),
+      new THREE.Mesh(eaveRedGeo, eaveRedMat),
+      new THREE.Mesh(eaveBlueGeo, eaveBlueMat),
+      new THREE.Mesh(eaveTasselGeo, goldTrimMat),
+      halo
+    );
     registerSwayingLantern(lanPivot);
     g.add(lanPivot);
   }
@@ -736,11 +773,11 @@ export function addHiddenShrine(def, parent = overworldGroup) {
   scarf.position.y = 2.08;
   g.add(totem, hat, scarf);
 
-  // Sculpted Floating Celadon Spirit Pearl encircled by a gilded Ohaeng Halo Ring
+  // Sculpted Floating Celadon Spirit Pearl encircled by a gilded Ohaeng Halo Ring (pooled geos!)
   const orbGrp = new THREE.Group();
   orbGrp.userData.dynamic = true;
   const pearl = new THREE.Mesh(
-    new THREE.SphereGeometry(0.24, 14, 12),
+    getSharedGeometry('lm_shrine_pearl_geo', () => new THREE.SphereGeometry(0.24, 14, 12)),
     getSharedMaterial('shrine_celadon_pearl', () =>
       applyAnimeStylize(
         new THREE.MeshStandardMaterial({ color: 0x7ee0c3, emissive: 0x3ba88c, emissiveIntensity: 0.85, roughness: 0.15, metalness: 0.25 }),
@@ -749,7 +786,7 @@ export function addHiddenShrine(def, parent = overworldGroup) {
     )
   );
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.42, 0.036, 8, 22),
+    getSharedGeometry('lm_shrine_ring_geo', () => new THREE.TorusGeometry(0.42, 0.036, 8, 22)),
     getSharedMaterial('shrine_gold_ring', () =>
       applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xf6d58e, metalness: 0.82, roughness: 0.2 }), { rimStrength: 0.52 })
     )
@@ -794,7 +831,7 @@ export function addDungeonPortal(def, parent = overworldGroup) {
   g.add(roof);
 
   const vortex = new THREE.Mesh(
-    new THREE.TorusGeometry(1.08, 0.14, 12, 28),
+    getSharedGeometry('lm_portal_vortex_geo', () => new THREE.TorusGeometry(1.08, 0.14, 12, 26)),
     getSharedMaterial(`portal_vortex_${def.color}`, () =>
       new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.92 })
     )
@@ -802,7 +839,7 @@ export function addDungeonPortal(def, parent = overworldGroup) {
   vortex.position.y = 1.9;
   vortex.userData.dynamic = true;
   const core = new THREE.Mesh(
-    new THREE.CircleGeometry(0.98, 24),
+    getSharedGeometry('lm_portal_core_geo', () => new THREE.CircleGeometry(0.98, 22)),
     getSharedMaterial(`portal_core_${def.color}`, () =>
       new THREE.MeshBasicMaterial({ color: def.color, side: THREE.DoubleSide, transparent: true, opacity: 0.36 })
     )
@@ -929,20 +966,26 @@ export function addRoyalBanner(parent, x, z, colorHex) {
   const crossbar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 6), goldTrimMat);
   crossbar.rotation.z = Math.PI / 2;
   crossbar.position.y = 4.15;
-  const bannerGeo = new THREE.PlaneGeometry(0.95, 2.2, 4, 10);
-  bannerGeo.translate(0, -1.1, 0);
-  const bannerMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({
-      color: colorHex,
-      map: TEX.cloth,
-      bumpMap: TEX.clothBump,
-      bumpScale: 0.05,
-      side: THREE.DoubleSide,
-      roughness: 0.68
-    }),
-    { rimStrength: 0.34, celBlend: 0.44 }
-  );
-  applyClothFlow(bannerMat, { pinTopY: 0.0, pinBotY: -2.2, amp: 0.115, flare: 0.45 });
+  const bannerGeo = getSharedGeometry('lm_royal_banner_cloth', () => {
+    const geo = new THREE.PlaneGeometry(0.95, 2.2, 4, 10);
+    geo.translate(0, -1.1, 0);
+    return geo;
+  });
+  const bannerMat = getSharedMaterial(`lm_royal_banner_mat_${colorHex}`, () => {
+    const mat = applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        color: colorHex,
+        map: TEX.cloth,
+        bumpMap: TEX.clothBump,
+        bumpScale: 0.05,
+        side: THREE.DoubleSide,
+        roughness: 0.68
+      }),
+      { rimStrength: 0.34, celBlend: 0.44 }
+    );
+    applyClothFlow(mat, { pinTopY: 0.0, pinBotY: -2.2, amp: 0.115, flare: 0.45 });
+    return mat;
+  });
   const cloth = new THREE.Mesh(bannerGeo, bannerMat);
   cloth.position.set(0, 4.12, 0.04);
   grp.add(pole, crossbar, cloth);

@@ -83,8 +83,8 @@ function createFivePetalFlowerGeo() {
   return g;
 }
 
-function makeOrganicFoliageGeo(radius = 1.45) {
-  const g = new THREE.IcosahedronGeometry(radius, 2);
+function makeOrganicFoliageGeo(radius = 1.45, detail = 1) {
+  const g = new THREE.IcosahedronGeometry(radius, detail);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const vx = p.getX(i);
@@ -177,10 +177,10 @@ export function buildFoliageAndTrees() {
   if (flMesh.instanceColor) flMesh.instanceColor.needsUpdate = true;
   overworldGroup.add(flMesh);
 
-  // 3. Wind-Swaying Nodal Bamboo Groves in Whispering Woods
-  const bamGeo = new THREE.CylinderGeometry(0.085, 0.135, 8.8, 7, 5);
+  // 3. Wind-Swaying Nodal Bamboo Groves in Whispering Woods (lean GPU-instanced stalks & faceted anime crowns)
+  const bamGeo = new THREE.CylinderGeometry(0.085, 0.135, 8.8, 5, 2);
   bamGeo.translate(0, 4.4, 0);
-  const bamLeafGeo = new THREE.DodecahedronGeometry(1.15, 1);
+  const bamLeafGeo = new THREE.DodecahedronGeometry(1.15, 0);
   bamLeafGeo.scale(1.35, 0.48, 1.35);
   bamLeafGeo.translate(0, 8.2, 0);
   const bamMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x4b9445, roughness: 0.56 }), {
@@ -402,12 +402,12 @@ export function buildFoliageAndTrees() {
     overworldGroup.add(inst);
   }
 
-  // Instanced Outer Forest Trees
-  const fTrunkGeo = new THREE.CylinderGeometry(0.18, 0.42, 4.9, 8);
+  // Instanced Outer Forest Trees (lean trunks + detail-1 lobed canopies)
+  const fTrunkGeo = new THREE.CylinderGeometry(0.18, 0.42, 4.9, 6);
   fTrunkGeo.translate(0, 2.45, 0);
-  const fLowCanGeo = makeOrganicFoliageGeo(2.35);
+  const fLowCanGeo = makeOrganicFoliageGeo(2.35, 1);
   fLowCanGeo.translate(0, 4.7, 0);
-  const fTopCanGeo = makeOrganicFoliageGeo(1.65);
+  const fTopCanGeo = makeOrganicFoliageGeo(1.65, 1);
   fTopCanGeo.translate(0.25, 5.9, -0.15);
 
   const forestTrunks = new THREE.InstancedMesh(fTrunkGeo, barkMat, 100);
@@ -462,7 +462,7 @@ export function buildFoliageAndTrees() {
     color: 0x7d8479,
     roughness: 0.9
   });
-  const boulderGeo = new THREE.IcosahedronGeometry(1, 2);
+  const boulderGeo = new THREE.IcosahedronGeometry(1, 1);
   const bp = boulderGeo.attributes.position;
   for (let i = 0; i < bp.count; i++) {
     const vx = bp.getX(i);
@@ -492,7 +492,7 @@ export function buildFoliageAndTrees() {
 
   const reedMat = new THREE.MeshStandardMaterial({ color: 0x4b7440, roughness: 0.85 });
   applyWindSway(reedMat, 0.16);
-  const reedInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.075, 1.5, 6), reedMat, 64);
+  const reedInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.075, 1.5, 5), reedMat, 64);
   let rdi = 0;
   for (let z = -64; z <= 64 && rdi < 62; z += 4.5) {
     if (Math.abs(z + 2) < 5.8 || Math.abs(z - 6) < 4.8) continue;
@@ -543,7 +543,7 @@ export function buildFoliageAndTrees() {
 
   // Instanced Wind-Swaying Riverbank Cattail Reeds & Mossy Riverside Stepping Rocks
   {
-    const reedStemGeo = new THREE.CylinderGeometry(0.022, 0.036, 1.48, 5, 3);
+    const reedStemGeo = new THREE.CylinderGeometry(0.022, 0.036, 1.48, 5, 2);
     reedStemGeo.translate(0, 0.74, 0);
     const reedHeadGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.34, 6);
     reedHeadGeo.translate(0, 1.24, 0);
@@ -559,7 +559,7 @@ export function buildFoliageAndTrees() {
     applyWindSway(reedHeadMat, 0.24);
     const reedStems = new THREE.InstancedMesh(reedStemGeo, reedStemMat, 64);
     const reedHeads = new THREE.InstancedMesh(reedHeadGeo, reedHeadMat, 64);
-    const bankRockGeo = new THREE.DodecahedronGeometry(0.72, 1);
+    const bankRockGeo = new THREE.DodecahedronGeometry(0.72, 0);
     bankRockGeo.scale(1.25, 0.54, 1.08);
     const bankRockMat = applyAnimeStylize(
       new THREE.MeshStandardMaterial({

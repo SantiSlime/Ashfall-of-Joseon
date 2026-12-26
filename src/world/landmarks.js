@@ -13,12 +13,32 @@ import {
   animatedFlames,
   interactables,
   landmarkRefs,
+  landmarkZones,
   risingSmokePuffs,
   swayingBanners,
   swayingLanterns
 } from './landmarks/shared.js';
 
-export { addHanok, addHongyegyoBridge, addJangseung, addSeokdeung, addStoneWall, interactables };
+export {
+  addHanok,
+  addHongyegyoBridge,
+  addJangseung,
+  addSeokdeung,
+  addStoneWall,
+  interactables,
+  landmarkRefs,
+  landmarkZones
+};
+
+export function updateLandmarkZones(px, pz) {
+  for (const z of landmarkZones) {
+    if (!z.group) continue;
+    const dx = px - z.cx;
+    const dz = pz - z.cz;
+    const vis = dx * dx + dz * dz <= z.cullDist * z.cullDist;
+    if (z.group.visible !== vis) z.group.visible = vis;
+  }
+}
 
 export function isNightMarketOpen() {
   const h = state.timeOfDay;

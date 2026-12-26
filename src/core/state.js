@@ -69,6 +69,11 @@ export const state = {
   cinderVowBestCount: 0,
   sparringBestDps: 0,
   sparringBestByMode: {},
+  peakComboGrade: '',
+  peakComboHits: 0,
+  worldEventsDone: {},
+  worldEventsCompletedCount: 0,
+  loadouts: [null, null, null],
   cinderVows: { noElixirs: false, doubleAshHeat: false, swiftChains: false },
   bestiaryKills: {},
   relicAura: false,
@@ -698,6 +703,11 @@ function buildSaveSnapshot() {
     cinderVowBestCount: state.cinderVowBestCount,
     sparringBestDps: state.sparringBestDps || 0,
     sparringBestByMode: state.sparringBestByMode || {},
+    peakComboGrade: state.peakComboGrade || '',
+    peakComboHits: state.peakComboHits || 0,
+    worldEventsDone: state.worldEventsDone || {},
+    worldEventsCompletedCount: state.worldEventsCompletedCount || 0,
+    loadouts: Array.isArray(state.loadouts) ? state.loadouts : [null, null, null],
     cinderVows: state.cinderVows,
     bestiaryKills: state.bestiaryKills,
     relicAura: state.relicAura,
@@ -807,6 +817,12 @@ export function loadGame(slot = activeSaveSlot) {
     state.sparringBestDps = d.sparringBestDps || 0;
     state.sparringBestByMode =
       d.sparringBestByMode && typeof d.sparringBestByMode === 'object' ? { ...d.sparringBestByMode } : {};
+    state.peakComboGrade = typeof d.peakComboGrade === 'string' ? d.peakComboGrade : '';
+    state.peakComboHits = Number(d.peakComboHits) || 0;
+    state.worldEventsDone = d.worldEventsDone && typeof d.worldEventsDone === 'object' ? { ...d.worldEventsDone } : {};
+    state.worldEventsCompletedCount = Number(d.worldEventsCompletedCount) || 0;
+    state.loadouts =
+      Array.isArray(d.loadouts) && d.loadouts.length === 3 ? d.loadouts.map((lo) => (lo ? { ...lo } : null)) : [null, null, null];
     state.cinderVows = Object.assign({ noElixirs: false, doubleAshHeat: false, swiftChains: false }, d.cinderVows || {});
     state.bestiaryKills = d.bestiaryKills && typeof d.bestiaryKills === 'object' ? { ...d.bestiaryKills } : {};
     state.relicAura = Boolean(d.relicAura);
@@ -882,4 +898,95 @@ export function loadGame(slot = activeSaveSlot) {
   } catch (e) {
     return false;
   }
+}
+
+const COMBO_GRADE_ORDER = { '': 0, C: 1, B: 2, A: 3, S: 4 };
+
+export function recordPeakCombo(grade = '', hits = 0) {
+  let changed = false;
+  if ((COMBO_GRADE_ORDER[grade] || 0) > (COMBO_GRADE_ORDER[state.peakComboGrade || ''] || 0)) {
+    state.peakComboGrade = grade;
+    changed = true;
+  }
+  if (hits > (state.peakComboHits || 0)) {
+    state.peakComboHits = hits;
+    changed = true;
+  }
+  return changed;
+}
+
+export function saveMartialLoadout(slotIdx, label = '') {
+  const idx = Math.max(0, Math.min(2, Number(slotIdx) || 0));
+  if (!Array.isArray(state.loadouts) || state.loadouts.length !== 3) {
+    state.loadouts = [null, null, null];
+  }
+  const wName = state.equipped.weapon?.name || 'Blade';
+  const preset = {
+    label: label || `Preset ${['I', 'II', 'III'][idx]}`,
+    weaponId: state.equipped.weapon?.id || null,
+    weaponName: wName,
+    weaponClass: state.equipped.weapon?.weaponClass || 'hwando',
+    secondaryWeaponId: state.equipped.secondaryWeapon?.id || null,
+    armorId: state.equipped.armor?.id || null,
+    talismanId: state.equipped.talisman?.id || null,
+    stance: state.player.stance || 'dragon',
+    dye: state.equippedDye || 'celadon',
+    companion: state.activeCompanion || 'seoyeon'
+  };
+  state.loadouts[idx] = preset;
+  saveGame();
+  return preset;
+}
+
+export function equipMartialLoadout(slotIdx) {
+  const idx = Math.max(0, Math.min(2, Number(slotIdx) || 0));
+  const preset = Array.isArray(state.loadouts) ? state.loadouts[idx] : null;
+  if (!preset) return { ok: false, reason: 'empty' };
+
+  const swapGearById = (slotKey, targetId) => {
+    if (!targetId) return false;
+    if (state.equipped[slotKey]?.id === targetId) return true;
+    // Check if the item is currently sitting in the other weapon slot
+    if (slotKey === 'weapon' && state.equipped.secondaryWeapon?.id === targetId) {
+      const prev = state.equipped.weapon;
+      state.equipped.weapon = state.equipped.secondaryWeapon;
+      state.equipped.secondaryWeapon = prev;
+      return true;
+    }
+    if (slotKey === 'secondaryWeapon' && state.equipped.weapon?.id === targetId) {
+      const prev = state.equipped.secondaryWeapon;
+      state.equipped.secondaryWeapon = state.equipped.weapon;
+      state.equipped.weapon = prev;
+      return true;
+    }
+    const invIdx = state.inventory.findIndex((it) => it && it.id === targetId);
+    if (invIdx < 0) return false;
+    const picked = state.inventory[invIdx];
+    const old = state.equipped[slotKey];
+    state.equipped[slotKey] = picked;
+    if (old) state.inventory[invIdx] = old;
+    else state.inventory.splice(invIdx, 1);
+    return true;
+  };
+
+  swapGearById('weapon', preset.weaponId);
+  swapGearById('secondaryWeapon', preset.secondaryWeaponId);
+  swapGearById('armor', preset.armorId);
+  swapGearById('talisman', preset.talismanId);
+
+  if (preset.stance === 'dragon' || preset.stance === 'tiger') {
+    state.player.stance = preset.stance;
+  }
+  if (preset.dye && Array.isArray(state.unlockedDyes) && state.unlockedDyes.includes(preset.dye)) {
+    state.equippedDye = preset.dye;
+  }
+  if (preset.companion) {
+    state.activeCompanion = preset.companion;
+  }
+
+  recalcStats();
+  notifyAppearanceUpdate();
+  notifyHudUpdate();
+  saveGame();
+  return { ok: true, preset };
 }

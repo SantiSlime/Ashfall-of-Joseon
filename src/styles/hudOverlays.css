@@ -1,0 +1,204 @@
+/* Off-Screen Directional Enemy Attack Warning Chevrons */
+#threat-indicator-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 18;
+  overflow: hidden;
+}
+
+.threat-chevron {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  margin-top: -13px;
+  pointer-events: none;
+  filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.85));
+  animation: threatPulse 0.45s ease-in-out infinite alternate;
+}
+
+.threat-chevron.parryable {
+  filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.9));
+}
+
+@keyframes threatPulse {
+  from {
+    opacity: 0.65;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+
+.npc-tag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.96), 0 0 2px rgba(0, 0, 0, 0.9);
+}
+
+.speech-bubble {
+  background: linear-gradient(180deg, rgba(32, 25, 20, 0.94), rgba(16, 12, 10, 0.96));
+  border: 1px solid rgba(235, 196, 118, 0.65);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 236, 180, 0.22);
+  color: #f9eed8;
+  padding: 4px 10px;
+  border-radius: 11px;
+  font-size: 11px;
+  margin-bottom: 4px;
+  max-width: 195px;
+  white-space: normal;
+  line-height: 1.28;
+}
+
+.sp-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #c83b32, #ff6a33);
+  border: 1px solid #fae09b;
+  color: #fff6e5;
+  font-family: 'Cinzel', serif;
+  font-size: 9px;
+  font-weight: 800;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 8px rgba(255, 106, 51, 0.75);
+}
+
+.dmg-pop {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: 'Cinzel', serif;
+  font-weight: 800;
+  pointer-events: none;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+  animation: floatDmg 0.85s ease-out forwards;
+}
+
+@keyframes floatDmg {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -40%) scale(0.8);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -95%) scale(1.18);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -165%) scale(0.95);
+  }
+}
+
+
+#btn-photo-exit {
+  position: fixed;
+  bottom: max(18px, var(--safe-b));
+  right: max(18px, var(--safe-r));
+  z-index: 60;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+
+/* Interactive Photo Mode Studio Bar */
+#photo-studio-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, var(--safe-b));
+  transform: translateX(-50%);
+  z-index: 60;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  width: min(620px, calc(100vw - 24px));
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(226, 184, 102, 0.56);
+  pointer-events: auto;
+}
+
+.photo-studio-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.photo-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 175px;
+}
+
+.photo-lbl {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--hanji-dim);
+  white-space: nowrap;
+}
+
+.photo-lbl strong {
+  color: var(--gold-bright);
+}
+
+.photo-slider {
+  flex: 1;
+  min-width: 84px;
+  accent-color: #d9ae59;
+  cursor: pointer;
+}
+
+.photo-pill-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.photo-pill {
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  color: var(--hanji-dim);
+}
+
+.photo-pill.active {
+  background: linear-gradient(180deg, rgba(200, 59, 50, 0.85), rgba(126, 26, 22, 0.92));
+  border-color: var(--gold-bright);
+  color: #fff6e5;
+  box-shadow: 0 0 10px rgba(217, 174, 89, 0.35);
+}
+
+#btn-photo-show-ui {
+  position: fixed;
+  right: max(16px, var(--safe-r));
+  bottom: max(16px, var(--safe-b));
+  z-index: 60;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--hanji);
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+#btn-photo-show-ui:hover {
+  opacity: 1;
+}
+

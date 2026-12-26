@@ -198,12 +198,14 @@ async function runSmokeCheck() {
     assert.equal(pageErrors.length, 0, `Uncaught gameplay-start errors: ${pageErrors.join(' | ')}`);
     assert.equal(hudVisible, true, 'Gameplay HUD layer should become visible after entering Day 1');
 
-    // 5. Open every single lazy-loaded modal chunk + new Bestiary, Vaults/Rematches & Settings controls!
+    // 5. Open every single lazy-loaded modal chunk + Martial Loadouts, Trophy Seal, Bestiary, Vaults/Rematches & Settings controls!
     const modalChecks = [
-      { sel: '[data-modal="inventory"]', waitMs: 400, subClick: '[data-inv-tab="skills"]', expect: 'MARTIAL SKILL TREE' },
+      { sel: '[data-modal="inventory"]', waitMs: 400, subClick: '[data-save-loadout="0"]', expect: 'MARTIAL BUILD LOADOUTS' },
+      { sel: '[data-modal="inventory"]', waitMs: 350, subClick: '[data-inv-tab="skills"]', expect: 'MARTIAL SKILL TREE' },
       { sel: '[data-modal="craft"]', waitMs: 400, subClick: '[data-craft-tab="temper"]', expect: 'TEMPER' },
       { sel: '[data-modal="social"]', waitMs: 400, subClick: null, expect: 'INYEON' },
-      { sel: '[data-modal="journal"]', waitMs: 400, subClick: '[data-j-tab="bestiary"]', expect: 'BESTIARY' },
+      { sel: '[data-modal="journal"]', waitMs: 400, subClick: null, expect: 'TROPHY SEAL' },
+      { sel: '[data-modal="journal"]', waitMs: 350, subClick: '[data-j-tab="bestiary"]', expect: 'BESTIARY' },
       { sel: '#btn-dungeons-icon', waitMs: 400, subClick: null, expect: 'CINDER VOW' },
       { sel: '[data-modal="settings"]', waitMs: 400, subClick: '[data-set-scheme="souls"]', expect: 'SOULS-LIKE' }
     ];
@@ -220,18 +222,56 @@ async function runSmokeCheck() {
         modalText.toUpperCase().includes(mc.expect),
         `Modal ${mc.sel} should render expected text "${mc.expect}" (got: ${modalText.slice(0, 140)})`
       );
+      if (mc.sel === '[data-modal="settings"]') {
+        const hasSlotsAndBackup = await cdp.eval(
+          `document.querySelectorAll('[data-save-slot]').length === 3 && Boolean(document.getElementById('btn-export-save')) && Boolean(document.getElementById('btn-import-save'))`
+        );
+        assert.equal(hasSlotsAndBackup, true, 'Settings modal must expose 3 save slots + JSON Export/Import');
+      }
       await cdp.eval(`document.getElementById('modal-close')?.click()`);
       await new Promise((r) => setTimeout(r, 150));
     }
 
-    // 6. Verify 2-canvas invariant still holds after closing all modals (including Daedong map cleanup!)
+    // 6. Exercise Interactive Photo Mode Studio (P key -> Golden & Sumukhwa filters -> Hide/Show UI -> exit cleanly)
+    await cdp.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'p', bubbles: true }))`);
+    await new Promise((r) => setTimeout(r, 250));
+    const studioOpen = await cdp.eval(`getComputedStyle(document.getElementById('photo-studio-bar')).display !== 'none'`);
+    assert.equal(studioOpen, true, 'Pressing P should open Interactive Photo Mode Studio bar');
+
+    await cdp.eval(`document.querySelector('#photo-filter-pills [data-filter="golden"]')?.click()`);
+    await new Promise((r) => setTimeout(r, 120));
+    const goldenFilter = await cdp.eval(`document.getElementById('game-canvas').style.filter`);
+    assert.ok(goldenFilter.includes('sepia'), `Golden filter should apply sepia CSS filter (got: ${goldenFilter})`);
+
+    await cdp.eval(`document.querySelector('#photo-filter-pills [data-filter="sumukhwa"]')?.click()`);
+    await new Promise((r) => setTimeout(r, 120));
+    const inkFilter = await cdp.eval(`document.getElementById('game-canvas').style.filter`);
+    assert.ok(inkFilter.includes('grayscale'), `Sumukhwa filter should apply grayscale CSS filter (got: ${inkFilter})`);
+
+    await cdp.eval(`document.getElementById('btn-photo-hide-ui')?.click()`);
+    await new Promise((r) => setTimeout(r, 120));
+    const studioHidden = await cdp.eval(
+      `getComputedStyle(document.getElementById('photo-studio-bar')).display === 'none' && getComputedStyle(document.getElementById('btn-photo-show-ui')).display !== 'none'`
+    );
+    assert.equal(studioHidden, true, 'HIDE UI should hide Photo Studio bar and reveal SHOW STUDIO button');
+
+    await cdp.eval(`document.getElementById('btn-photo-show-ui')?.click()`);
+    await new Promise((r) => setTimeout(r, 120));
+    await cdp.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'p', bubbles: true }))`);
+    await new Promise((r) => setTimeout(r, 200));
+    const exitedCleanly = await cdp.eval(
+      `getComputedStyle(document.getElementById('photo-studio-bar')).display === 'none' && getComputedStyle(document.getElementById('hud-layer')).display !== 'none' && document.getElementById('game-canvas').style.filter === ''`
+    );
+    assert.equal(exitedCleanly, true, 'Exiting Photo Mode should restore HUD and clear canvas CSS filter');
+
+    // 7. Verify 2-canvas invariant still holds after closing all modals & Photo Studio (including Daedong map cleanup!)
     const postCanvasIds = await cdp.eval(`Array.from(document.querySelectorAll('canvas')).map(c => c.id)`);
-    assert.deepEqual(postCanvasIds, ['game-canvas', 'minimap-canvas'], 'DOM must still have strictly 2 canvases after modals close');
+    assert.deepEqual(postCanvasIds, ['game-canvas', 'minimap-canvas'], 'DOM must still have strictly 2 canvases after modals & Photo Studio');
 
     assert.equal(pageErrors.length, 0, `Uncaught browser page errors: ${pageErrors.join(' | ')}`);
     assert.equal(consoleErrors.length, 0, `Fatal browser console errors: ${consoleErrors.join(' | ')}`);
 
-    console.log('✅ Headless Chromium WebGL2 smoke check passed: 0 page errors, 0 console errors, 2 canvases, PWA manifest OK, all 6 lazy modals verified!');
+    console.log('✅ Headless Chromium WebGL2 E2E check passed: 0 errors, 2 canvases, PWA manifest, 6 lazy modals, Loadouts, Trophy Seal, 3 Save Slots & Photo Studio!');
   } finally {
     if (cdp) cdp.close();
     if (chromeProc) chromeProc.kill('SIGTERM');

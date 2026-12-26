@@ -6,6 +6,8 @@
  * Qi arts & ally assists) with escalating Qi regeneration & Gold drop bonuses.
  */
 
+import { recordPeakCombo } from '../core/state.js';
+
 export const COMBO_TIERS = [
   { id: 'none', grade: '', kr: '연격', label: 'COMBO', minScore: 0, qiMult: 1.0, goldMult: 1.0, color: '#c9b898' },
   { id: 'C', grade: 'C', kr: '기세', label: 'MOMENTUM', minScore: 85, qiMult: 1.15, goldMult: 1.1, color: '#7ee0c3' },
@@ -73,6 +75,7 @@ export function recordComboEvent(kind = 'hit', overridePts = null) {
   if (gradeOrder.indexOf(nextTier.grade) > gradeOrder.indexOf(combo.peakGrade)) {
     combo.peakGrade = nextTier.grade;
   }
+  recordPeakCombo(nextTier.grade, combo.hits);
 
   return {
     hits: combo.hits,

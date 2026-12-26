@@ -198,3 +198,45 @@ export function mergeStaticGroupByMaterial(rootGroup, opts = {}) {
     mergedBuckets
   };
 }
+
+/**
+ * Merges an array of `{ geo, pos?, rot?, scale? }` geometry parts into a single
+ * non-indexed BufferGeometry marked `_shared = true`, disposing temporary source
+ * geometries unless already flagged `_shared`.
+ */
+export function mergeGeometryParts(parts) {
+  const prepared = [];
+  const tempMat = new THREE.Matrix4();
+  const tempPos = new THREE.Vector3();
+  const tempQuat = new THREE.Quaternion();
+  const tempEuler = new THREE.Euler();
+  const tempScale = new THREE.Vector3();
+
+  for (const part of parts) {
+    const src = part.geo || part;
+    if (!src) continue;
+    const g = src.index ? src.toNonIndexed() : src.clone();
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (part.pos || part.rot || part.scale) {
+      tempPos.set(...(part.pos || [0, 0, 0]));
+      tempEuler.set(...(part.rot || [0, 0, 0]));
+      tempQuat.setFromEuler(tempEuler);
+      const sc = part.scale;
+      if (typeof sc === 'number') tempScale.setScalar(sc);
+      else tempScale.set(...(sc || [1, 1, 1]));
+      tempMat.compose(tempPos, tempQuat, tempScale);
+      g.applyMatrix4(tempMat);
+    }
+    prepared.push(g);
+    if (!src.userData?._shared && src !== g) src.dispose();
+  }
+  const merged = mergeGeometries(prepared, false);
+  for (const g of prepared) g.dispose();
+  if (merged) {
+    merged.computeBoundingBox();
+    merged.computeBoundingSphere();
+    merged.userData = { ...(merged.userData || {}), _shared: true };
+  }
+  return merged;
+}
+

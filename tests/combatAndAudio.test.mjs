@@ -50,7 +50,9 @@ test('All 3 Weapon Classes define 2 unique mutually-exclusive Weapon Art Mastery
 test('Settings modal and HUD CSS expose Audio Mixer, Text Scale, 3 Save Slots, Threat Chevrons & Live Controller Glyphs', () => {
   const settingsSrc = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'modals', 'settingsModal.js'), 'utf8');
   const satchelSrc = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'modals', 'satchelModal.js'), 'utf8');
-  const hudCss = fs.readFileSync(path.join(ROOT, 'src', 'styles', 'hud.css'), 'utf8');
+  const hudCss = ['hud.css', 'hudTop.css', 'hudOverlays.css', 'hudControls.css']
+    .map((f) => fs.readFileSync(path.join(ROOT, 'src', 'styles', f), 'utf8'))
+    .join('\n');
   const modalsCss = fs.readFileSync(path.join(ROOT, 'src', 'styles', 'modals.css'), 'utf8');
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 

@@ -127,12 +127,13 @@ const outlineMatCache = new Map();
  * with distance-compensated width so anime silhouettes stay crisp close-up and clean at range.
  */
 export function getInkOutlineMaterial(thickness = 0.018, colorHex = 0x1a1311) {
-  const key = `${thickness.toFixed(4)}_${colorHex}`;
+  const qThick = Math.round(thickness / 0.002) * 0.002;
+  const key = `${qThick.toFixed(3)}_${colorHex}`;
   if (outlineMatCache.has(key)) return outlineMatCache.get(key);
 
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uThickness: { value: thickness },
+      uThickness: { value: qThick },
       uColor: { value: new THREE.Color(colorHex) }
     },
     vertexShader: `
@@ -163,13 +164,14 @@ export function getInkOutlineMaterial(thickness = 0.018, colorHex = 0x1a1311) {
   return mat;
 }
 
-function createClothInkOutlineMaterial(clothHandle, thickness = 0.017, colorHex = 0x191210) {
-  const key = `${thickness.toFixed(4)}_${colorHex}`;
+function createClothInkOutlineMaterial(clothHandle, thickness = 0.017, colorHex = 0x191210, isShared = false) {
+  const qThick = Math.round(thickness / 0.002) * 0.002;
+  const key = `${qThick.toFixed(3)}_${colorHex}`;
   if (!clothHandle._outlineCache) clothHandle._outlineCache = new Map();
   if (clothHandle._outlineCache.has(key)) return clothHandle._outlineCache.get(key);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uThickness: { value: thickness },
+      uThickness: { value: qThick },
       uColor: { value: new THREE.Color(colorHex) },
       uClothTime: clothGlobalUniforms.uClothTime,
       uClothWind: clothGlobalUniforms.uClothWind,
@@ -201,6 +203,7 @@ function createClothInkOutlineMaterial(clothHandle, thickness = 0.017, colorHex 
     side: THREE.BackSide,
     depthWrite: true
   });
+  if (isShared) mat.userData._shared = true;
   clothHandle._outlineCache.set(key, mat);
   return mat;
 }
@@ -214,7 +217,7 @@ export function attachInkOutline(mesh, thickness = 0.017, colorHex = 0x191210) {
   if (!mesh || !mesh.geometry) return null;
   const clothHandle = mesh.material?.userData?._clothHandle;
   const outlineMat = clothHandle
-    ? createClothInkOutlineMaterial(clothHandle, thickness, colorHex)
+    ? createClothInkOutlineMaterial(clothHandle, thickness, colorHex, Boolean(mesh.material?.userData?._shared))
     : getInkOutlineMaterial(thickness, colorHex);
   const outline = new THREE.Mesh(mesh.geometry, outlineMat);
   outline.renderOrder = -1;

@@ -10,7 +10,8 @@ import { getCompanionFollowerState, getFollowingCompanionId } from '../models/co
 import { npcs } from '../models/npcs.js';
 import { canCompleteSideQuest } from '../quests/questSystem.js';
 import { SIDE_QUESTS } from '../quests/storyData.js';
-import { interactables, isNightMarketOpen } from '../world/landmarks.js';
+import { getActiveWorldEvents } from '../quests/worldEvents.js';
+import { interactables, isNightMarketOpen, landmarkRefs } from '../world/landmarks.js';
 
 const tagPool = new Map();
 const _projVec = new THREE.Vector3();
@@ -59,6 +60,20 @@ export function updateWorldTags() {
   }
 
   if (!state.activeDungeon) {
+    // Active Dynamic Living Joseon World Event overhead beacons
+    for (const ev of getActiveWorldEvents()) {
+      const marker = landmarkRefs.eventMarkers?.[ev.id];
+      const baseY = marker?.position?.y ?? 0;
+      drawTag(
+        'wev_' + ev.id,
+        ev.x,
+        baseY + 2.55,
+        ev.z,
+        `<div class="font-cinzel" style="font-size:10.5px; font-weight:800; color:${ev.cssColor}; text-shadow:0 1px 6px rgba(0,0,0,0.85);">${ev.icon} ${ev.name}</div>`,
+        36
+      );
+    }
+
     const nightOpen = isNightMarketOpen();
     const followingId = getFollowingCompanionId();
     for (const n of npcs) {

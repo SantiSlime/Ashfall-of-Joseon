@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getSharedMaterial } from '../../core/materialPool.js';
+import { mergeGeometryParts } from '../../world/geoMerge.js';
 import { TEX } from '../../world/textures.js';
 
 export function getContactShadowMat() {
@@ -20,6 +21,7 @@ export function getContactShadowMat() {
 
 // Reusable sleek anime-proportioned Joseon geometries (high vertical subdivision on flowing skirts/coats/sleeves!)
 function buildCharacterGeoSet(low = false) {
+  const seg = (hi, lo) => (low ? lo : hi);
   const curveSegs = low ? 4 : 12;
   const bevelSegs = low ? 1 : 2;
 
@@ -219,6 +221,7 @@ function buildCharacterGeoSet(low = false) {
     bevelSegments: bevelSegs
   });
   hairLock.translate(0, 0, -0.011);
+  hairLock.userData._shared = true;
 
   // Sleek upturned-toe Joseon Hye (혜) silk shoe profile (faces +Z, pivoted at ankle!)
   const shoeShape = new THREE.Shape();
@@ -256,7 +259,170 @@ function buildCharacterGeoSet(low = false) {
   });
   silkRibbon.translate(0, 0, -0.006);
 
-  return {
+  // Pre-merged pooled rigid limb, head, eye, hair, headwear, and accessory geometries
+  // (Eliminates hundreds of duplicate per-NPC primitive & merged BufferGeometries!)
+  const shadowDisc = new THREE.PlaneGeometry(1.18, 1.18);
+  const legUpper = mergeGeometryParts([
+    { geo: new THREE.SphereGeometry(0.088, seg(9, 6), seg(8, 5)) },
+    { geo: new THREE.CylinderGeometry(0.088, 0.068, 0.44, seg(10, 6)), pos: [0, -0.22, 0] }
+  ]);
+  const legShin = mergeGeometryParts([
+    { geo: new THREE.SphereGeometry(0.066, seg(8, 5), seg(8, 5)) },
+    { geo: new THREE.CylinderGeometry(0.066, 0.050, 0.38, seg(10, 6)), pos: [0, -0.19, 0] }
+  ]);
+  const beoseon = new THREE.CylinderGeometry(0.052, 0.048, 0.08, seg(10, 6));
+  const shoeRim = new THREE.TorusGeometry(0.054, 0.009, seg(6, 4), seg(12, 7));
+
+  const nKnot = new THREE.SphereGeometry(0.026, seg(7, 5), seg(7, 4));
+  const nJade = new THREE.TorusGeometry(0.036, 0.011, seg(6, 4), seg(12, 7));
+  const nTassel = new THREE.ConeGeometry(0.028, 0.18, seg(6, 5));
+
+  const sashMale = mergeGeometryParts([
+    { geo: new THREE.CylinderGeometry(0.222, 0.232, 0.088, seg(18, 10)), pos: [0, 0.20, 0] },
+    { geo: new THREE.CylinderGeometry(0.054, 0.054, 0.036, seg(8, 6)), pos: [0, 0.20, 0.225], rot: [Math.PI / 2, 0, 0] }
+  ]);
+  const sashFemale = mergeGeometryParts([
+    { geo: new THREE.CylinderGeometry(0.215, 0.228, 0.088, seg(18, 10)), pos: [0, 0.40, 0] },
+    { geo: new THREE.CylinderGeometry(0.054, 0.054, 0.036, seg(8, 6)), pos: [0, 0.40, 0.218], rot: [Math.PI / 2, 0, 0] }
+  ]);
+
+  const collarNeck = new THREE.TorusGeometry(0.118, 0.028, seg(8, 5), seg(16, 10));
+  const goreumKnot = new THREE.SphereGeometry(0.030, seg(8, 5), seg(8, 4));
+  const crownBadge = new THREE.BoxGeometry(0.21, 0.21, 0.032);
+  const neck = new THREE.CylinderGeometry(0.062, 0.074, 0.14, seg(10, 6));
+
+  const headSkin = mergeGeometryParts([
+    { geo: new THREE.SphereGeometry(0.194, seg(18, 10), seg(16, 8)), scale: [0.90, 1.03, 0.94] },
+    { geo: new THREE.SphereGeometry(0.094, seg(12, 7), seg(10, 6)), pos: [0, -0.122, 0.062], scale: [0.90, 0.80, 0.86] },
+    { geo: new THREE.SphereGeometry(0.035, seg(8, 5), seg(6, 4)), pos: [-0.175, -0.004, 0.004], scale: [0.55, 1.15, 0.8] },
+    { geo: new THREE.SphereGeometry(0.035, seg(8, 5), seg(6, 4)), pos: [0.175, -0.004, 0.004], scale: [0.55, 1.15, 0.8] },
+    { geo: new THREE.ConeGeometry(0.015, 0.046, seg(6, 4)), pos: [0, -0.025, 0.186], rot: [Math.PI / 2, 0, 0] }
+  ]);
+
+  const bangSpecs = [
+    [-0.11, 0.105, 0.155, -0.22, 0.34, 0.18, 0.80],
+    [-0.05, 0.112, 0.175, -0.20, 0.14, 0.10, 0.88],
+    [0.01, 0.115, 0.180, -0.18, -0.06, -0.08, 0.92],
+    [0.07, 0.108, 0.170, -0.20, -0.18, -0.14, 0.84],
+    [0.12, 0.098, 0.152, -0.22, -0.34, -0.22, 0.78]
+  ];
+  const headHairParts = [
+    {
+      geo: new THREE.SphereGeometry(0.206, seg(18, 10), seg(14, 8), 0, Math.PI * 2, 0, Math.PI * 0.58),
+      pos: [0, 0.025, -0.012],
+      scale: [0.94, 1.05, 0.99]
+    },
+    ...bangSpecs.map(([bx, by, bz, rx, ry, rz, sc]) => ({
+      geo: hairLock,
+      pos: [bx, by, bz],
+      rot: [rx, ry, rz],
+      scale: sc
+    })),
+    { geo: new THREE.BoxGeometry(0.062, 0.009, 0.011), pos: [-0.065, 0.066, 0.170], rot: [0, 0, 0.08] },
+    { geo: new THREE.BoxGeometry(0.062, 0.009, 0.011), pos: [0.065, 0.066, 0.170], rot: [0, 0, -0.08] }
+  ];
+  const headHair = mergeGeometryParts(headHairParts);
+
+  const headBlush = mergeGeometryParts([
+    { geo: new THREE.CircleGeometry(0.025, seg(10, 6)), pos: [-0.100, -0.032, 0.156], rot: [0, -0.38, 0] },
+    { geo: new THREE.CircleGeometry(0.025, seg(10, 6)), pos: [0.100, -0.032, 0.156], rot: [0, 0.38, 0] }
+  ]);
+  const mouth = new THREE.TorusGeometry(0.023, 0.005, seg(5, 4), seg(10, 6), Math.PI * 0.72);
+
+  const eyesSclera = mergeGeometryParts(
+    [-1, 1].map((sx) => ({
+      geo: new THREE.SphereGeometry(0.033, seg(10, 6), seg(8, 5)),
+      pos: [sx * 0.065, 0.0, 0.164],
+      scale: [1.18, 0.92, 0.45]
+    }))
+  );
+  const eyesIris = mergeGeometryParts(
+    [-1, 1].map((sx) => ({
+      geo: new THREE.SphereGeometry(0.023, seg(10, 6), seg(8, 5)),
+      pos: [sx * 0.065, -0.0025, 0.173],
+      scale: [0.96, 1.06, 0.42]
+    }))
+  );
+  const eyesPupil = mergeGeometryParts(
+    [-1, 1].flatMap((sx) => [
+      {
+        geo: new THREE.SphereGeometry(0.012, seg(8, 5), seg(8, 4)),
+        pos: [sx * 0.065, -0.002, 0.179],
+        scale: [0.92, 1.05, 0.35]
+      },
+      {
+        geo: new THREE.TorusGeometry(0.033, 0.0062, seg(5, 4), seg(10, 6), Math.PI * 0.88),
+        pos: [sx * 0.065, 0.0035, 0.176],
+        rot: [0, 0, Math.PI * 0.06]
+      }
+    ])
+  );
+  const eyesGlint = mergeGeometryParts(
+    [-1, 1].flatMap((sx) => {
+      const ex = sx * 0.065;
+      const arr = [{ geo: new THREE.SphereGeometry(0.008, seg(6, 4), seg(6, 4)), pos: [ex - 0.008, 0.008, 0.183] }];
+      if (!low) {
+        arr.push({ geo: new THREE.SphereGeometry(0.004, 6, 6), pos: [ex + 0.008, -0.011, 0.183] });
+      }
+      return arr;
+    })
+  );
+  const eyesIrisCrescent = !low
+    ? mergeGeometryParts(
+        [-1, 1].map((sx) => ({
+          geo: new THREE.TorusGeometry(0.0145, 0.004, 5, 10, Math.PI * 0.85),
+          pos: [sx * 0.065, -0.0055, 0.178],
+          rot: [0, 0, Math.PI * 1.08]
+        }))
+      )
+    : null;
+
+  const bun = new THREE.SphereGeometry(0.102, seg(12, 7), seg(10, 6));
+  const pin = new THREE.CylinderGeometry(0.011, 0.011, 0.40, seg(8, 5));
+  const pinTip = new THREE.SphereGeometry(0.028, seg(8, 5), seg(8, 4));
+  const daenggiGold = new THREE.BoxGeometry(0.056, 0.048, 0.012);
+  const hairTie = new THREE.TorusGeometry(0.056, 0.015, seg(6, 4), seg(12, 7));
+  const tailUpper = new THREE.CylinderGeometry(0.044, 0.072, 0.22, seg(9, 6));
+  const tailLower = new THREE.ConeGeometry(0.072, 0.28, seg(9, 6));
+
+  const gatBrimEdge = new THREE.TorusGeometry(0.568, 0.012, seg(6, 4), seg(28, 14));
+  const gatCrown = new THREE.CylinderGeometry(0.138, 0.172, 0.28, seg(16, 10));
+  const gatTrim = mergeGeometryParts([
+    { geo: new THREE.TorusGeometry(0.172, 0.014, seg(6, 4), seg(18, 10)), pos: [0, 0.15, 0], rot: [Math.PI / 2, 0, 0] },
+    { geo: new THREE.TorusGeometry(0.162, 0.012, seg(6, 4), seg(14, 8), Math.PI), pos: [0, 0.036, 0.026], rot: [0, 0, Math.PI] }
+  ]);
+  const crownBase = mergeGeometryParts([
+    { geo: new THREE.CylinderGeometry(0.18, 0.194, 0.20, seg(16, 10)), pos: [0, 0.185, 0] },
+    { geo: new THREE.CylinderGeometry(0.135, 0.158, 0.16, seg(14, 8)), pos: [0, 0.31, -0.018] }
+  ]);
+  const crownWings = mergeGeometryParts([
+    { geo: new THREE.BoxGeometry(0.24, 0.11, 0.032), pos: [-0.20, 0.24, -0.15], rot: [0, 0, 0.32] },
+    { geo: new THREE.BoxGeometry(0.24, 0.11, 0.032), pos: [0.20, 0.24, -0.15], rot: [0, 0, -0.32] }
+  ]);
+
+  sleeveUpper.userData._shared = true;
+  const armUpper = mergeGeometryParts([
+    { geo: new THREE.SphereGeometry(0.082, seg(10, 6), seg(8, 5)) },
+    { geo: sleeveUpper }
+  ]);
+  const elbowCap = new THREE.SphereGeometry(0.064, seg(8, 5), seg(8, 5));
+  const innerCuff = new THREE.TorusGeometry(0.060, 0.013, seg(6, 4), seg(12, 7));
+  const hand = new THREE.SphereGeometry(0.048, seg(10, 6), seg(8, 5));
+
+  const hlStick = mergeGeometryParts([{ geo: new THREE.CylinderGeometry(0.015, 0.018, 0.62, 6), pos: [0, 0, 0.28], rot: [Math.PI / 2, 0, 0] }]);
+  const hlTrim = mergeGeometryParts([
+    { geo: new THREE.CylinderGeometry(0.007, 0.007, 0.12, 5), pos: [0, -0.06, 0.55] },
+    { geo: new THREE.TorusGeometry(0.115, 0.010, 5, 6), pos: [0, -0.27, 0.55], rot: [Math.PI / 2, 0, 0] }
+  ]);
+  const hlDark = mergeGeometryParts([
+    { geo: new THREE.CylinderGeometry(0.088, 0.116, 0.042, 6), pos: [0, -0.13, 0.55] },
+    { geo: new THREE.CylinderGeometry(0.102, 0.076, 0.038, 6), pos: [0, -0.40, 0.55] }
+  ]);
+  const hlRed = mergeGeometryParts([{ geo: new THREE.CylinderGeometry(0.105, 0.114, 0.125, 6), pos: [0, -0.21, 0.55] }]);
+  const hlBlue = mergeGeometryParts([{ geo: new THREE.CylinderGeometry(0.114, 0.102, 0.115, 6), pos: [0, -0.325, 0.55] }]);
+  const hlTassel = mergeGeometryParts([{ geo: new THREE.ConeGeometry(0.026, 0.13, 6), pos: [0, -0.475, 0.55] }]);
+
+  const geoSet = {
     pelvisGeo,
     dopoChest,
     jeogoriChest,
@@ -279,8 +445,58 @@ function buildCharacterGeoSet(low = false) {
     scabbard,
     hairLock,
     hyeShoe,
-    silkRibbon
+    silkRibbon,
+    shadowDisc,
+    legUpper,
+    legShin,
+    beoseon,
+    shoeRim,
+    nKnot,
+    nJade,
+    nTassel,
+    sashMale,
+    sashFemale,
+    collarNeck,
+    goreumKnot,
+    crownBadge,
+    neck,
+    headSkin,
+    headHair,
+    headBlush,
+    mouth,
+    eyesSclera,
+    eyesIris,
+    eyesPupil,
+    eyesGlint,
+    eyesIrisCrescent,
+    bun,
+    pin,
+    pinTip,
+    daenggiGold,
+    hairTie,
+    tailUpper,
+    tailLower,
+    gatBrimEdge,
+    gatCrown,
+    gatTrim,
+    crownBase,
+    crownWings,
+    armUpper,
+    elbowCap,
+    innerCuff,
+    hand,
+    hlStick,
+    hlTrim,
+    hlDark,
+    hlRed,
+    hlBlue,
+    hlTassel
   };
+
+  for (const geo of Object.values(geoSet)) {
+    if (geo) geo.userData = { ...(geo.userData || {}), _shared: true };
+  }
+  return geoSet;
 }
 
 export const SHARED_GEO = buildCharacterGeoSet(false);

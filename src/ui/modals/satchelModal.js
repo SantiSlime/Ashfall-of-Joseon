@@ -1,6 +1,15 @@
-import { GEAR_SETS, HANBOK_DYES, MATS, RARITY, SKILL_TREE, WEAPON_BRANCHES, WEAPON_CLASSES } from "../../core/constants.js";
+import { GEAR_SETS, HANBOK_DYES, MATS, RARITY, SKILL_TREE, STANCES, WEAPON_BRANCHES, WEAPON_CLASSES } from "../../core/constants.js";
 import { playSfx } from "../../core/audio.js";
-import { notifyAppearanceUpdate, notifyHudUpdate, saveGame, state, unlockOrSelectBranch, unlockSkillNode } from "../../core/state.js";
+import {
+  equipMartialLoadout,
+  notifyAppearanceUpdate,
+  notifyHudUpdate,
+  saveGame,
+  saveMartialLoadout,
+  state,
+  unlockOrSelectBranch,
+  unlockSkillNode
+} from "../../core/state.js";
 import { swapWeapons } from "../../combat/combatSystem.js";
 import { BUFF_DEFS, BUFF_ORDER, drinkBuffElixir } from "../../crafting/buffs.js";
 import { equipItem, equipSecondaryWeapon } from "../../crafting/craftingSystem.js";
@@ -41,6 +50,34 @@ export function renderInventoryModal(body, title, seal, subTab, ctx) {
       <span class="font-cinzel" style="color:var(--gold);">COMBAT STATS${state.ngPlus ? ` · NG+${state.ngPlus}` : ''}</span>
       <span><strong style="color:${atkCol};">ATK ${p.atk}</strong> · <strong style="color:${defCol};">DEF ${p.def}</strong> · <strong style="color:var(--hanji);">HP ${Math.round(p.hp)}/${p.maxHp}</strong> · <span style="color:var(--gold-bright);">CRIT ${Math.round(p.critChance * 100)}%</span>${qiTag}</span>
     </div>`;
+
+    // One-Tap Martial Loadout Presets (무장 프리셋 · I / II / III)
+    const loadouts = Array.isArray(state.loadouts) ? state.loadouts : [null, null, null];
+    const romans = ['I', 'II', 'III'];
+    html += '<div id="martial-loadouts" class="lacquer-panel" style="padding:9px 11px; border-radius:8px; margin-bottom:10px; border-color:rgba(217,174,89,0.38);">';
+    html += '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;"><span class="font-cinzel" style="font-size:10.5px; color:var(--gold-bright);">⚔ 무장 프리셋 · MARTIAL BUILD LOADOUTS</span><span style="font-size:10.5px; color:var(--hanji-dim);">Saves Weapons, Armor, Talisman, Stance, Dye &amp; Sworn Ally</span></div>';
+    html += '<div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:7px;">';
+    for (let idx = 0; idx < 3; idx++) {
+      const pr = loadouts[idx];
+      const wc = pr ? WEAPON_CLASSES[pr.weaponClass || 'hwando'] || WEAPON_CLASSES.hwando : null;
+      const stDef = pr ? STANCES[pr.stance || 'dragon'] || STANCES.dragon : null;
+      const dyeDef = pr ? HANBOK_DYES.find((d) => d.id === pr.dye) : null;
+      html += `<div class="lacquer-panel" style="padding:7px 9px; border-radius:7px; border-color:${pr ? 'rgba(126,224,195,0.42)' : 'rgba(217,174,89,0.2)'}; display:flex; flex-direction:column; justify-content:space-between; gap:6px;">
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="font-cinzel" style="font-size:10px; font-weight:700; color:var(--gold-bright);">LOADOUT ${romans[idx]}</span>
+            ${pr && stDef ? `<span class="font-kr" style="font-size:10px; color:${stDef.color};">${stDef.kr}</span>` : '<span style="font-size:9.5px; color:var(--hanji-dim);">Empty</span>'}
+          </div>
+          <div style="font-size:11.5px; color:${pr ? 'var(--hanji)' : 'var(--hanji-dim)'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">${pr ? `${wc?.kr || ''} · ${pr.weaponName}` : 'Tap SAVE to store current kit'}</div>
+          ${pr && dyeDef ? `<div style="font-size:10px; color:var(--hanji-dim);">Dye: ${dyeDef.name}</div>` : ''}
+        </div>
+        <div style="display:flex; gap:5px;">
+          <button data-save-loadout="${idx}" class="gilded-btn font-cinzel" style="flex:1; padding:4px 6px; border-radius:5px; font-size:9.5px;">SAVE</button>
+          <button data-equip-loadout="${idx}" class="${pr ? 'vermilion-btn' : 'gilded-btn'} font-cinzel" style="flex:1; padding:4px 6px; border-radius:5px; font-size:9.5px; opacity:${pr ? 1 : 0.42};" ${pr ? '' : 'disabled'}>EQUIP</button>
+        </div>
+      </div>`;
+    }
+    html += '</div></div>';
 
     // Active Gear Set Bonus Banner
     if (p.activeSets && p.activeSets.length > 0) {
@@ -133,6 +170,26 @@ export function renderInventoryModal(body, title, seal, subTab, ctx) {
     html += '</div>';
     body.innerHTML = html;
 
+    body.querySelectorAll('[data-save-loadout]').forEach((btn) => {
+      btn.onclick = () => {
+        const idx = +btn.dataset.saveLoadout;
+        const saved = saveMartialLoadout(idx);
+        playSfx('chime');
+        toast(`Saved Loadout ${['I', 'II', 'III'][idx]}: ${saved.weaponName}`, '#f6d58e');
+        openModal('inventory', 'bag');
+      };
+    });
+    body.querySelectorAll('[data-equip-loadout]').forEach((btn) => {
+      btn.onclick = () => {
+        const idx = +btn.dataset.equipLoadout;
+        const res = equipMartialLoadout(idx);
+        if (res.ok) {
+          playSfx('chime');
+          toast(`Equipped Loadout ${['I', 'II', 'III'][idx]}: ${res.preset.weaponName}!`, '#7ee0c3');
+          openModal('inventory', 'bag');
+        }
+      };
+    });
     const swapBtn = document.getElementById('btn-bag-swap');
     if (swapBtn) {
       swapBtn.onclick = () => {

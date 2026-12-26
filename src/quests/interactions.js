@@ -27,6 +27,7 @@ import { openModal } from '../ui/modals.js';
 import { showBanner, toast } from '../ui/notifications.js';
 import { interactables, isNightMarketOpen } from '../world/landmarks.js';
 import { advanceStory, handlePuzzleTouch } from './questSystem.js';
+import { completeWorldEvent, getActiveWorldEvents } from './worldEvents.js';
 
 export function getNearestInteraction() {
   const p = state.player;
@@ -56,6 +57,15 @@ export function getNearestInteraction() {
       }
     }
     return best;
+  }
+
+  // Active Dynamic Joseon World Events (high-priority proximity objective!)
+  for (const ev of getActiveWorldEvents()) {
+    const d = Math.hypot(ev.x - p.x, ev.z - p.z);
+    if (d < (ev.radius || 4.5) && d - 0.5 < bestD) {
+      bestD = d - 0.5;
+      best = { kind: 'world_event', obj: ev, label: ev.actionLabel || 'EVENT', detail: `${ev.name} (${ev.kr})` };
+    }
   }
 
   const followingId = getFollowingCompanionId();
@@ -140,7 +150,13 @@ export function triggerInteraction() {
   const act = getNearestInteraction();
   if (!act) return;
 
-  if (act.kind === 'loot') {
+  if (act.kind === 'world_event') {
+    const ev = act.obj;
+    const res = completeWorldEvent(ev.id);
+    if (res?.ok) {
+      spawnBurstVfx(ev.x, state.player.y + 1.4, ev.z, ev.color || 0xf6d58e, 16);
+    }
+  } else if (act.kind === 'loot') {
     if (removeLootDrop(act.obj)) {
       state.inventory.push(act.obj.item);
       playSfx('chime');

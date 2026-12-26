@@ -58,6 +58,52 @@ export function renderJournalModal(body, title, seal, subTab, ctx) {
       <span>Shrines: <strong style="color:#fbbf24;">${state.shrinesFound.length}/${SHRINE_DEFS.length}</strong></span>
     </div>`;
 
+    const fmtSec = (sec) => {
+      if (typeof sec !== 'number' || !Number.isFinite(sec)) return 'Unclaimed';
+      const mins = Math.floor(sec / 60);
+      const rem = (sec - mins * 60).toFixed(1).padStart(4, '0');
+      return `${mins}:${rem}`;
+    };
+    const spModes = state.sparringBestByMode || {};
+    const peakGrade = state.peakComboGrade || '—';
+    const peakHits = state.peakComboHits || 0;
+    const evCount = state.worldEventsCompletedCount || 0;
+    html += `<div id="trophy-seal-card" class="lacquer-panel" style="padding:11px 13px; border-radius:9px; margin-bottom:12px; border-color:rgba(246,213,142,0.52); background:linear-gradient(155deg, rgba(35,24,18,0.92), rgba(16,13,11,0.95));">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+        <div style="display:flex; align-items:center; gap:7px;">
+          <span class="dojang-seal font-kr" style="padding:2px 6px; font-size:11px;">훈</span>
+          <span class="font-cinzel" style="font-size:12px; font-weight:700; color:var(--gold-bright);">무공 훈장 · JOSEON MARTIAL RECORDS (TROPHY SEAL)</span>
+        </div>
+        <span class="font-cinzel" style="font-size:10px; color:var(--jade-bright);">LV.${state.player.lvl}${state.ngPlus ? ` · NG+${state.ngPlus}` : ''}</span>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:7px; font-size:11.5px;">
+        <div class="lacquer-panel" style="padding:7px 9px; border-radius:6px;">
+          <div class="font-cinzel" style="font-size:9px; color:var(--gold);">BOSS RUSH BEST</div>
+          <div style="font-size:13px; font-weight:700; color:#fbbf24; margin-top:2px;">${fmtSec(state.gauntletBestTime)}</div>
+        </div>
+        <div class="lacquer-panel" style="padding:7px 9px; border-radius:6px;">
+          <div class="font-cinzel" style="font-size:9px; color:var(--gold);">MAX CINDER VOWS</div>
+          <div style="font-size:13px; font-weight:700; color:#fb923c; margin-top:2px;">${state.cinderVowBestCount || 0} / 3 Vows</div>
+        </div>
+        <div class="lacquer-panel" style="padding:7px 9px; border-radius:6px;">
+          <div class="font-cinzel" style="font-size:9px; color:var(--gold);">PEAK COMBO FLOW</div>
+          <div style="font-size:13px; font-weight:700; color:#ff6a33; margin-top:2px;">Rank ${peakGrade} · ${peakHits} Hits</div>
+        </div>
+        <div class="lacquer-panel" style="padding:7px 9px; border-radius:6px;">
+          <div class="font-cinzel" style="font-size:9px; color:var(--gold);">WORLD EVENTS</div>
+          <div style="font-size:13px; font-weight:700; color:#7ee0c3; margin-top:2px;">${evCount} Completed</div>
+        </div>
+        <div class="lacquer-panel" style="padding:7px 9px; border-radius:6px;">
+          <div class="font-cinzel" style="font-size:9px; color:var(--gold);">BESTIARY CODEX</div>
+          <div style="font-size:13px; font-weight:700; color:#f6d58e; margin-top:2px;">${bestProg.discovered}/${bestProg.total} (${bestProg.totalKills} Slain)</div>
+        </div>
+        <div class="lacquer-panel" style="padding:7px 9px; border-radius:6px;">
+          <div class="font-cinzel" style="font-size:9px; color:var(--gold);">SPARRING DPS BESTS</div>
+          <div style="font-size:11px; color:var(--hanji); margin-top:2px;">Post <strong>${Math.round(spModes.standard || state.sparringBestDps || 0)}</strong> · Shield <strong>${Math.round(spModes.shield || 0)}</strong> · Parry <strong>${Math.round(spModes.parry || 0)}</strong></div>
+        </div>
+      </div>
+    </div>`;
+
     html += '<div class="font-cinzel" style="font-size:11px; color:var(--gold); margin-bottom:6px;">HIDDEN JANGSEUNG SHRINES</div><div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:6px; margin-bottom:12px;">';
     for (const sh of SHRINE_DEFS) {
       const found = state.shrinesFound.includes(sh.id);
