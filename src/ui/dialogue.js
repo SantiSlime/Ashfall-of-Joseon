@@ -1,4 +1,5 @@
 import { playSfx } from '../core/audio.js';
+import { setCinemaDof } from '../core/scene.js';
 import {
   addCompanionBond,
   emitPrologueEvent,
@@ -34,6 +35,7 @@ export function closeDialogue() {
   document.getElementById('dialogue-modal').style.display = 'none';
   state.cinematicCam = null;
   state.paused = false;
+  setCinemaDof(state.photoMode ? 0.28 : 0);
 }
 
 export function openDialogue(name, role, seal, text, actions, portraitId = 'default', focusTarget = null) {
@@ -44,6 +46,7 @@ export function openDialogue(name, role, seal, text, actions, portraitId = 'defa
   state.paused = true;
   if (focusTarget) {
     state.cinematicCam = focusTarget;
+    setCinemaDof(0.52);
   }
   document.getElementById('dlg-name').textContent = name;
   document.getElementById('dlg-role').textContent = role;

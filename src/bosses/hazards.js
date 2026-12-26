@@ -3,9 +3,10 @@ import { playSfx } from '../core/audio.js';
 import { triggerGamepadRumble } from '../core/gamepad.js';
 import { effectsGroup } from '../core/scene.js';
 import { state } from '../core/state.js';
-import { addCameraShake, spawnBurstVfx, spawnSlashVfx } from '../combat/vfx.js';
+import { addCameraShake, spawnBurstVfx, spawnGroundDecal, spawnSlashVfx } from '../combat/vfx.js';
 import { isCinderVowActive } from '../quests/bestiary.js';
 import { popWorldText } from '../ui/notifications.js';
+import { pulseGrassShockwave } from '../world/terrain.js';
 import { getTerrainHeight } from '../world/topography.js';
 
 // Expanding crimson/ember ground AoE danger zones
@@ -59,6 +60,8 @@ export function updateBossHazards(dt, onDamagePlayer) {
       triggerGamepadRumble(0.55, 0.35, 160);
       const hy = getTerrainHeight(h.x, h.z);
       spawnBurstVfx(h.x, hy + 0.6, h.z, h.color, 10);
+      spawnGroundDecal(h.x, h.z, 'scorch', h.radius * 0.92, h.color);
+      pulseGrassShockwave(h.x, h.z, h.radius * 1.35, 1.5);
       const d = Math.hypot(p.x - h.x, p.z - h.z);
       if (d <= h.radius + 0.45) {
         if (p.dodgeTimer > 0) {

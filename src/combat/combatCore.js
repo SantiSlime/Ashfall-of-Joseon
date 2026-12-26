@@ -1,6 +1,7 @@
 import { STANCES } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
 import { triggerGamepadRumble } from '../core/gamepad.js';
+import { triggerImpactBurst } from '../core/scene.js';
 import {
   emitPrologueEvent,
   getActiveWeaponBranch,
@@ -16,6 +17,7 @@ import { getDefenseBuffMultiplier } from '../crafting/buffs.js';
 import { exitDungeon } from '../dungeons/dungeonSystem.js';
 import { isCinderVowActive } from '../quests/bestiary.js';
 import { popWorldText, toast } from '../ui/notifications.js';
+import { pulseGrassShockwave } from '../world/terrain.js';
 import { triggerCompanionAssist } from './companionAssist.js';
 import { getComboQiMultiplier, penalizeComboOnPlayerHit, recordComboEvent } from './comboRank.js';
 import { handleEnemyDeath } from './combatRewards.js';
@@ -27,6 +29,7 @@ import {
   flashScreen,
   spawnAfterimageVfx,
   spawnBurstVfx,
+  spawnGroundDecal,
   spawnImpactCrossVfx,
   spawnParryFlashVfx,
   spawnShockwaveVfx,
@@ -207,8 +210,11 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
       p.parryCd = 0.22;
       playSfx('execute');
       addFovPunch(4.0);
+      triggerImpactBurst(0.95, 0xfbbf24);
       triggerGamepadRumble(0.95, 0.8, 220);
       spawnShockwaveVfx(attacker.x, attacker.y + 0.35, attacker.z, 5.2, 0xfbbf24);
+      spawnGroundDecal(attacker.x, attacker.z, 'crack', 3.2);
+      pulseGrassShockwave(attacker.x, attacker.z, 5.4, 1.8);
       popWorldText(p.x, p.y + 2.55, p.z, `CHAIN BREAK ×${totalHits}!`, '#fbbf24', 23);
       attacker.posture = 0;
       attacker.aiState = 'staggered';
@@ -242,6 +248,7 @@ export function damagePlayer(rawDmg, parryable = true, attacker = null) {
   if (attacker && attacker.lvl > p.lvl) lvlMult = 1 + (attacker.lvl - p.lvl) * 0.24;
   const dmg = Math.max(6, Math.round((rawDmg * lvlMult - p.def * 0.52) * getDefenseBuffMultiplier()));
   p.hp = Math.max(0, p.hp - dmg);
+  p.hurtExprTimer = 0.55;
   penalizeComboOnPlayerHit();
   if (p.ashWardTimer <= 0 && attacker) {
     const vowMult = isCinderVowActive('doubleAshHeat') ? 2 : 1;
@@ -380,8 +387,11 @@ export function resolveHitOnEnemy(e, mult, color, bypassShield = false, hitOpts 
         spawnShockwaveVfx(e.x, e.y + 0.35, e.z, 4.4, 0x7ee0c3);
         spawnShockwaveVfx(e.x, e.y + 0.65, e.z, 3.4, 0xff9b42);
         spawnImpactCrossVfx(e.x, e.y + 1.4, e.z, 0xfbbf24, 1.6);
+        spawnGroundDecal(e.x, e.z, 'frost', 3.4);
+        pulseGrassShockwave(e.x, e.z, 5.2, 1.8);
         addCameraShake(0.32);
         addFovPunch(3.5);
+        triggerImpactBurst(0.92, 0x7ee0c3);
         playSfx('execute');
         triggerGamepadRumble(0.85, 0.65, 200);
         popWorldText(e.x, e.y + 2.9, e.z, `태극 폭발 · TAEGUK +${burst}!`, '#7ee0c3', 21);
@@ -399,8 +409,11 @@ export function resolveHitOnEnemy(e, mult, color, bypassShield = false, hitOpts 
         spawnShockwaveVfx(e.x, e.y + 0.35, e.z, 4.4, 0xff9b42);
         spawnShockwaveVfx(e.x, e.y + 0.65, e.z, 3.4, 0x7ee0c3);
         spawnImpactCrossVfx(e.x, e.y + 1.4, e.z, 0xfbbf24, 1.6);
+        spawnGroundDecal(e.x, e.z, 'scorch', 3.4);
+        pulseGrassShockwave(e.x, e.z, 5.2, 1.8);
         addCameraShake(0.32);
         addFovPunch(3.5);
+        triggerImpactBurst(0.92, 0xff9b42);
         playSfx('execute');
         triggerGamepadRumble(0.85, 0.65, 200);
         popWorldText(e.x, e.y + 2.9, e.z, `태극 폭발 · TAEGUK +${burst}!`, '#ff9b42', 21);
@@ -439,6 +452,9 @@ export function resolveHitOnEnemy(e, mult, color, bypassShield = false, hitOpts 
   if (didExecute) {
     p.hitstop = Math.max(p.hitstop || 0, 0.072);
     addFovPunch(3.4);
+    triggerImpactBurst(0.84, 0xfbbf24);
+    spawnGroundDecal(e.x, e.z, 'crack', 2.4);
+    pulseGrassShockwave(e.x, e.z, 4.0, 1.4);
     flashScreen('rgba(251,191,36,0.30)', 0.30);
     triggerGamepadRumble(0.85, 0.6, 190);
     if (navigator.vibrate) navigator.vibrate(26);

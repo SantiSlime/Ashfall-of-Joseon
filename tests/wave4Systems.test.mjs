@@ -182,7 +182,7 @@ test('Wave 4 modular splits (character/* and textures/*) and narrative-chunk Vit
   for (const rel of required) {
     assert.ok(fs.existsSync(path.resolve(process.cwd(), rel)), `Missing Wave 4 module: ${rel}`);
   }
-  assert.equal(Object.keys(TEX).length, 62, 'TEX facade must export all 62 procedural textures');
+  assert.ok(Object.keys(TEX).length >= 68, `TEX facade must export >= 68 procedural textures (got ${Object.keys(TEX).length})`);
   const viteCfg = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.js'), 'utf8');
   assert.ok(viteCfg.includes("'narrative-chunk'"), 'vite.config.js must isolate narrative-chunk');
 });

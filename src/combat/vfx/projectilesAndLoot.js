@@ -7,6 +7,7 @@ import { popWorldText } from '../../ui/notifications.js';
 import { TEX } from '../../world/textures.js';
 import { getTerrainHeight } from '../../world/topography.js';
 import { spawnBurstVfx, spawnParryFlashVfx } from './combatEffects.js';
+import { clearWeaponTrailAndDecals, updateGroundDecals } from './ribbonsAndDecals.js';
 import {
   addCameraShake,
   addFovPunch,
@@ -344,6 +345,7 @@ export function updateSlashVfx(dt) {
       burstParticles.splice(i, 1);
     }
   }
+  updateGroundDecals(dt);
 }
 
 export function spawnGuidingWind(fromX, fromZ, toX, toZ) {
@@ -387,6 +389,7 @@ export function spawnGuidingWind(fromX, fromZ, toX, toZ) {
 }
 
 export function clearTransientVfx() {
+  clearWeaponTrailAndDecals();
   while (slashVfx.length) {
     const v = slashVfx.pop();
     effectsGroup.remove(v.mesh);

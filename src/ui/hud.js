@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { setAudioVolumes } from '../core/audio.js';
 import { STANCES, WEAPON_CLASSES, WEATHER_TYPES } from '../core/constants.js';
-import { applyGraphicsQuality, camera, updateDayNight } from '../core/scene.js';
+import { applyGraphicsQuality, camera, isPostProcessingActive, setCinemaDof, setPhotoGradeMode, updateDayNight } from '../core/scene.js';
 import {
   clearSavedGame,
   getActiveSaveSlot,
@@ -51,12 +51,17 @@ function formatPhotoHour(h) {
 }
 
 export function applyPhotoStudioFilter() {
-  if (typeof document === 'undefined') return;
   const ps = ensurePhotoStudioState();
+  const def = PHOTO_FILTERS.find((f) => f.id === ps.filter) || PHOTO_FILTERS[0];
+  const activeId = state.photoMode ? def.id : 'natural';
+  setPhotoGradeMode(activeId);
+  setCinemaDof(state.photoMode ? 0.28 : 0);
+  if (typeof document === 'undefined') return;
   const canvas = document.getElementById('game-canvas');
   if (!canvas) return;
-  const def = PHOTO_FILTERS.find((f) => f.id === ps.filter) || PHOTO_FILTERS[0];
-  canvas.style.filter = state.photoMode ? def.css : '';
+  canvas.dataset.photoFilter = activeId;
+  // GPU JOSEON_CINEMA_SHADER renders Golden & Sumukhwa natively; keep CSS filter only as fallback in Battery mode
+  canvas.style.filter = state.photoMode && !isPostProcessingActive() ? def.css : '';
 }
 
 export function syncPhotoStudioUi() {

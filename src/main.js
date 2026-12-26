@@ -52,7 +52,7 @@ import {
   syncPrologueDummy,
   updateEnemies
 } from './combat/enemies.js';
-import { WATER_Y } from './core/constants.js';
+import { STANCES, WATER_Y } from './core/constants.js';
 import {
   registerSparringDummySync,
   stopSparringTrial,
@@ -65,7 +65,8 @@ import {
   spawnWaterRippleVfx,
   updateEnemyProjectiles,
   updatePlayerArrows,
-  updateSlashVfx
+  updateSlashVfx,
+  updateWeaponTrail
 } from './combat/vfx.js';
 import { drinkBuffElixir, updateActiveBuffs } from './crafting/buffs.js';
 import { isFishingActive, stopFishing, updateFishing } from './crafting/fishing.js';
@@ -76,8 +77,17 @@ import {
   updateDungeonObjects
 } from './dungeons/dungeonSystem.js';
 import { buildAmbientNpcs, updateAmbientNpcs } from './models/ambientNpcs.js';
-import { createPlayerRig, updateCharacterBlink, updatePlayerAppearance } from './models/characterBuilder.js';
-import { initCompanionFollower, updateCompanionFollower } from './models/companionFollower.js';
+import {
+  createPlayerRig,
+  setCharacterExpression,
+  updateCharacterBlink,
+  updatePlayerAppearance
+} from './models/characterBuilder.js';
+import {
+  getCompanionFollowerState,
+  initCompanionFollower,
+  updateCompanionFollower
+} from './models/companionFollower.js';
 import { buildNpcs, syncPrologueNpcPositions, updateNpcs } from './models/npcs.js';
 import { recordBountyKill } from './quests/bounties.js';
 import { getNearestInteraction, triggerInteraction } from './quests/interactions.js';
@@ -140,7 +150,13 @@ import {
   updateLandmarkZones,
   updateObjectiveBeacon
 } from './world/landmarks.js';
-import { buildFoliageAndNature, buildTerrain, updateKoiFish } from './world/terrain.js';
+import {
+  buildFoliageAndNature,
+  buildTerrain,
+  pushWaterRipple,
+  updateGrassBenders,
+  updateKoiFish
+} from './world/terrain.js';
 import { getRegionAt, getTerrainHeight } from './world/topography.js';
 import { buildWeatherSystem, getWeatherBlend, updateWeather } from './world/weather.js';
 import { buildWildlife, updateWildlife } from './world/wildlife.js';
@@ -471,6 +487,7 @@ function boot() {
           const wb = getWeatherBlend();
           if (!state.activeDungeon && p.y < WATER_Y + 0.55) {
             spawnWaterRippleVfx(p.x, Math.max(p.y, WATER_Y), p.z, 0xa5f3fc, 2.05, 2);
+            pushWaterRipple(p.x, p.z, p.dodgeTimer > 0 ? 1.35 : 0.95);
           } else if (!state.activeDungeon && wb.rainWetness > 0.35) {
             spawnWaterRippleVfx(p.x, p.y, p.z, 0xc8eef8, 1.55, 2);
           } else {
@@ -762,6 +779,22 @@ function boot() {
         playerRig.head.rotation.y = THREE.MathUtils.lerp(playerRig.head.rotation.y, headRotY, headAlpha);
       }
       updateCharacterBlink(playerRig, dt);
+      if ((p.hurtExprTimer || 0) > 0) p.hurtExprTimer = Math.max(0, p.hurtExprTimer - dt);
+      let playerMood = 'calm';
+      if (state.cinematicCam) playerMood = 'joy';
+      else if ((p.hurtExprTimer || 0) > 0) playerMood = 'wince';
+      else if (p.parryTimer > 0 || (p.atkCd > 0.04 && (p.atkKind || '').startsWith('ult_'))) playerMood = 'awe';
+      else if (p.atkCd > 0.04 || locked) playerMood = 'combat';
+      let gazeX = 0;
+      if (locked) {
+        let gDiff = Math.atan2(locked.x - p.x, locked.z - p.z) - p.facing;
+        while (gDiff > Math.PI) gDiff -= Math.PI * 2;
+        while (gDiff < -Math.PI) gDiff += Math.PI * 2;
+        gazeX = THREE.MathUtils.clamp(gDiff * 1.4, -1, 1);
+      } else {
+        gazeX = THREE.MathUtils.clamp(turnDelta * 2.2, -0.75, 0.75);
+      }
+      setCharacterExpression(playerRig, playerMood, gazeX, p.dodgeTimer > 0 ? 0.35 : 0);
 
       // Live GPU-rippling Hanbok cloth + multi-segment spring physics for Dopo coat tails, ribbons, hair tail & Norigae!
       const combatImpulse =
@@ -806,6 +839,8 @@ function boot() {
         updateNpcs(dt, p);
         updateAmbientNpcs(dt, p);
         updateWildlife(dt);
+        const compFollower = getCompanionFollowerState();
+        updateGrassBenders(dt, p.x, p.z, compFollower ? compFollower.x : 9999, compFollower ? compFollower.z : 9999);
       }
       updateWorldEvents(dt, landmarkRefs.eventMarkers);
       updateObjectiveBeacon(dt, getActiveObjectiveTarget());
@@ -844,10 +879,20 @@ function boot() {
     }
     updateSlashVfx(dt);
 
-    // Position player (with combat leap/360° spin flourish) & third-person / cinematic dialogue camera
+    // Position player (with combat leap/360° spin flourish) & trace live weapon-tip motion ribbon trail
     p.y = getTerrainHeight(p.x, p.z);
     playerRig.root.position.set(p.x, p.y + (p._visualHop || 0), p.z);
     playerRig.root.rotation.y = p.facing + (p._visualSpin || 0);
+    playerRig.root.updateMatrixWorld(true);
+    const activeWClass = getEquippedWeaponClass().id;
+    const trailActive =
+      state.started &&
+      !state.paused &&
+      p.atkCd > 0.03 &&
+      activeWClass !== 'gakgung' &&
+      p.atkKind !== 'skill_lotus';
+    const stanceCol = (STANCES[p.stance] || STANCES.dragon).hex;
+    updateWeaponTrail(playerRig, dt, trailActive, stanceCol, activeWClass);
 
     // Smooth impact FOV punch & Photo Studio zoom FOV (only updates projection matrix when active!)
     const baseFov = state.photoMode ? state.photoStudio?.fov || 46 : 46;

@@ -217,6 +217,27 @@ export function playSfx(type, pan = 0) {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
     osc.start(now);
     osc.stop(now + 0.36);
+  } else if (type === 'thunder') {
+    // Distant rolling Joseon mountain storm thunder (low-pass filtered noise rumble)
+    const dur = 1.65;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.55));
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.setValueAtTime(160, now);
+    flt.frequency.exponentialRampToValueAtTime(48, now + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.28, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(flt);
+    flt.connect(gain);
+    gain.connect(out);
+    src.start(now);
+    src.stop(now + dur + 0.05);
   } else if (type === 'shield_clang') {
     // Heavy bronze Joseon Bangpae shield deflection clang
     [420, 690, 1180].forEach((f, idx) => {

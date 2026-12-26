@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyAnimeStylize } from '../../core/animeShader.js';
+import { applyAnimeStylize, setAnimeRainWetness } from '../../core/animeShader.js';
 import { SHRINE_DEFS, WATER_Y, WAYSTONES } from '../../core/constants.js';
 import { overworldGroup, scene, skyUniforms } from '../../core/scene.js';
 import { DUNGEON_DEFS } from '../../dungeons/dungeonDefs.js';
@@ -9,15 +9,40 @@ import { getWeatherBlend } from '../weather.js';
 
 export const windUniform = { value: 0 };
 
+export const terrainFxUniforms = {
+  uRainWetness: { value: 0 },
+  uTime: { value: 0 },
+  uSkyHorizon: { value: new THREE.Color(0xc4e2f2) },
+  uSunDir: { value: new THREE.Vector3(0.4, 0.7, -0.3).normalize() }
+};
+
 let waterUniforms = null;
 let cobbleMatRef = null;
 let stoneSlabMatRef = null;
 
+// 8-slot GPU Water Ripple Ring Buffer: vec4(worldX, worldZ, spawnTimeSec, strength)
+const MAX_WATER_RIPPLES = 8;
+const waterRipples = Array.from({ length: MAX_WATER_RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0));
+let nextRippleIdx = 0;
+
+export function pushWaterRipple(x, z, strength = 1.0) {
+  const now = waterUniforms ? waterUniforms.uTime.value : terrainFxUniforms.uTime.value;
+  waterRipples[nextRippleIdx].set(x, z, now, Math.max(0.2, Math.min(2.0, strength)));
+  nextRippleIdx = (nextRippleIdx + 1) % MAX_WATER_RIPPLES;
+}
+
+export function getWaterRippleBuffer() {
+  return waterRipples;
+}
+
 const WATER_VERT = `
+attribute float aWaterDepth;
 varying vec3 vWorldPos;
+varying float vWaterDepth;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorldPos = wp.xyz;
+  vWaterDepth = aWaterDepth;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;
@@ -25,65 +50,214 @@ void main() {
 const WATER_FRAG = `
 uniform float uTime;
 uniform vec3 uSkyColor;
+uniform vec3 uZenithColor;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
+uniform float uNight;
+uniform float uRainWetness;
+uniform vec4 uWaterRipples[8];
 varying vec3 vWorldPos;
-
-float riverCenter(float z) {
-  return -34.5 + sin(z * 0.036) * 2.4 + cos(z * 0.018) * 0.8;
-}
+varying float vWaterDepth;
 
 void main() {
-  // Dual-layer scrolling Joseon anime river ripples
   vec2 p = vWorldPos.xz;
+  // Dual-layer scrolling Joseon anime river ripples
   float w1 = sin(p.x * 1.45 + p.y * 0.85 + uTime * 2.1) * 0.5
            + cos(p.y * 1.65 - uTime * 2.6 + sin(p.x * 0.7)) * 0.5;
   float w2 = sin(p.x * 2.9 - p.y * 2.2 - uTime * 1.7) * 0.5
            + cos(p.x * 2.1 + p.y * 2.5 + uTime * 2.9) * 0.5;
-  vec3 N = normalize(vec3((w1 + w2) * 0.088, 1.0, (w1 - w2) * 0.088));
+  vec2 grad = vec2((w1 + w2) * 0.088, (w1 - w2) * 0.088);
+
+  // Live 8-slot GPU Actor/Koi/Slam Expanding Ripple Ring Buffer!
+  float rippleFoam = 0.0;
+  for (int i = 0; i < 8; i++) {
+    vec4 rp = uWaterRipples[i];
+    float age = uTime - rp.z;
+    if (age > 0.0 && age < 2.8 && rp.w > 0.01) {
+      vec2 dVec = p - rp.xy;
+      float dist = length(dVec);
+      float front = age * 3.1;
+      float band = exp(-pow((dist - front) * 2.1, 2.0));
+      float fade = (1.0 - age / 2.8) * rp.w;
+      float wave = sin((dist - front) * 9.5) * band * fade;
+      vec2 dir = dVec / max(dist, 0.001);
+      grad += dir * wave * 0.24;
+      rippleFoam += max(0.0, wave) * 0.45;
+    }
+  }
+
+  // Subtle raindrop pattering rings across Miryang River during Mountain Rain
+  if (uRainWetness > 0.04) {
+    vec2 cell = floor(p * 1.35);
+    vec2 f = fract(p * 1.35) - 0.5;
+    float seed = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+    float rAge = fract(uTime * 1.45 + seed * 4.7);
+    float ring = exp(-pow((length(f) - rAge * 0.42) * 18.0, 2.0)) * (1.0 - rAge);
+    grad += normalize(f + vec2(0.0001)) * ring * 0.14 * uRainWetness;
+    rippleFoam += ring * 0.22 * uRainWetness;
+  }
+
+  vec3 N = normalize(vec3(grad.x, 1.0, grad.y));
   vec3 V = normalize(cameraPosition - vWorldPos);
 
-  // Fresnel sky reflection blending deep jade riverbed with luminous cel-turquoise shallows
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-  vec3 deepCol = vec3(0.06, 0.30, 0.40);
-  vec3 shallowCol = vec3(0.16, 0.56, 0.54);
-  float bankDist = abs(vWorldPos.x - riverCenter(vWorldPos.z));
-  float shallowT = smoothstep(2.0, 5.4, bankDist);
-  vec3 waterBase = mix(deepCol, shallowCol, shallowT);
+  // Real Bathymetric Beer-Lambert depth absorption (crystal shallows -> celadon turquoise -> deep jade!)
+  float depth = max(0.0, vWaterDepth);
+  float absorb = 1.0 - exp(-depth * 0.92);
+  vec3 pebbleShallow = vec3(0.30, 0.58, 0.52);
+  vec3 midTurquoise = vec3(0.14, 0.50, 0.53);
+  vec3 deepJade = vec3(0.04, 0.23, 0.34);
+  vec3 waterBase = mix(pebbleShallow, midTurquoise, smoothstep(0.0, 0.55, absorb));
+  waterBase = mix(waterBase, deepJade, smoothstep(0.45, 0.95, absorb));
 
-  // Stylized Genshin/Ghibli anime caustic webbing shimmering beneath shallow river water (derivative-smoothed!)
+  // Stylized Genshin/Ghibli anime caustic webbing strongest in sunlit shallows (derivative-smoothed!)
   float cA = sin(p.x * 2.8 + uTime * 1.5 + sin(p.y * 1.9 - uTime * 1.2));
   float cB = cos(p.y * 3.1 - uTime * 1.8 + cos(p.x * 2.2 + uTime * 1.1));
   float cProd = abs(cA * cB);
   float cFW = clamp(fwidth(cProd) * 1.25, 0.02, 0.34);
-  float caustic = smoothstep(0.68 - cFW, 0.94 + cFW, cProd);
-  waterBase += vec3(0.18, 0.36, 0.34) * caustic * (0.38 + shallowT * 0.55);
+  float caustic = smoothstep(0.66 - cFW, 0.94 + cFW, cProd);
+  waterBase += vec3(0.20, 0.40, 0.36) * caustic * (0.30 + (1.0 - absorb) * 0.65);
 
-  vec3 col = mix(waterBase, uSkyColor * 1.12, clamp(fresnel * 0.76 + 0.10, 0.0, 0.86));
+  // Two-tone sky gradient reflection (zenith at steep glance, horizon glow at grazing Fresnel)
+  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+  vec3 skyRefl = mix(uZenithColor * 1.05, uSkyColor * 1.16, clamp(fresnel * 1.15, 0.0, 1.0));
+  vec3 col = mix(waterBase, skyRefl, clamp(fresnel * 0.78 + 0.10, 0.0, 0.88));
 
-  // Crisp anime cel-stepped diamond sun/moon specular sparkles (derivative-smoothed against camera-turn strobing!)
+  // Shimmering Night Lantern & Hongyegyo Bridge Warm Reflection Columns on the River!
+  if (uNight > 0.08) {
+    float bridgeProx = exp(-pow((vWorldPos.z + 2.0) * 0.14, 2.0));
+    float dockProx = exp(-pow((vWorldPos.z - 6.0) * 0.16, 2.0));
+    float shimmer = 0.55 + 0.45 * sin(p.y * 3.2 - uTime * 3.6 + grad.x * 16.0);
+    vec3 lanternStreak = vec3(1.0, 0.68, 0.30) * (bridgeProx * 0.55 + dockProx * 0.45) * shimmer * uNight;
+    col += lanternStreak * (0.4 + fresnel * 0.85);
+  }
+
+  // Crisp anime cel-stepped diamond sun/moon specular sparkles (derivative-smoothed!)
   vec3 H = normalize(normalize(uSunDir) + V);
   float specRaw = pow(max(dot(N, H), 0.0), 76.0);
   float specFW = clamp(fwidth(specRaw) * 1.35, 0.04, 0.32);
   float celGlint = smoothstep(0.28 - specFW, 0.52 + specFW, specRaw);
-  col += uSunColor * (specRaw * 0.88 + celGlint * 0.75);
+  col += uSunColor * (specRaw * 0.90 + celGlint * 0.78);
 
-  // Crisp ink-brush animated riverbank foam ribbons
-  float foamNoise = 0.5 + 0.5 * sin(vWorldPos.z * 2.4 - uTime * 2.6 + bankDist * 3.4);
-  float foamFW = clamp(fwidth(foamNoise) * 1.2, 0.02, 0.24);
-  float foam = smoothstep(4.5, 5.6, bankDist) * smoothstep(0.32 - foamFW, 0.72 + foamFW, foamNoise);
-  col = mix(col, vec3(0.92, 0.98, 0.99), clamp(foam * 0.68, 0.0, 0.72));
+  // Shoreline bathymetric wave-lap foam hugging curved riverbanks, docks & piers + actor ripple crests
+  float lapWave = 0.5 + 0.5 * sin(vWorldPos.z * 2.2 - uTime * 2.8 - depth * 9.5);
+  float lapFW = clamp(fwidth(lapWave) * 1.2, 0.02, 0.24);
+  float shoreMask = smoothstep(0.56, 0.04, depth);
+  float foam = shoreMask * smoothstep(0.30 - lapFW, 0.74 + lapFW, lapWave) + rippleFoam;
+  col = mix(col, vec3(0.93, 0.99, 1.0), clamp(foam * 0.72, 0.0, 0.78));
 
-  // Match scene FogExp2 seamlessly
+  // Match scene FogExp2 + low-elevation valley river mist seamlessly
   float dist = length(cameraPosition - vWorldPos);
   float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
-  col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+  float riverMist = (1.0 - exp(-dist * 0.009)) * 0.22;
+  col = mix(col, uFogColor, clamp(fogFactor + riverMist, 0.0, 1.0));
 
-  gl_FragColor = vec4(col, 0.90);
+  float edgeAlpha = mix(0.62, 0.93, smoothstep(0.0, 0.35, depth));
+  gl_FragColor = vec4(col, edgeAlpha);
 }
 `;
+
+function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
+  mat.userData = { ...(mat.userData || {}), _terrainSplat: true };
+  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + (isCobble ? '_cobwet1' : '_tsplat2');
+  mat.customProgramCacheKey = () => mat.userData._shaderKeyTag;
+
+  const prevCompile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prevCompile) prevCompile(shader, renderer);
+    shader.uniforms.uTerrainWet = terrainFxUniforms.uRainWetness;
+    shader.uniforms.uTerrainTime = terrainFxUniforms.uTime;
+    shader.uniforms.uTerrainSky = terrainFxUniforms.uSkyHorizon;
+
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTerrWorldPos;\nvarying vec3 vTerrWorldNorm;')
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+         vec4 terrLocal = vec4(transformed, 1.0);
+         #ifdef USE_INSTANCING
+           terrLocal = instanceMatrix * terrLocal;
+         #endif
+         vTerrWorldPos = (modelMatrix * terrLocal).xyz;
+         vTerrWorldNorm = normalize(mat3(modelMatrix) * objectNormal);`
+      );
+
+    shader.fragmentShader =
+      `
+      uniform float uTerrainWet;
+      uniform float uTerrainTime;
+      uniform vec3 uTerrainSky;
+      varying vec3 vTerrWorldPos;
+      varying vec3 vTerrWorldNorm;
+      ` + shader.fragmentShader;
+
+    const biomeInject = isCobble
+      ? `
+      #include <map_fragment>
+      {
+        vec2 wp = vTerrWorldPos.xz;
+        float puddleN = sin(wp.x * 0.55 + sin(wp.y * 0.42)) * 0.5 + cos(wp.y * 0.62 - wp.x * 0.31) * 0.5;
+        float puddleMask = smoothstep(0.18, 0.56, puddleN) * uTerrainWet;
+        // Darken rain-soaked stone & mortar naturally
+        diffuseColor.rgb *= (1.0 - uTerrainWet * 0.18 - puddleMask * 0.14);
+        // Subtle sky tint reflected in cobblestone puddles
+        diffuseColor.rgb = mix(diffuseColor.rgb, uTerrainSky * 0.62, puddleMask * 0.24);
+      }
+      `
+      : `
+      #include <map_fragment>
+      {
+        vec2 wp = vTerrWorldPos.xz;
+        vec3 wn = normalize(vTerrWorldNorm);
+        // 1. Multi-frequency organic ground breakup (eliminates repeating ground tile seams!)
+        float macroN = sin(wp.x * 0.11 + cos(wp.y * 0.09)) * 0.5 + sin((wp.x - wp.y) * 0.065) * 0.5;
+        float microN = sin(wp.x * 1.15 + wp.y * 0.92) * cos(wp.x * 0.78 - wp.y * 1.24);
+        diffuseColor.rgb *= (0.94 + macroN * 0.08 + microN * 0.035);
+
+        // 2. Slope-Driven Triplanar Granite Cliff Strata on steep hills & riverbanks!
+        float cliffMask = 1.0 - smoothstep(0.68, 0.92, wn.y);
+        if (cliffMask > 0.01) {
+          float strata = 0.5 + 0.5 * sin(vTerrWorldPos.y * 4.2 + sin(wp.x * 0.4 + wp.y * 0.35) * 1.8);
+          float crack = smoothstep(0.76, 0.95, abs(sin(wp.x * 1.4 - wp.y * 1.1 + vTerrWorldPos.y * 2.2)));
+          vec3 cliffCol = mix(vec3(0.30, 0.31, 0.33), vec3(0.50, 0.48, 0.44), strata) * (1.0 - crack * 0.26);
+          diffuseColor.rgb = mix(diffuseColor.rgb, cliffCol, cliffMask * 0.88);
+        }
+
+        // 3. Animated Dappled Canopy Leaf-Shadow Gobo across Bamboo Woods & Village Grove
+        float canopyZone = smoothstep(-28.0, -44.0, wp.x) * smoothstep(22.0, -4.0, wp.y);
+        if (canopyZone > 0.01) {
+          float dapple = sin(wp.x * 0.85 + uTerrainTime * 0.42 + sin(wp.y * 0.65)) * cos(wp.y * 0.92 - uTerrainTime * 0.36);
+          float sunSpot = smoothstep(-0.15, 0.65, dapple);
+          diffuseColor.rgb *= mix(0.84, 1.10, sunSpot * canopyZone + (1.0 - canopyZone) * 0.65);
+        }
+
+        // 4. Mirror-Wet Rain Puddles on flat ground during Mountain Rain
+        float flatMask = smoothstep(0.84, 0.96, wn.y);
+        float puddleN = sin(wp.x * 0.34 + cos(wp.y * 0.29)) * 0.5 + cos(wp.y * 0.41 + wp.x * 0.22) * 0.5;
+        float puddleMask = smoothstep(0.32, 0.64, puddleN) * uTerrainWet * flatMask;
+        diffuseColor.rgb *= (1.0 - uTerrainWet * 0.14 - puddleMask * 0.16);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uTerrainSky * 0.58, puddleMask * 0.22);
+      }
+      `;
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_fragment>', biomeInject)
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+         {
+           vec2 wpR = vTerrWorldPos.xz;
+           float pFreq = ${isCobble ? '0.55' : '0.34'};
+           float pNoise = sin(wpR.x * pFreq + cos(wpR.y * (pFreq * 0.85))) * 0.5 + cos(wpR.y * (pFreq * 1.15) + wpR.x * 0.22) * 0.5;
+           float pMask = smoothstep(${isCobble ? '0.18' : '0.32'}, ${isCobble ? '0.56' : '0.64'}, pNoise) * uTerrainWet * smoothstep(0.82, 0.96, normalize(vTerrWorldNorm).y);
+           roughnessFactor = mix(roughnessFactor, 0.08, clamp(pMask * 0.92, 0.0, 0.92));
+         }`
+      );
+  };
+  mat.needsUpdate = true;
+  return mat;
+}
 
 export function applyWindSway(mat, amp = 0.14, hanging = false) {
   mat.userData = { ...(mat.userData || {}), _windSway: true };
@@ -214,35 +388,39 @@ export function buildTerrain() {
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
-  const terrain = new THREE.Mesh(
-    geo,
+  const terrainMat = applyTerrainBiomeAndPuddleShader(
     applyAnimeStylize(
       new THREE.MeshStandardMaterial({
         vertexColors: true,
         map: TEX.terrainDetail,
         normalMap: TEX.terrainNormal,
-        normalScale: new THREE.Vector2(0.75, 0.75),
+        normalScale: new THREE.Vector2(0.82, 0.82),
         roughnessMap: TEX.terrainRough,
         roughness: 0.92,
         metalness: 0.02
       }),
       { rimStrength: 0.14, celBlend: 0.34, shadowLift: 0.14 }
-    )
+    ),
+    false
   );
+  const terrain = new THREE.Mesh(geo, terrainMat);
   terrain.receiveShadow = true;
   overworldGroup.add(terrain);
 
-  // Hand-laid Bakseok Flagstone Miryang Village Square + Carved Granite Curb Ring (rain-reactive PBR!)
-  const cobbleMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({
-      map: TEX.cobble,
-      normalMap: TEX.cobbleNormal,
-      normalScale: new THREE.Vector2(1.05, 1.05),
-      roughnessMap: TEX.cobbleRough,
-      roughness: 0.86,
-      metalness: 0.06
-    }),
-    { rimStrength: 0.14, celBlend: 0.32 }
+  // Hand-laid Bakseok Flagstone Miryang Village Square + Carved Granite Curb Ring (rain-puddle reactive PBR!)
+  const cobbleMat = applyTerrainBiomeAndPuddleShader(
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        map: TEX.cobble,
+        normalMap: TEX.cobbleNormal,
+        normalScale: new THREE.Vector2(1.12, 1.12),
+        roughnessMap: TEX.cobbleRough,
+        roughness: 0.86,
+        metalness: 0.06
+      }),
+      { rimStrength: 0.14, celBlend: 0.32 }
+    ),
+    true
   );
   cobbleMatRef = cobbleMat;
   const plazaY = getGroundHeight(0, 22);
@@ -251,16 +429,19 @@ export function buildTerrain() {
   squarePlaza.receiveShadow = true;
   overworldGroup.add(squarePlaza);
 
-  const stoneSlabMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({
-      map: TEX.stone,
-      normalMap: TEX.stoneNormal,
-      normalScale: new THREE.Vector2(0.9, 0.9),
-      roughnessMap: TEX.stoneRough,
-      roughness: 0.84,
-      metalness: 0.05
-    }),
-    { rimStrength: 0.16, celBlend: 0.32 }
+  const stoneSlabMat = applyTerrainBiomeAndPuddleShader(
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        map: TEX.stone,
+        normalMap: TEX.stoneNormal,
+        normalScale: new THREE.Vector2(0.95, 0.95),
+        roughnessMap: TEX.stoneRough,
+        roughness: 0.84,
+        metalness: 0.05
+      }),
+      { rimStrength: 0.16, celBlend: 0.32 }
+    ),
+    true
   );
   stoneSlabMatRef = stoneSlabMat;
 
@@ -298,17 +479,32 @@ export function buildTerrain() {
   eodo.receiveShadow = true;
   overworldGroup.add(eodo);
 
-  // Custom GLSL Miryang River Water Plane (Fresnel reflection, anime caustics, ripples, foam & sun glints)
+  // Custom Bathymetric GLSL Miryang River Water Plane (Beer-Lambert depth, lantern reflections, shore wave-lap & 8-slot actor ripple buffer!)
   waterUniforms = {
     uTime: { value: 0 },
     uSkyColor: { value: new THREE.Color(0x9fc8de) },
+    uZenithColor: { value: new THREE.Color(0x3a84d4) },
     uSunDir: { value: new THREE.Vector3(0.4, 0.7, -0.3).normalize() },
     uSunColor: { value: new THREE.Color(0xffe9b5) },
     uFogColor: { value: new THREE.Color(0x8faec0) },
-    uFogDensity: { value: 0.0068 }
+    uFogDensity: { value: 0.0068 },
+    uNight: { value: 0.0 },
+    uRainWetness: { value: 0.0 },
+    uWaterRipples: { value: waterRipples }
   };
+  const waterGeo = new THREE.PlaneGeometry(52, 320, 20, 64);
+  waterGeo.rotateX(-Math.PI / 2);
+  const wPos = waterGeo.attributes.position;
+  const wDepths = new Float32Array(wPos.count);
+  for (let i = 0; i < wPos.count; i++) {
+    const wx = wPos.getX(i) - 34.5;
+    const wz = wPos.getZ(i);
+    const bedY = getGroundHeight(wx, wz);
+    wDepths[i] = Math.max(0.0, WATER_Y - bedY);
+  }
+  waterGeo.setAttribute('aWaterDepth', new THREE.BufferAttribute(wDepths, 1));
   const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(52, 320, 12, 36),
+    waterGeo,
     new THREE.ShaderMaterial({
       uniforms: waterUniforms,
       vertexShader: WATER_VERT,
@@ -317,7 +513,6 @@ export function buildTerrain() {
       depthWrite: false
     })
   );
-  water.rotation.x = -Math.PI / 2;
   water.position.set(-34.5, WATER_Y, 0);
   overworldGroup.add(water);
 
@@ -378,12 +573,23 @@ export function updateGroundAndWater(dt) {
   const stormBlend = Math.min(1, wb.rain + wb.ashstorm);
   windUniform.value += dt * (1.0 + stormBlend * 0.85);
 
+  terrainFxUniforms.uTime.value += dt;
+  terrainFxUniforms.uRainWetness.value = wb.rainWetness;
+  setAnimeRainWetness(wb.rainWetness);
+  if (skyUniforms) {
+    terrainFxUniforms.uSkyHorizon.value.copy(skyUniforms.uHorizon.value);
+    terrainFxUniforms.uSunDir.value.copy(skyUniforms.uSunDir.value);
+  }
+
   if (waterUniforms) {
     waterUniforms.uTime.value += dt;
+    waterUniforms.uRainWetness.value = wb.rainWetness;
     if (skyUniforms) {
       waterUniforms.uSkyColor.value.copy(skyUniforms.uHorizon.value);
+      waterUniforms.uZenithColor.value.copy(skyUniforms.uZenith.value);
       waterUniforms.uSunDir.value.copy(skyUniforms.uSunDir.value);
       waterUniforms.uSunColor.value.copy(skyUniforms.uSunColor.value);
+      waterUniforms.uNight.value = skyUniforms.uNight.value;
     }
     if (scene?.fog) {
       waterUniforms.uFogColor.value.copy(scene.fog.color);

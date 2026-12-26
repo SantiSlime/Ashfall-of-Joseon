@@ -1,6 +1,7 @@
 import { STANCES } from '../core/constants.js';
 import { playSfx } from '../core/audio.js';
 import { triggerGamepadRumble } from '../core/gamepad.js';
+import { triggerImpactBurst } from '../core/scene.js';
 import {
   emitPrologueEvent,
   getActiveWeaponBranch,
@@ -11,6 +12,7 @@ import {
 import { isCinderVowActive } from '../quests/bestiary.js';
 import { popWorldText, showBanner, toast } from '../ui/notifications.js';
 import { resolveWorldCollision } from '../world/collision.js';
+import { pulseGrassShockwave } from '../world/terrain.js';
 import { recordComboEvent } from './comboRank.js';
 import { hitEnemiesInCone, setAttackAnim, softFaceTarget } from './combatCore.js';
 import {
@@ -21,6 +23,7 @@ import {
   spawnBowReleaseVfx,
   spawnBurstVfx,
   spawnCycloneVfx,
+  spawnGroundDecal,
   spawnGroundSlamVfx,
   spawnLotusDomeVfx,
   spawnParryFlashVfx,
@@ -133,6 +136,8 @@ export function doAttack() {
       spawnThrustVfx(p.x + Math.sin(p.facing - 0.16) * 0.5, p.y + 1.22, p.z + Math.cos(p.facing - 0.16) * 0.5, p.facing - 0.16, 4.9 + coilBonus, st.hex, false);
       spawnThrustVfx(p.x + Math.sin(p.facing + 0.16) * 0.5, p.y + 1.22, p.z + Math.cos(p.facing + 0.16) * 0.5, p.facing + 0.16, 4.9 + coilBonus, st.hex, false);
       spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 5.2 + coilBonus, isTiger ? 0xff9b42 : 0xf6d58e);
+      spawnGroundDecal(p.x + fx * 2.1, p.z + fz * 2.1, isTiger ? 'scorch' : 'frost', 2.8);
+      pulseGrassShockwave(p.x + fx * 1.8, p.z + fz * 1.8, 4.4, 1.35);
       hitEnemiesInCone(5.3 + coilBonus, 1.15, 1.62, 0xf6d58e, true, true, { heavy: true });
       addCameraShake(0.24);
       addFovPunch(3.2);
@@ -192,6 +197,8 @@ export function doAttack() {
       });
     }
     spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 4.1 + galeBonus * 0.6, isTiger ? 0xff7b33 : 0x7ee0c3);
+    spawnGroundDecal(p.x + fx * 1.6, p.z + fz * 1.6, isTiger ? 'scorch' : 'frost', 2.6);
+    pulseGrassShockwave(p.x + fx * 1.4, p.z + fz * 1.4, 4.0, 1.25);
     addCameraShake(0.24);
     addFovPunch(3.1);
   } else if (p.combo === 3) {
@@ -247,6 +254,9 @@ export function doUltimate() {
   const fz = Math.cos(p.facing);
   playSfx('ultimate');
   addCameraShake(0.68);
+  triggerImpactBurst(1.0, 0xfbbf24);
+  spawnGroundDecal(p.x, p.z, p.stance === 'dragon' ? 'frost' : 'scorch', 4.6);
+  pulseGrassShockwave(p.x, p.z, 6.8, 2.0);
   triggerGamepadRumble(1.0, 0.85, 360);
   flashScreen('rgba(251,191,36,0.52)', 0.52);
 
@@ -384,6 +394,8 @@ export function doSkill(idx) {
       playSfx('spear');
       const sCol = isTiger ? 0xff9b42 : 0xf6d58e;
       spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 6.0, sCol);
+      spawnGroundDecal(p.x + fx * 2.4, p.z + fz * 2.4, isTiger ? 'scorch' : 'frost', 3.1);
+      pulseGrassShockwave(p.x + fx * 2.2, p.z + fz * 2.2, 4.8, 1.5);
       hitEnemiesInCone(5.9, 0.9, isTiger ? 2.55 : 2.25, sCol, true, true, { heavy: true });
       addCameraShake(0.32);
       addFovPunch(3.4);
@@ -392,6 +404,8 @@ export function doSkill(idx) {
       setAttackAnim('skill_cleave', 0.48, 0, 0.44);
       const cCol = isTiger ? 0xff9b42 : 0xf6d58e;
       spawnGroundSlamVfx(p.x, p.y, p.z, p.facing, 4.8, cCol);
+      spawnGroundDecal(p.x + fx * 1.9, p.z + fz * 1.9, isTiger ? 'scorch' : 'frost', 3.0);
+      pulseGrassShockwave(p.x + fx * 1.7, p.z + fz * 1.7, 4.6, 1.45);
       hitEnemiesInCone(
         isTiger ? 4.6 : 4.3,
         1.55,

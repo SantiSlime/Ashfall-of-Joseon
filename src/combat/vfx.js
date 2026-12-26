@@ -36,3 +36,11 @@ export {
   updatePlayerArrows,
   updateSlashVfx
 } from './vfx/projectilesAndLoot.js';
+
+export {
+  clearWeaponTrailAndDecals,
+  getActiveGroundDecals,
+  getWeaponTrailState,
+  spawnGroundDecal,
+  updateWeaponTrail
+} from './vfx/ribbonsAndDecals.js';

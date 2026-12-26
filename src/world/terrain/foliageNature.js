@@ -1,12 +1,171 @@
 import * as THREE from 'three';
-import { applyAnimeStylize, attachInkOutline } from '../../core/animeShader.js';
+import { animeLightUniforms, applyAnimeStylize, attachInkOutline } from '../../core/animeShader.js';
 import { WATER_Y } from '../../core/constants.js';
 import { overworldGroup } from '../../core/scene.js';
 import { addCircleCol } from '../collision.js';
 import { mergeStaticGroupByMaterial } from '../geoMerge.js';
 import { TEX } from '../textures.js';
 import { getGroundHeight, riverCenterX } from '../topography.js';
-import { applyWindSway, isProtectedZone } from './groundWater.js';
+import { applyWindSway, isProtectedZone, windUniform } from './groundWater.js';
+
+// 4-slot GPU Interactive Meadow Grass Benders: vec4(worldX, worldZ, radius, strength)
+// [0] Player, [1] Active Companion Follower, [2] Combat Shockwave Pulse, [3] Auxiliary
+const grassBenders = [
+  new THREE.Vector4(0, 0, 1.55, 0.0),
+  new THREE.Vector4(0, 0, 1.25, 0.0),
+  new THREE.Vector4(0, 0, 4.2, 0.0),
+  new THREE.Vector4(0, 0, 1.4, 0.0)
+];
+let grassShockStrength = 0;
+
+export function updateGrassBenders(dt, px, pz, compX = null, compZ = null) {
+  grassBenders[0].set(px, pz, 1.75, 1.0);
+  if (compX != null && compZ != null) {
+    grassBenders[1].set(compX, compZ, 1.35, 0.85);
+  } else {
+    grassBenders[1].w = 0;
+  }
+  if (grassShockStrength > 0.01) {
+    grassShockStrength = Math.max(0, grassShockStrength - dt * 2.6);
+    grassBenders[2].w = grassShockStrength;
+  } else {
+    grassBenders[2].w = 0;
+  }
+}
+
+export function pulseGrassShockwave(x, z, radius = 4.6, strength = 1.65) {
+  grassShockStrength = Math.max(grassShockStrength, Math.min(2.0, strength));
+  grassBenders[2].set(x, z, Math.max(2.0, radius), grassShockStrength);
+}
+
+export function getGrassBenders() {
+  return grassBenders;
+}
+
+function applyInteractiveMeadowShader(mat, amp = 0.26, tipScale = 1.6) {
+  mat.userData = { ...(mat.userData || {}), _windSway: true, _interactiveGrass: true };
+  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_meadow2';
+  mat.customProgramCacheKey = () => mat.userData._shaderKeyTag;
+
+  const prevCompile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prevCompile) prevCompile(shader, renderer);
+    shader.uniforms.uWindTime = windUniform;
+    shader.uniforms.uWindAmp = { value: amp };
+    shader.uniforms.uGrassBenders = { value: grassBenders };
+    shader.uniforms.uSunDir = animeLightUniforms.uAnimeSunDir;
+    shader.uniforms.uRimTint = animeLightUniforms.uAnimeRimTint;
+    shader.uniforms.uTipScale = { value: tipScale };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         uniform float uWindTime;
+         uniform float uWindAmp;
+         uniform vec4 uGrassBenders[4];
+         uniform float uTipScale;
+         varying float vBladeH;
+         varying vec3 vGrassWorld;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vec4 instOrigin = vec4(0.0, 0.0, 0.0, 1.0);
+         #ifdef USE_INSTANCING
+           instOrigin = instanceMatrix * instOrigin;
+         #endif
+         vec3 worldBase = (modelMatrix * instOrigin).xyz;
+         float hFactor = max(0.0, position.y);
+         vBladeH = clamp(hFactor * uTipScale, 0.0, 1.0);
+
+         // Traveling diagonal valley wind gust wave + fine blade flutter
+         float gustFront = sin(worldBase.x * 0.085 + worldBase.z * 0.068 - uWindTime * 1.45);
+         float gustBoost = 0.65 + 0.55 * smoothstep(-0.3, 0.85, gustFront);
+         float wPhase = uWindTime * 2.05 + worldBase.x * 0.24 + worldBase.z * 0.19;
+         float sway = (sin(wPhase) * 0.85 + cos(wPhase * 0.55) * 0.35) * uWindAmp * gustBoost;
+         transformed.x += sway * hFactor;
+         transformed.z += sway * 0.55 * hFactor;
+
+         // Interactive GPU Player, Companion & Combat Shockwave Grass Parting!
+         vec2 bendOff = vec2(0.0);
+         for (int i = 0; i < 4; i++) {
+           vec4 bd = uGrassBenders[i];
+           if (bd.w > 0.01) {
+             vec2 toBlade = worldBase.xz - bd.xy;
+             float d = length(toBlade);
+             if (d < bd.z) {
+               float push = (1.0 - d / bd.z);
+               push = push * push * bd.w;
+               bendOff += (toBlade / max(d, 0.05)) * push * 0.56;
+             }
+           }
+         }
+         transformed.x += bendOff.x * hFactor;
+         transformed.z += bendOff.y * hFactor;
+         transformed.y -= min(0.28, (abs(sway) * 0.10 + length(bendOff) * 0.42) * hFactor);
+         vGrassWorld = worldBase + vec3(0.0, transformed.y, 0.0);`
+      );
+
+    shader.fragmentShader =
+      `
+      uniform vec3 uSunDir;
+      uniform vec3 uRimTint;
+      varying float vBladeH;
+      varying vec3 vGrassWorld;
+      ` + shader.fragmentShader;
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+       {
+         // Lush Ghibli root-to-tip ambient occlusion + golden sunlit tip warmth
+         float aoGrad = mix(0.46, 1.18, smoothstep(0.0, 0.92, vBladeH));
+         diffuseColor.rgb *= aoGrad;
+         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 1.14, 0.88), vBladeH * 0.35);
+         // Backlit subsurface grass translucency when viewing toward sun
+         vec3 gView = normalize(cameraPosition - vGrassWorld);
+         float backLit = pow(max(dot(-gView, normalize(uSunDir)), 0.0), 2.8);
+         diffuseColor.rgb += uRimTint * vec3(0.42, 0.52, 0.24) * backLit * vBladeH * 0.55;
+       }`
+    );
+  };
+  mat.needsUpdate = true;
+  return mat;
+}
+
+function applyFoliageTranslucency(mat, glowColor = 0xdff5a8, strength = 0.42) {
+  mat.userData = { ...(mat.userData || {}), _leafSss: true };
+  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_lsss1';
+  mat.customProgramCacheKey = () => mat.userData._shaderKeyTag;
+
+  const prevCompile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prevCompile) prevCompile(shader, renderer);
+    shader.uniforms.uLeafSunDir = animeLightUniforms.uAnimeSunDir;
+    shader.uniforms.uLeafGlow = { value: new THREE.Color(glowColor) };
+    shader.uniforms.uLeafGlowStr = { value: strength };
+
+    shader.fragmentShader =
+      `
+      uniform vec3 uLeafSunDir;
+      uniform vec3 uLeafGlow;
+      uniform float uLeafGlowStr;
+      ` + shader.fragmentShader;
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+       {
+         vec3 lView = normalize(geometryViewDir);
+         float sunBack = pow(max(dot(-lView, normalize(uLeafSunDir)), 0.0), 2.4);
+         reflectedLight.directDiffuse += diffuseColor.rgb * uLeafGlow * (0.14 + sunBack * 0.86) * uLeafGlowStr;
+       }`
+    );
+  };
+  mat.needsUpdate = true;
+  return mat;
+}
 
 // Custom organic 3-blade crossed grass tuft geometry
 function createGrassClumpGeo() {
@@ -97,35 +256,40 @@ function makeOrganicFoliageGeo(radius = 1.45, detail = 1) {
   return g;
 }
 
-function makeFoliageSprigGeo() {
+// Crossed UV-mapped botanical leaf-cluster cards for airy painted pine needles, cherry blossoms & bamboo fronds!
+function makeFoliageSprigGeo(w = 0.94, h = 0.88, yOff = -0.18, planes = 3) {
   const pos = [];
   const nrm = [];
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI;
+  const uvs = [];
+  for (let i = 0; i < planes; i++) {
+    const a = (i / planes) * Math.PI;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-    const w = 0.52;
-    const h = 0.44;
-    const v0 = [-ca * w, 0, -sa * w];
-    const v1 = [ca * w, 0, sa * w];
-    const v2 = [ca * w * 0.65, h, sa * w * 0.65];
-    const v3 = [-ca * w * 0.65, h, -sa * w * 0.65];
+    const v0 = [-ca * w, yOff, -sa * w];
+    const v1 = [ca * w, yOff, sa * w];
+    const v2 = [ca * w, yOff + h, sa * w];
+    const v3 = [-ca * w, yOff + h, -sa * w];
     pos.push(...v0, ...v1, ...v2, ...v0, ...v2, ...v3);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
     for (let k = 0; k < 6; k++) nrm.push(0, 1, 0);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   return g;
 }
 
 export function buildFoliageAndTrees() {
   const dummy = new THREE.Object3D();
 
-  // 1. Crossed Multi-Blade Organic Grass Tufts (1,800 instanced tufts with dappled Ghibli sunlit variation & traveling wind waves!)
+  // 1. Crossed Multi-Blade Organic Grass Tufts (1,800 instanced tufts with Ghibli root-AO, backlit translucency & live player/combat grass parting!)
   const grassGeo = createGrassClumpGeo();
-  const grassMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
-  applyWindSway(grassMat, 0.28);
+  const grassMat = applyInteractiveMeadowShader(
+    new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
+    0.28,
+    1.65
+  );
   const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, 1800);
   const grassPalette = [
     new THREE.Color(0x4c7c3b),
@@ -152,10 +316,13 @@ export function buildFoliageAndTrees() {
   if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
   overworldGroup.add(grassMesh);
 
-  // 2. Sculpted Stemmed 5-Petal Joseon Meadow Wildflowers
+  // 2. Sculpted Stemmed 5-Petal Joseon Meadow Wildflowers (reactive to player movement & wind!)
   const flGeo = createFivePetalFlowerGeo();
-  const flMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
-  applyWindSway(flMat, 0.16);
+  const flMat = applyInteractiveMeadowShader(
+    new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
+    0.16,
+    3.2
+  );
   const flMesh = new THREE.InstancedMesh(flGeo, flMat, 280);
   const flowerPalette = [new THREE.Color(0xfce068), new THREE.Color(0xf79ec0), new THREE.Color(0xfff8ea)];
   let fi = 0;
@@ -177,17 +344,28 @@ export function buildFoliageAndTrees() {
   if (flMesh.instanceColor) flMesh.instanceColor.needsUpdate = true;
   overworldGroup.add(flMesh);
 
-  // 3. Wind-Swaying Nodal Bamboo Groves in Whispering Woods (lean GPU-instanced stalks & faceted anime crowns)
+  // 3. Wind-Swaying Nodal Bamboo Groves in Whispering Woods (painted alpha-cutout bamboo frond crowns!)
   const bamGeo = new THREE.CylinderGeometry(0.085, 0.135, 8.8, 5, 2);
   bamGeo.translate(0, 4.4, 0);
-  const bamLeafGeo = new THREE.DodecahedronGeometry(1.15, 0);
-  bamLeafGeo.scale(1.35, 0.48, 1.35);
-  bamLeafGeo.translate(0, 8.2, 0);
+  const bamLeafGeo = makeFoliageSprigGeo(1.75, 1.85, 7.1, 3);
   const bamMat = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x4b9445, roughness: 0.56 }), {
     rimStrength: 0.28,
     celBlend: 0.35
   });
-  const bamCrownMat = new THREE.MeshLambertMaterial({ color: 0x3b7c3c });
+  const bamCrownMat = applyFoliageTranslucency(
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        map: TEX.leafCardBamboo,
+        alphaTest: 0.34,
+        color: 0xffffff,
+        roughness: 0.72,
+        side: THREE.DoubleSide
+      }),
+      { rimStrength: 0.38, celBlend: 0.42 }
+    ),
+    0xbef264,
+    0.45
+  );
   applyWindSway(bamMat, 0.09);
   applyWindSway(bamCrownMat, 0.09);
   const bamMesh = new THREE.InstancedMesh(bamGeo, bamMat, 240);
@@ -212,7 +390,7 @@ export function buildFoliageAndTrees() {
   bamCrownMesh.count = bi;
   overworldGroup.add(bamMesh, bamCrownMesh);
 
-  // 4. Sculpted Organic Curved Hero Cherry Blossoms & Korean Red Pines (batched bark + instanced canopies!)
+  // 4. Sculpted Organic Curved Hero Cherry Blossoms & Korean Red Pines (batched bark + translucent sculpted crowns + painted botanical leaf-card sprays!)
   const barkMat = applyAnimeStylize(
     new THREE.MeshStandardMaterial({
       map: TEX.bark,
@@ -224,38 +402,74 @@ export function buildFoliageAndTrees() {
     }),
     { rimStrength: 0.28, celBlend: 0.40 }
   );
-  const pineDark = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x225233, roughness: 0.85 }), {
-    rimStrength: 0.32,
-    celBlend: 0.45
-  });
-  const pineLight = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x387846, roughness: 0.8 }), {
-    rimStrength: 0.38,
-    celBlend: 0.45
-  });
-  const blossomPink = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xf9b4cb, roughness: 0.72 }), {
-    rimStrength: 0.48,
-    celBlend: 0.48,
-    rimColor: 0xffeef4
-  });
-  const blossomPale = applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xffebf2, roughness: 0.68 }), {
-    rimStrength: 0.52,
-    celBlend: 0.48,
-    rimColor: 0xffffff
-  });
+  const pineDark = applyFoliageTranslucency(
+    applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x225233, roughness: 0.85 }), {
+      rimStrength: 0.32,
+      celBlend: 0.45
+    }),
+    0x84cc16,
+    0.26
+  );
+  const pineLight = applyFoliageTranslucency(
+    applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x387846, roughness: 0.8 }), {
+      rimStrength: 0.38,
+      celBlend: 0.45
+    }),
+    0xa3e635,
+    0.34
+  );
+  const blossomPink = applyFoliageTranslucency(
+    applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xf9b4cb, roughness: 0.72 }), {
+      rimStrength: 0.48,
+      celBlend: 0.48,
+      rimColor: 0xffeef4
+    }),
+    0xffd1e8,
+    0.44
+  );
+  const blossomPale = applyFoliageTranslucency(
+    applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0xffebf2, roughness: 0.68 }), {
+      rimStrength: 0.52,
+      celBlend: 0.48,
+      rimColor: 0xffffff
+    }),
+    0xfff1f6,
+    0.48
+  );
   applyWindSway(pineDark, 0.045);
   applyWindSway(pineLight, 0.055);
   applyWindSway(blossomPink, 0.055);
   applyWindSway(blossomPale, 0.065);
 
   const heroCloudGeo = makeOrganicFoliageGeo(1.48);
-  const heroSprigGeo = makeFoliageSprigGeo();
-  const blossomSprigMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({ color: 0xffd1e2, roughness: 0.65, side: THREE.DoubleSide }),
-    { rimStrength: 0.58, celBlend: 0.5, rimColor: 0xffffff }
+  const heroSprigGeo = makeFoliageSprigGeo(1.06, 0.96, -0.22, 3);
+  const blossomSprigMat = applyFoliageTranslucency(
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        map: TEX.leafCardBlossom,
+        alphaTest: 0.34,
+        color: 0xffffff,
+        roughness: 0.62,
+        side: THREE.DoubleSide
+      }),
+      { rimStrength: 0.56, celBlend: 0.46, rimColor: 0xffffff }
+    ),
+    0xffe4f0,
+    0.52
   );
-  const pineSprigMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({ color: 0x438a4e, roughness: 0.78, side: THREE.DoubleSide }),
-    { rimStrength: 0.42, celBlend: 0.45 }
+  const pineSprigMat = applyFoliageTranslucency(
+    applyAnimeStylize(
+      new THREE.MeshStandardMaterial({
+        map: TEX.leafCardPine,
+        alphaTest: 0.34,
+        color: 0xffffff,
+        roughness: 0.74,
+        side: THREE.DoubleSide
+      }),
+      { rimStrength: 0.42, celBlend: 0.44 }
+    ),
+    0xa3e635,
+    0.42
   );
   applyWindSway(blossomSprigMat, 0.085);
   applyWindSway(pineSprigMat, 0.065);

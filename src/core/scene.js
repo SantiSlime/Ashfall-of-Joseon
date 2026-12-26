@@ -6,6 +6,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { animeLightUniforms } from './animeShader.js';
+import { JOSEON_CINEMA_SHADER } from './postFx.js';
 import { state } from './state.js';
 
 export let canvas = null;
@@ -35,6 +36,7 @@ let cloudTime = 0;
 let composer = null;
 let composerTarget = null;
 let bloomPass = null;
+let cinemaPass = null;
 let fxaaPass = null;
 let activeAaMode = 'msaa_fxaa';
 let postProcessingEnabled = true;
@@ -42,48 +44,60 @@ let envMaps = null;
 let activeEnvKey = 'day';
 let sunbeamGroup = null;
 let sunbeamUniforms = null;
+let shadowSpan = 40;
+let shadowRes = 2048;
 
-const JOSEON_GRADE_SHADER = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uVignette: { value: 0.19 },
-    uWarmth: { value: 0.052 },
-    uVibrance: { value: 0.27 }
-  },
-  vertexShader: `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    uniform sampler2D tDiffuse;
-    uniform float uVignette;
-    uniform float uWarmth;
-    uniform float uVibrance;
-    varying vec2 vUv;
-    void main() {
-      vec4 col = texture2D(tDiffuse, vUv);
-      // Smart Genshin/Shinkai anime vibrance & luminous contrast curve
-      float lum = dot(col.rgb, vec3(0.299, 0.587, 0.114));
-      float maxC = max(col.r, max(col.g, col.b));
-      float minC = min(col.r, min(col.g, col.b));
-      float sat = maxC - minC;
-      col.rgb = mix(vec3(lum), col.rgb, 1.0 + uVibrance * (1.0 - sat * 0.62));
-
-      // Filmic anime clarity: crisp sunlit golden highlights & airy periwinkle shadows
-      col.rgb = mix(col.rgb, smoothstep(0.0, 1.0, col.rgb), 0.11);
-      col.rgb += vec3(uWarmth, uWarmth * 0.60, -uWarmth * 0.14) * smoothstep(0.36, 0.94, lum);
-      col.rgb += vec3(-0.008, 0.004, 0.024) * (1.0 - smoothstep(0.04, 0.34, lum));
-
-      vec2 centered = vUv - 0.5;
-      float vig = smoothstep(0.96, 0.38, length(centered));
-      col.rgb *= mix(1.0 - uVignette, 1.0, vig);
-      gl_FragColor = col;
-    }
-  `
+const cinemaState = {
+  photoFilterMode: 'natural',
+  dofTarget: 0,
+  dofCurrent: 0,
+  impactPulse: 0,
+  impactColorHex: 0xfbbf24,
+  lightning: 0
 };
+
+export function setPhotoGradeMode(filterId = 'natural') {
+  cinemaState.photoFilterMode = filterId === 'golden' || filterId === 'sumukhwa' ? filterId : 'natural';
+  if (cinemaPass?.uniforms?.uPhotoFilter) {
+    cinemaPass.uniforms.uPhotoFilter.value =
+      cinemaState.photoFilterMode === 'golden' ? 1 : cinemaState.photoFilterMode === 'sumukhwa' ? 2 : 0;
+  }
+}
+
+export function setCinemaDof(amount = 0) {
+  cinemaState.dofTarget = Math.max(0, Math.min(1, Number(amount) || 0));
+}
+
+export function triggerImpactBurst(strength = 0.85, colorHex = 0xfbbf24) {
+  cinemaState.impactPulse = Math.max(cinemaState.impactPulse, Math.max(0, Math.min(1.2, strength)));
+  cinemaState.impactColorHex = colorHex;
+  if (cinemaPass?.uniforms?.uImpactColor) {
+    cinemaPass.uniforms.uImpactColor.value.setHex(colorHex);
+  }
+}
+
+export function setStormLightning(intensity = 0) {
+  cinemaState.lightning = Math.max(0, Math.min(1.2, Number(intensity) || 0));
+  if (cinemaPass?.uniforms?.uLightning) {
+    cinemaPass.uniforms.uLightning.value = cinemaState.lightning;
+  }
+}
+
+export function isPostProcessingActive() {
+  return Boolean(postProcessingEnabled && composer && cinemaPass);
+}
+
+export function getSceneGraphicsState() {
+  return {
+    postProcessing: isPostProcessingActive(),
+    photoFilterMode: cinemaState.photoFilterMode,
+    dofTarget: cinemaState.dofTarget,
+    impactPulse: cinemaState.impactPulse,
+    lightning: cinemaState.lightning,
+    shadowRes,
+    shadowSpan
+  };
+}
 
 const SKY_VERT = `
 varying vec3 vWorldDir;
@@ -466,6 +480,26 @@ export function initScene() {
   return { canvas, renderer, scene, camera };
 }
 
+function updateShadowConfig(res, span) {
+  shadowRes = res;
+  shadowSpan = span;
+  if (!sunLight) return;
+  sunLight.shadow.normalBias = 0.024;
+  sunLight.shadow.bias = -0.00035;
+  sunLight.shadow.camera.left = -span;
+  sunLight.shadow.camera.right = span;
+  sunLight.shadow.camera.top = span;
+  sunLight.shadow.camera.bottom = -span;
+  sunLight.shadow.camera.updateProjectionMatrix();
+  if (sunLight.shadow.mapSize.x !== res || sunLight.shadow.mapSize.y !== res) {
+    sunLight.shadow.mapSize.set(res, res);
+    if (sunLight.shadow.map) {
+      sunLight.shadow.map.dispose();
+      sunLight.shadow.map = null;
+    }
+  }
+}
+
 function initComposer(aaMode = 'msaa_fxaa') {
   activeAaMode = aaMode;
   if (composerTarget) {
@@ -477,6 +511,7 @@ function initComposer(aaMode = 'msaa_fxaa') {
     composer = null;
   }
   bloomPass = null;
+  cinemaPass = null;
   fxaaPass = null;
 
   try {
@@ -514,7 +549,10 @@ function initComposer(aaMode = 'msaa_fxaa') {
       0.86 // clean threshold so plaster & sunlit clouds stay detailed
     );
     composer.addPass(bloomPass);
-    composer.addPass(new ShaderPass(JOSEON_GRADE_SHADER));
+    cinemaPass = new ShaderPass(JOSEON_CINEMA_SHADER);
+    cinemaPass.uniforms.uResolution.value.set(Math.max(1, w * dpr), Math.max(1, h * dpr));
+    setPhotoGradeMode(cinemaState.photoFilterMode);
+    composer.addPass(cinemaPass);
     composer.addPass(new OutputPass());
 
     // Final sRGB FXAA pass smooths shader edges, cel-band terminators, ink outlines & bloom halos
@@ -526,6 +564,7 @@ function initComposer(aaMode = 'msaa_fxaa') {
     composer = null;
     composerTarget = null;
     bloomPass = null;
+    cinemaPass = null;
     fxaaPass = null;
     postProcessingEnabled = false;
   }
@@ -543,16 +582,26 @@ export function applyGraphicsQuality(quality = 'high', antiAliasing = null) {
   } else if (quality === 'balanced') {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.35));
     sunLight.castShadow = true;
+    updateShadowConfig(1024, 44);
     if (!composer || activeAaMode !== desiredAa) initComposer(desiredAa);
     postProcessingEnabled = Boolean(composer);
     if (bloomPass) bloomPass.strength = 0.28;
+    if (cinemaPass) {
+      cinemaPass.uniforms.uInkEdge.value = 0.16;
+      cinemaPass.uniforms.uMicroAo.value = 0.18;
+    }
     if (fxaaPass) fxaaPass.enabled = desiredAa !== 'off';
   } else {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.65 : 2));
     sunLight.castShadow = true;
+    updateShadowConfig(mobile ? 1024 : 2048, 38);
     if (!composer || activeAaMode !== desiredAa) initComposer(desiredAa);
     postProcessingEnabled = Boolean(composer);
     if (bloomPass) bloomPass.strength = 0.36;
+    if (cinemaPass) {
+      cinemaPass.uniforms.uInkEdge.value = 0.22;
+      cinemaPass.uniforms.uMicroAo.value = 0.26;
+    }
     if (fxaaPass) fxaaPass.enabled = desiredAa !== 'off';
   }
   handleResize();
@@ -596,6 +645,7 @@ export function handleResize() {
     composer.setPixelRatio(dpr);
     composer.setSize(w, h);
     if (bloomPass) bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+    if (cinemaPass) cinemaPass.uniforms.uResolution.value.set(Math.max(1, w * dpr), Math.max(1, h * dpr));
     if (fxaaPass) fxaaPass.material.uniforms.resolution.value.set(1 / Math.max(1, w * dpr), 1 / Math.max(1, h * dpr));
   }
 }
@@ -611,6 +661,18 @@ export function updateDayNight(dt) {
   cloudTime += dt;
   if (skyUniforms) skyUniforms.uTime.value = cloudTime;
   if (sunbeamUniforms) sunbeamUniforms.uTime.value = cloudTime;
+
+  // Step Cinema GPU post-FX uniforms (smooth Bokeh DoF, radial impact decay & storm lightning)
+  if (cinemaState.impactPulse > 0) {
+    cinemaState.impactPulse = Math.max(0, cinemaState.impactPulse - dt * 4.8);
+  }
+  cinemaState.dofCurrent += (cinemaState.dofTarget - cinemaState.dofCurrent) * Math.min(1, Math.max(0, dt * 6.5));
+  if (cinemaPass?.uniforms) {
+    cinemaPass.uniforms.uTime.value = cloudTime;
+    cinemaPass.uniforms.uImpactPulse.value = cinemaState.impactPulse;
+    cinemaPass.uniforms.uDofAmount.value = cinemaState.dofCurrent;
+    cinemaPass.uniforms.uLightning.value = cinemaState.lightning;
+  }
 
   if (state.started && !state.paused) {
     const dh = dt * 0.05;
@@ -670,8 +732,8 @@ export function updateDayNight(dt) {
 
   if (!sunLight) return;
 
-  // Texel-snap shadow frustum center to eliminate shadow-edge shimmer while moving or orbiting
-  const shadowTexel = (46 * 2) / 1024;
+  // Texel-snap shadow frustum center at current shadowRes/shadowSpan to eliminate shadow-edge shimmer!
+  const shadowTexel = (shadowSpan * 2) / Math.max(512, shadowRes);
   const snapX = Math.round(state.player.x / shadowTexel) * shadowTexel;
   const snapZ = Math.round(state.player.z / shadowTexel) * shadowTexel;
 
@@ -770,12 +832,24 @@ export function updateDayNight(dt) {
     sunbeamUniforms.uOpacity.value = THREE.MathUtils.lerp(sunbeamUniforms.uOpacity.value, beamOpacity * rainDim, 0.05);
     sunbeamUniforms.uColor.value.lerp(_tmpLerpColor.setHex(beamHex), 0.05);
     sunbeamGroup.visible = sunbeamUniforms.uOpacity.value > 0.008;
+    if (sunbeamGroup.visible) {
+      // Gently tilt volumetric god-ray shafts to track live sun azimuth across the day!
+      const sDir = skyUniforms.uSunDir.value;
+      const tiltZ = THREE.MathUtils.clamp(-sDir.x * 0.44, -0.42, 0.42);
+      const tiltX = THREE.MathUtils.clamp(sDir.z * 0.32, -0.26, 0.26);
+      for (let i = 0; i < sunbeamGroup.children.length; i++) {
+        const shaft = sunbeamGroup.children[i];
+        shaft.rotation.z = tiltZ + Math.sin(cloudTime * 0.22 + i) * 0.018;
+        shaft.rotation.x = tiltX;
+      }
+    }
   }
 
   scene.fog.color.lerp(targetFog, 0.04);
-  sunLight.intensity = sunInt;
-  sunLight.color.setHex(isDay ? 0xfff3d8 : 0x8fbaff);
-  hemiLight.intensity = hemiInt;
+  const boltBoost = cinemaState.lightning * 2.1;
+  sunLight.intensity = sunInt + boltBoost;
+  sunLight.color.setHex(cinemaState.lightning > 0.15 ? 0xdbeafe : isDay ? 0xfff3d8 : 0x8fbaff);
+  hemiLight.intensity = hemiInt + cinemaState.lightning * 0.9;
 
   const wantEnv = h >= 8 && h < 16.5 ? 'day' : h >= 5.5 && h < 19.5 ? 'sunset' : 'night';
   if (envMaps && activeEnvKey !== wantEnv) {
@@ -783,7 +857,12 @@ export function updateDayNight(dt) {
     activeEnvKey = wantEnv;
   }
 
+  // Organic dual-frequency Cheongsachorong lantern & forge hearth flicker!
   const nightGlow = h >= 18.2 || h < 6.2 ? 1.0 : 0.16;
-  for (const l of nightLights) l.intensity = nightGlow * 1.65;
-  for (const m of windowMats) m.emissiveIntensity = nightGlow * 0.98;
+  for (let i = 0; i < nightLights.length; i++) {
+    const flick = 0.91 + Math.sin(cloudTime * 5.6 + i * 2.17) * 0.06 + Math.sin(cloudTime * 13.4 + i * 4.3) * 0.03;
+    nightLights[i].intensity = nightGlow * 1.65 * flick;
+  }
+  const winFlick = 0.95 + Math.sin(cloudTime * 3.8) * 0.04;
+  for (const m of windowMats) m.emissiveIntensity = nightGlow * 0.98 * winFlick;
 }

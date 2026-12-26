@@ -54,7 +54,7 @@ export function buildArchTextures() {
     },
     4,
     3,
-    { strength: 3.1, minR: 0.3, maxR: 0.88 }
+    { strength: 3.1, minR: 0.3, maxR: 0.88, hiRes: true, cavityAo: true }
   );
 
   // 2. Intricate Geumdancheong Temple & Palace Woodwork Frieze
@@ -281,7 +281,7 @@ export function buildArchTextures() {
     },
     2,
     2,
-    { strength: 2.9, minR: 0.52, maxR: 0.96 }
+    { strength: 2.9, minR: 0.52, maxR: 0.96, hiRes: true, cavityAo: true }
   );
 
   // 6. Organic Joseon Bakseok Flagstone Courtyard (replaces repetitive checkerboard grid!)
@@ -342,7 +342,7 @@ export function buildArchTextures() {
     },
     4.5,
     4.5,
-    { strength: 2.9, minR: 0.4, maxR: 0.94 }
+    { strength: 2.9, minR: 0.4, maxR: 0.94, hiRes: true, cavityAo: true }
   );
 
   // 7. Rich Weathered Red Pine Timber with Organic Wood Rings & Knots
@@ -551,13 +551,13 @@ export function buildArchTextures() {
     },
     2,
     1,
-    { strength: 2.8, minR: 0.52, maxR: 0.94 }
+    { strength: 2.8, minR: 0.52, maxR: 0.94, hiRes: true, cavityAo: true }
   );
 
 
   // 19. Korean Dujeonggap (두정갑) Riveted Gilded Scale & Stud Brigandine Armor
   const armorScalePair = makeCanvasPair(
-    256,
+    512,
     (g, b, s) => {
       const rng = makeRng(1919);
       // Deep iron-indigo lacquered cloth/plate backing
@@ -590,7 +590,7 @@ export function buildArchTextures() {
 
           // Gold rim bevel along lower lip of scale
           g.strokeStyle = 'rgba(218, 178, 92, 0.52)';
-          g.lineWidth = 1.6;
+          g.lineWidth = 2.6;
           g.beginPath();
           g.arc(cx, cy, rw * 0.54, 0.12, Math.PI - 0.12, false);
           g.stroke();
@@ -604,30 +604,30 @@ export function buildArchTextures() {
           b.fill();
 
           // Raised hemispherical gilded brass rivet stud (signature Joseon Dujeonggap silhouette!)
-          const rg = g.createRadialGradient(cx - 1.5, cy - 1.5, 0.5, cx, cy, 4.6);
+          const rg = g.createRadialGradient(cx - 2.5, cy - 2.5, 1.0, cx, cy, 8.6);
           rg.addColorStop(0, '#fff2ba');
           rg.addColorStop(0.5, '#d6a442');
           rg.addColorStop(1, '#684512');
           g.fillStyle = rg;
           g.beginPath();
-          g.arc(cx, cy, 4.4, 0, Math.PI * 2);
+          g.arc(cx, cy, 8.2, 0, Math.PI * 2);
           g.fill();
 
           b.fillStyle = '#f2f2f2';
           b.beginPath();
-          b.arc(cx, cy, 4.2, 0, Math.PI * 2);
+          b.arc(cx, cy, 7.8, 0, Math.PI * 2);
           b.fill();
         }
       }
       // Fine metallic brushed grain
-      for (let i = 0; i < 240; i++) {
+      for (let i = 0; i < 420; i++) {
         g.fillStyle = i % 2 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
-        g.fillRect(rng() * s, rng() * s, 8 + rng() * 14, 1);
+        g.fillRect(rng() * s, rng() * s, 14 + rng() * 24, 1.5);
       }
     },
     2,
     2,
-    { strength: 3.1, minR: 0.24, maxR: 0.68 }
+    { strength: 3.1, minR: 0.24, maxR: 0.68, hiRes: true, cavityAo: true }
   );
 
 

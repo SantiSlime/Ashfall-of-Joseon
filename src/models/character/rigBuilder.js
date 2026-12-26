@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { applyAnimeStylize, attachInkOutline } from '../../core/animeShader.js';
 import { applyClothFlow } from '../../core/clothPhysics.js';
-import { getSharedMaterial } from '../../core/materialPool.js';
+import { getSharedGeometry, getSharedMaterial } from '../../core/materialPool.js';
 import { scene } from '../../core/scene.js';
 import { mergeStaticGroupByMaterial } from '../../world/geoMerge.js';
 import { TEX } from '../../world/textures.js';
@@ -492,27 +492,47 @@ export function createJoseonCharacter(cfg) {
   }
   head.add(hairTail);
 
-  // Delicate Curved Smile + Cheeks
+  // Delicate Curved Smile + Cheeks (marked dynamic so facial expression morphing stays live!)
   const mouth = new THREE.Mesh(
     G.mouth,
     getSharedMaterial('char_mouth', () => new THREE.MeshStandardMaterial({ color: 0xc47366, roughness: 0.62 }))
   );
+  mouth.userData.dynamic = true;
   mouth.rotation.z = Math.PI * 1.14;
   mouth.position.set(0, -0.078, 0.167);
   head.add(mouth, new THREE.Mesh(G.headBlush, blushMat));
 
-  // Large Expressive 3D Anime Eyes grouped inside eyeBlinkGrp (1 pooled mesh per layer across all characters!)
+  // Expressive Hero Eyebrows (pooled micro-geometry on !low hero/companion rigs for combat/dialogue emotions!)
+  let leftBrowPivot = null;
+  let rightBrowPivot = null;
+  if (!low) {
+    const browGeo = getSharedGeometry('char_expr_brow', () => new THREE.BoxGeometry(0.056, 0.011, 0.012));
+    leftBrowPivot = new THREE.Group();
+    leftBrowPivot.userData.dynamic = true;
+    leftBrowPivot.position.set(-0.058, 0.064, 0.172);
+    leftBrowPivot.add(new THREE.Mesh(browGeo, hairMat));
+    rightBrowPivot = new THREE.Group();
+    rightBrowPivot.userData.dynamic = true;
+    rightBrowPivot.position.set(0.058, 0.064, 0.172);
+    rightBrowPivot.add(new THREE.Mesh(browGeo, hairMat));
+    head.add(leftBrowPivot, rightBrowPivot);
+  }
+
+  // Large Expressive 3D Anime Eyes grouped inside eyeBlinkGrp -> eyeGazeGrp for natural gaze tracking + blinking!
   const eyeBlinkGrp = new THREE.Group();
+  eyeBlinkGrp.userData.dynamic = true;
   eyeBlinkGrp.position.y = 0.016;
-  eyeBlinkGrp.add(
-    new THREE.Mesh(G.eyesSclera, scleraMat),
+  const eyeGazeGrp = new THREE.Group();
+  eyeGazeGrp.userData.dynamic = true;
+  eyeGazeGrp.add(
     new THREE.Mesh(G.eyesIris, irisMat),
     new THREE.Mesh(G.eyesPupil, pupilMat),
     new THREE.Mesh(G.eyesGlint, glintMat)
   );
   if (G.eyesIrisCrescent) {
-    eyeBlinkGrp.add(new THREE.Mesh(G.eyesIrisCrescent, irisLowerMat));
+    eyeGazeGrp.add(new THREE.Mesh(G.eyesIrisCrescent, irisLowerMat));
   }
+  eyeBlinkGrp.add(new THREE.Mesh(G.eyesSclera, scleraMat), eyeGazeGrp);
   head.add(eyeBlinkGrp);
 
   // Authentic Joseon Headwear (scaled seamlessly to sleeker anime head!)
@@ -665,7 +685,11 @@ export function createJoseonCharacter(cfg) {
     chestPivot,
     neckPivot,
     head,
+    mouth,
     eyeBlinkGrp,
+    eyeGazeGrp,
+    leftBrowPivot,
+    rightBrowPivot,
     norigaePivot,
     goreumPivot,
     hairTail,
@@ -731,7 +755,11 @@ export function createJoseonCharacter(cfg) {
     chestPivot,
     neckPivot,
     head,
+    mouth,
     eyeBlinkGrp,
+    eyeGazeGrp,
+    leftBrowPivot,
+    rightBrowPivot,
     norigaePivot,
     goreumPivot,
     hairTail,
@@ -768,8 +796,75 @@ export function createJoseonCharacter(cfg) {
     _clothPhase: clothPhase,
     hipBaseY: hipY,
     blinkTimer: 1.8 + Math.random() * 3.6,
-    blinkProg: 0
+    blinkProg: 0,
+    expressionMood: 'calm'
   };
+}
+
+// Live 3D Anime Facial Expression Morphing ('calm' | 'combat' | 'wince' | 'joy' | 'awe') + Eye Gaze Tracking!
+export function setCharacterExpression(rig, mood = 'calm', gazeX = 0, gazeY = 0) {
+  if (!rig) return;
+  const targetMood = mood === 'combat' || mood === 'wince' || mood === 'joy' || mood === 'awe' ? mood : 'calm';
+  rig.expressionMood = targetMood;
+
+  if (rig.leftBrowPivot && rig.rightBrowPivot) {
+    if (targetMood === 'combat') {
+      rig.leftBrowPivot.rotation.z = -0.34;
+      rig.rightBrowPivot.rotation.z = 0.34;
+      rig.leftBrowPivot.position.y = 0.056;
+      rig.rightBrowPivot.position.y = 0.056;
+    } else if (targetMood === 'wince') {
+      rig.leftBrowPivot.rotation.z = 0.36;
+      rig.rightBrowPivot.rotation.z = -0.36;
+      rig.leftBrowPivot.position.y = 0.054;
+      rig.rightBrowPivot.position.y = 0.054;
+    } else if (targetMood === 'joy') {
+      rig.leftBrowPivot.rotation.z = 0.16;
+      rig.rightBrowPivot.rotation.z = -0.16;
+      rig.leftBrowPivot.position.y = 0.072;
+      rig.rightBrowPivot.position.y = 0.072;
+    } else if (targetMood === 'awe') {
+      rig.leftBrowPivot.rotation.z = 0.22;
+      rig.rightBrowPivot.rotation.z = -0.22;
+      rig.leftBrowPivot.position.y = 0.076;
+      rig.rightBrowPivot.position.y = 0.076;
+    } else {
+      rig.leftBrowPivot.rotation.z = 0.04;
+      rig.rightBrowPivot.rotation.z = -0.04;
+      rig.leftBrowPivot.position.y = 0.064;
+      rig.rightBrowPivot.position.y = 0.064;
+    }
+  }
+
+  if (rig.mouth) {
+    if (targetMood === 'combat') {
+      rig.mouth.rotation.z = Math.PI * 0.14;
+      rig.mouth.scale.set(1.15, 0.85, 1.0);
+      rig.mouth.position.y = -0.082;
+    } else if (targetMood === 'wince') {
+      rig.mouth.rotation.z = Math.PI * 0.18;
+      rig.mouth.scale.set(1.22, 1.18, 1.0);
+      rig.mouth.position.y = -0.084;
+    } else if (targetMood === 'joy') {
+      rig.mouth.rotation.z = Math.PI * 1.16;
+      rig.mouth.scale.set(1.36, 1.24, 1.0);
+      rig.mouth.position.y = -0.075;
+    } else if (targetMood === 'awe') {
+      rig.mouth.rotation.z = Math.PI * 1.14;
+      rig.mouth.scale.set(0.92, 1.65, 1.0);
+      rig.mouth.position.y = -0.080;
+    } else {
+      rig.mouth.rotation.z = Math.PI * 1.14;
+      rig.mouth.scale.set(1.0, 1.0, 1.0);
+      rig.mouth.position.y = -0.078;
+    }
+  }
+
+  if (rig.eyeGazeGrp) {
+    const gx = Math.max(-1, Math.min(1, gazeX || 0));
+    const gy = Math.max(-1, Math.min(1, gazeY || 0));
+    rig.eyeGazeGrp.position.set(gx * 0.012, gy * 0.006, 0);
+  }
 }
 
 // Smooth natural periodic anime eye-blinking (quick close, silky open every 3–5.5s!)

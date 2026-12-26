@@ -1,19 +1,29 @@
 import * as THREE from 'three';
+import { playSfx } from '../core/audio.js';
 import { WEATHER_TYPES } from '../core/constants.js';
-import { effectsGroup, scene } from '../core/scene.js';
+import { effectsGroup, scene, setStormLightning } from '../core/scene.js';
 import { state } from '../core/state.js';
+import { getGroundHeight } from './topography.js';
 
 let rainLines = null;
 let rainPos = null;
-let maplePoints = null;
-let maplePos = null;
-let ashPoints = null;
-let ashPos = null;
+let rainSplashInst = null;
+let splashData = [];
+let mapleInst = null;
+let mapleData = [];
+let ashInst = null;
+let ashData = [];
 let weatherTimer = 55;
+let lightningCooldown = 9.0;
+let lightningPulse = 0;
+let lightningSecondStrike = 0;
+
+const _wDummy = new THREE.Object3D();
 
 const RAIN_COUNT = 260;
-const LEAF_COUNT = 140;
-const ASH_COUNT = 150;
+const SPLASH_COUNT = 56;
+const LEAF_COUNT = 120;
+const ASH_COUNT = 130;
 const BLEND_DURATION = 3.5;
 
 // Continuous cross-fade weather weights so rain, autumn leaves, ashstorm, fog & wetness blend smoothly
@@ -33,6 +43,17 @@ export function getWeatherBlend() {
     ashstorm: weatherWeights.ashstorm,
     rainWetness
   };
+}
+
+export function triggerStormLightning(strength = 1.0) {
+  lightningPulse = Math.max(lightningPulse, Math.min(1.2, strength));
+  lightningSecondStrike = 0.24;
+  setStormLightning(lightningPulse);
+  playSfx('thunder');
+}
+
+export function getLightningLevel() {
+  return lightningPulse;
 }
 
 export function stepWeatherWeights(dt, targetWeather = state.weather) {
@@ -61,6 +82,36 @@ export function stepWeatherWeights(dt, targetWeather = state.weather) {
   return getWeatherBlend();
 }
 
+function buildMapleLeafGeo() {
+  // Sculpted 3-lobed autumn Korean Danpung maple leaf card
+  const s = new THREE.Shape();
+  s.moveTo(0, -0.14);
+  s.lineTo(0.05, -0.04);
+  s.lineTo(0.16, -0.02);
+  s.lineTo(0.08, 0.05);
+  s.lineTo(0.13, 0.14);
+  s.lineTo(0.03, 0.10);
+  s.lineTo(0, 0.19);
+  s.lineTo(-0.03, 0.10);
+  s.lineTo(-0.13, 0.14);
+  s.lineTo(-0.08, 0.05);
+  s.lineTo(-0.16, -0.02);
+  s.lineTo(-0.05, -0.04);
+  s.closePath();
+  return new THREE.ShapeGeometry(s, 1);
+}
+
+function buildAshFlakeGeo() {
+  // Tapered glowing cinder flake diamond
+  const s = new THREE.Shape();
+  s.moveTo(0, -0.11);
+  s.lineTo(0.055, 0);
+  s.lineTo(0, 0.12);
+  s.lineTo(-0.055, 0);
+  s.closePath();
+  return new THREE.ShapeGeometry(s, 1);
+}
+
 export function buildWeatherSystem() {
   // 1. Slanted Mountain Rain Streaks (LineSegments around player)
   const rGeo = new THREE.BufferGeometry();
@@ -72,8 +123,8 @@ export function buildWeatherSystem() {
     rainPos[i * 6] = x;
     rainPos[i * 6 + 1] = y;
     rainPos[i * 6 + 2] = z;
-    rainPos[i * 6 + 3] = x - 0.14;
-    rainPos[i * 6 + 4] = y - 0.95;
+    rainPos[i * 6 + 3] = x - 0.16;
+    rainPos[i * 6 + 4] = y - 1.05;
     rainPos[i * 6 + 5] = z;
   }
   rGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
@@ -84,37 +135,88 @@ export function buildWeatherSystem() {
   rainLines.visible = false;
   effectsGroup.add(rainLines);
 
-  // 2. Drifting Crimson Autumn Maple Leaves (independent pool for seamless cross-fades)
-  const mGeo = new THREE.BufferGeometry();
-  maplePos = new Float32Array(LEAF_COUNT * 3);
-  for (let i = 0; i < LEAF_COUNT; i++) {
-    maplePos[i * 3] = (Math.random() - 0.5) * 48;
-    maplePos[i * 3 + 1] = 1 + Math.random() * 14;
-    maplePos[i * 3 + 2] = (Math.random() - 0.5) * 48;
+  // 1b. Instanced Ground Rain Splash Rings pattering on Miryang cobblestones & earth
+  const splashGeo = new THREE.RingGeometry(0.11, 0.18, 12);
+  splashGeo.rotateX(-Math.PI / 2);
+  const splashMat = new THREE.MeshBasicMaterial({
+    color: 0xd8eefc,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  rainSplashInst = new THREE.InstancedMesh(splashGeo, splashMat, SPLASH_COUNT);
+  rainSplashInst.frustumCulled = false;
+  rainSplashInst.visible = false;
+  splashData = [];
+  for (let i = 0; i < SPLASH_COUNT; i++) {
+    splashData.push({
+      ox: (Math.random() - 0.5) * 28,
+      oz: (Math.random() - 0.5) * 28,
+      age: Math.random(),
+      speed: 2.2 + Math.random() * 1.4
+    });
   }
-  mGeo.setAttribute('position', new THREE.BufferAttribute(maplePos, 3));
-  maplePoints = new THREE.Points(
-    mGeo,
-    new THREE.PointsMaterial({ color: 0xd9452b, size: 0.32, transparent: true, opacity: 0.0, depthWrite: false })
-  );
-  maplePoints.visible = false;
-  effectsGroup.add(maplePoints);
+  effectsGroup.add(rainSplashInst);
 
-  // 3. Swirling Rising Ashfall Storm Embers (independent pool so Autumn <-> Ashstorm fades without popping!)
-  const aGeo = new THREE.BufferGeometry();
-  ashPos = new Float32Array(ASH_COUNT * 3);
-  for (let i = 0; i < ASH_COUNT; i++) {
-    ashPos[i * 3] = (Math.random() - 0.5) * 48;
-    ashPos[i * 3 + 1] = 0.5 + Math.random() * 15;
-    ashPos[i * 3 + 2] = (Math.random() - 0.5) * 48;
+  // 2. Instanced Tumbling 3D Korean Autumn Danpung Maple Leaves (Crimson, Vermilion & Gold!)
+  const leafGeo = buildMapleLeafGeo();
+  const leafMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.0,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  mapleInst = new THREE.InstancedMesh(leafGeo, leafMat, LEAF_COUNT);
+  mapleInst.frustumCulled = false;
+  mapleInst.visible = false;
+  const leafColors = [new THREE.Color(0xd93829), new THREE.Color(0xf2642a), new THREE.Color(0xf4a836), new THREE.Color(0xb82420)];
+  mapleData = [];
+  for (let i = 0; i < LEAF_COUNT; i++) {
+    mapleData.push({
+      x: (Math.random() - 0.5) * 46,
+      y: 1 + Math.random() * 14,
+      z: (Math.random() - 0.5) * 46,
+      rx: Math.random() * 6,
+      ry: Math.random() * 6,
+      rz: Math.random() * 6,
+      spin: 1.4 + Math.random() * 2.2,
+      sc: 0.85 + Math.random() * 0.65
+    });
+    mapleInst.setColorAt(i, leafColors[i % leafColors.length]);
   }
-  aGeo.setAttribute('position', new THREE.BufferAttribute(ashPos, 3));
-  ashPoints = new THREE.Points(
-    aGeo,
-    new THREE.PointsMaterial({ color: 0xff6a33, size: 0.22, transparent: true, opacity: 0.0, depthWrite: false })
-  );
-  ashPoints.visible = false;
-  effectsGroup.add(ashPoints);
+  if (mapleInst.instanceColor) mapleInst.instanceColor.needsUpdate = true;
+  effectsGroup.add(mapleInst);
+
+  // 3. Instanced Swirling Glowing Tapered Ashfall Storm Embers & Flakes
+  const ashGeo = buildAshFlakeGeo();
+  const ashMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  ashInst = new THREE.InstancedMesh(ashGeo, ashMat, ASH_COUNT);
+  ashInst.frustumCulled = false;
+  ashInst.visible = false;
+  const ashColors = [new THREE.Color(0xff6a33), new THREE.Color(0xffa43d), new THREE.Color(0xfbbf24), new THREE.Color(0xd1d5db)];
+  ashData = [];
+  for (let i = 0; i < ASH_COUNT; i++) {
+    ashData.push({
+      x: (Math.random() - 0.5) * 46,
+      y: 0.5 + Math.random() * 15,
+      z: (Math.random() - 0.5) * 46,
+      rx: Math.random() * 6,
+      ry: Math.random() * 6,
+      sc: 0.75 + Math.random() * 0.85
+    });
+    ashInst.setColorAt(i, ashColors[i % ashColors.length]);
+  }
+  if (ashInst.instanceColor) ashInst.instanceColor.needsUpdate = true;
+  effectsGroup.add(ashInst);
 }
 
 export function setWeatherMode(mode) {
@@ -125,12 +227,17 @@ export function setWeatherMode(mode) {
 }
 
 export function updateWeather(dt, timeSec) {
-  if (!rainLines || !maplePoints || !ashPoints) return;
+  if (!rainLines || !mapleInst || !ashInst) return;
 
   if (state.activeDungeon) {
     rainLines.visible = false;
-    maplePoints.visible = false;
-    ashPoints.visible = false;
+    if (rainSplashInst) rainSplashInst.visible = false;
+    mapleInst.visible = false;
+    ashInst.visible = false;
+    if (lightningPulse > 0) {
+      lightningPulse = 0;
+      setStormLightning(0);
+    }
     return;
   }
 
@@ -166,54 +273,113 @@ export function updateWeather(dt, timeSec) {
     scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, targetDensity, Math.min(1, dt * 1.4));
   }
 
-  // 1. Mountain Rain cross-fade
+  // Dynamic Storm Lightning Double-Flicker & Thunder during heavy Rain or Ashstorm!
+  const stormIntensity = Math.max(weatherWeights.rain, weatherWeights.ashstorm * 0.85);
+  if (stormIntensity > 0.55 && !lowQual && state.started) {
+    lightningCooldown -= dt;
+    if (lightningCooldown <= 0) {
+      lightningCooldown = 11 + Math.random() * 14;
+      triggerStormLightning(0.82 + Math.random() * 0.3);
+    }
+  }
+  if (lightningSecondStrike > 0) {
+    lightningSecondStrike -= dt;
+    if (lightningSecondStrike <= 0) {
+      lightningPulse = Math.max(lightningPulse, 0.72);
+    }
+  }
+  if (lightningPulse > 0.001) {
+    lightningPulse = Math.max(0, lightningPulse - dt * 3.8);
+    setStormLightning(lightningPulse);
+  }
+
+  // 1. Mountain Rain cross-fade + Ground Rain Splash Rings
   const rainVis = weatherWeights.rain > 0.02 && !lowQual;
   rainLines.visible = rainVis;
+  if (rainSplashInst) rainSplashInst.visible = rainVis;
   if (rainVis) {
-    rainLines.material.opacity = 0.48 * weatherWeights.rain;
+    rainLines.material.opacity = 0.52 * weatherWeights.rain;
     rainLines.position.set(p.x, 0, p.z);
     for (let i = 0; i < RAIN_COUNT; i++) {
       let y = rainPos[i * 6 + 1] - dt * 26;
       if (y < 0.2) y = 18 + Math.random() * 4;
       rainPos[i * 6 + 1] = y;
-      rainPos[i * 6 + 4] = y - 0.95;
+      rainPos[i * 6 + 4] = y - 1.05;
     }
     rainLines.geometry.attributes.position.needsUpdate = true;
-  }
 
-  // 2. Autumn Crimson Maples cross-fade
-  const mapleVis = weatherWeights.autumn > 0.02 && !lowQual;
-  maplePoints.visible = mapleVis;
-  if (mapleVis) {
-    maplePoints.material.opacity = 0.85 * weatherWeights.autumn;
-    maplePoints.position.set(p.x, 0, p.z);
-    for (let i = 0; i < LEAF_COUNT; i++) {
-      const idx = i * 3;
-      maplePos[idx] += Math.sin(timeSec * 1.3 + i) * 1.2 * dt;
-      maplePos[idx + 1] -= (1.5 + (i % 3) * 0.35) * dt;
-      maplePos[idx + 2] += Math.cos(timeSec + i) * 0.9 * dt;
-      if (maplePos[idx + 1] < 0.3) {
-        maplePos[idx + 1] = 13 + Math.random() * 3;
-        maplePos[idx] = (Math.random() - 0.5) * 46;
-        maplePos[idx + 2] = (Math.random() - 0.5) * 46;
+    if (rainSplashInst) {
+      rainSplashInst.material.opacity = 0.42 * weatherWeights.rain;
+      for (let i = 0; i < SPLASH_COUNT; i++) {
+        const sp = splashData[i];
+        sp.age += dt * sp.speed;
+        if (sp.age >= 1.0) {
+          sp.age = 0;
+          sp.ox = (Math.random() - 0.5) * 28;
+          sp.oz = (Math.random() - 0.5) * 28;
+        }
+        const wx = p.x + sp.ox;
+        const wz = p.z + sp.oz;
+        const wy = getGroundHeight(wx, wz) + 0.08;
+        const sc = 0.35 + sp.age * 1.45;
+        _wDummy.position.set(wx, wy, wz);
+        _wDummy.rotation.set(0, 0, 0);
+        _wDummy.scale.set(sc, 1, sc);
+        _wDummy.updateMatrix();
+        rainSplashInst.setMatrixAt(i, _wDummy.matrix);
       }
+      rainSplashInst.instanceMatrix.needsUpdate = true;
     }
-    maplePoints.geometry.attributes.position.needsUpdate = true;
   }
 
-  // 3. Swirling Ashfall Storm Embers cross-fade
-  const ashVis = weatherWeights.ashstorm > 0.02 && !lowQual;
-  ashPoints.visible = ashVis;
-  if (ashVis) {
-    ashPoints.material.opacity = 0.88 * weatherWeights.ashstorm;
-    ashPoints.position.set(p.x, 0, p.z);
-    for (let i = 0; i < ASH_COUNT; i++) {
-      const idx = i * 3;
-      ashPos[idx] += (Math.sin(timeSec + i) * 1.4 + 2.6) * dt;
-      ashPos[idx + 1] += (1.2 + (i % 4) * 0.4) * dt;
-      if (ashPos[idx + 1] > 16) ashPos[idx + 1] = 0.5;
-      if (ashPos[idx] > 24) ashPos[idx] = -24;
+  // 2. Tumbling 3D Autumn Danpung Maple Leaves cross-fade
+  const mapleVis = weatherWeights.autumn > 0.02 && !lowQual;
+  mapleInst.visible = mapleVis;
+  if (mapleVis) {
+    mapleInst.material.opacity = 0.92 * weatherWeights.autumn;
+    mapleInst.position.set(p.x, 0, p.z);
+    for (let i = 0; i < LEAF_COUNT; i++) {
+      const m = mapleData[i];
+      m.x += Math.sin(timeSec * 1.35 + i) * 1.35 * dt;
+      m.y -= (1.35 + (i % 3) * 0.32) * dt;
+      m.z += Math.cos(timeSec * 1.05 + i) * 1.05 * dt;
+      m.rx += m.spin * dt;
+      m.ry += m.spin * 0.72 * dt;
+      m.rz += Math.sin(timeSec * 2.1 + i) * 1.4 * dt;
+      if (m.y < 0.25) {
+        m.y = 13 + Math.random() * 3;
+        m.x = (Math.random() - 0.5) * 46;
+        m.z = (Math.random() - 0.5) * 46;
+      }
+      _wDummy.position.set(m.x, m.y, m.z);
+      _wDummy.rotation.set(m.rx, m.ry, m.rz);
+      _wDummy.scale.setScalar(m.sc);
+      _wDummy.updateMatrix();
+      mapleInst.setMatrixAt(i, _wDummy.matrix);
     }
-    ashPoints.geometry.attributes.position.needsUpdate = true;
+    mapleInst.instanceMatrix.needsUpdate = true;
+  }
+
+  // 3. Swirling Glowing Tapered Ashfall Storm Flakes cross-fade
+  const ashVis = weatherWeights.ashstorm > 0.02 && !lowQual;
+  ashInst.visible = ashVis;
+  if (ashVis) {
+    ashInst.material.opacity = 0.90 * weatherWeights.ashstorm;
+    ashInst.position.set(p.x, 0, p.z);
+    for (let i = 0; i < ASH_COUNT; i++) {
+      const a = ashData[i];
+      a.x += (Math.sin(timeSec + i) * 1.4 + 2.7) * dt;
+      a.y += (1.25 + (i % 4) * 0.42) * dt;
+      a.rx += 2.2 * dt;
+      a.ry += 1.8 * dt;
+      if (a.y > 16) a.y = 0.4;
+      if (a.x > 24) a.x = -24;
+      _wDummy.position.set(a.x, a.y, a.z);
+      _wDummy.rotation.set(a.rx, a.ry, 0.35);
+      _wDummy.scale.setScalar(a.sc);
+      _wDummy.updateMatrix();
+      ashInst.setMatrixAt(i, _wDummy.matrix);
+    }
+    ashInst.instanceMatrix.needsUpdate = true;
   }
 }

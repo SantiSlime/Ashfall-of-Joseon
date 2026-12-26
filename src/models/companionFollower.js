@@ -4,7 +4,7 @@ import { getFollowingCompanionId as getStateFollowingId, isCompanionFollowerEnab
 import { spawnBurstVfx, spawnSlashVfx } from '../combat/vfx.js';
 import { resolveWorldCollision } from '../world/collision.js';
 import { getTerrainHeight } from '../world/topography.js';
-import { createJoseonCharacter, updateCharacterBlink } from './characterBuilder.js';
+import { createJoseonCharacter, setCharacterExpression, updateCharacterBlink } from './characterBuilder.js';
 
 const COMPANION_SPECS = {
   seoyeon: {
@@ -282,6 +282,7 @@ export function updateCompanionFollower(dt, enemies, onSkirmishHit) {
   if (rig.leftForearm) rig.leftForearm.rotation.x = lerp(rig.leftForearm.rotation.x, -0.3, smooth);
 
   updateCharacterBlink(rig, dt);
+  setCharacterExpression(rig, follower.atkAnim > 0 ? 'awe' : targetEnemy ? 'combat' : 'calm', 0, 0);
   updateRigClothAndSprings(rig, dt, {
     speed: normSpd * 0.95,
     swirl: follower.atkAnim > 0 ? 0.8 : 0,

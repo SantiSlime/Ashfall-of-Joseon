@@ -240,13 +240,13 @@ async function runSmokeCheck() {
 
     await cdp.eval(`document.querySelector('#photo-filter-pills [data-filter="golden"]')?.click()`);
     await new Promise((r) => setTimeout(r, 120));
-    const goldenFilter = await cdp.eval(`document.getElementById('game-canvas').style.filter`);
-    assert.ok(goldenFilter.includes('sepia'), `Golden filter should apply sepia CSS filter (got: ${goldenFilter})`);
+    const goldenFilter = await cdp.eval(`document.getElementById('game-canvas').dataset.photoFilter`);
+    assert.equal(goldenFilter, 'golden', `Golden filter should activate GPU/CSS golden grade (got: ${goldenFilter})`);
 
     await cdp.eval(`document.querySelector('#photo-filter-pills [data-filter="sumukhwa"]')?.click()`);
     await new Promise((r) => setTimeout(r, 120));
-    const inkFilter = await cdp.eval(`document.getElementById('game-canvas').style.filter`);
-    assert.ok(inkFilter.includes('grayscale'), `Sumukhwa filter should apply grayscale CSS filter (got: ${inkFilter})`);
+    const inkFilter = await cdp.eval(`document.getElementById('game-canvas').dataset.photoFilter`);
+    assert.equal(inkFilter, 'sumukhwa', `Sumukhwa filter should activate GPU/CSS ink grade (got: ${inkFilter})`);
 
     await cdp.eval(`document.getElementById('btn-photo-hide-ui')?.click()`);
     await new Promise((r) => setTimeout(r, 120));
@@ -260,9 +260,9 @@ async function runSmokeCheck() {
     await cdp.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'p', bubbles: true }))`);
     await new Promise((r) => setTimeout(r, 200));
     const exitedCleanly = await cdp.eval(
-      `getComputedStyle(document.getElementById('photo-studio-bar')).display === 'none' && getComputedStyle(document.getElementById('hud-layer')).display !== 'none' && document.getElementById('game-canvas').style.filter === ''`
+      `getComputedStyle(document.getElementById('photo-studio-bar')).display === 'none' && getComputedStyle(document.getElementById('hud-layer')).display !== 'none' && document.getElementById('game-canvas').dataset.photoFilter === 'natural' && document.getElementById('game-canvas').style.filter === ''`
     );
-    assert.equal(exitedCleanly, true, 'Exiting Photo Mode should restore HUD and clear canvas CSS filter');
+    assert.equal(exitedCleanly, true, 'Exiting Photo Mode should restore HUD and reset canvas photo grade cleanly');
 
     // 7. Verify 2-canvas invariant still holds after closing all modals & Photo Studio (including Daedong map cleanup!)
     const postCanvasIds = await cdp.eval(`Array.from(document.querySelectorAll('canvas')).map(c => c.id)`);

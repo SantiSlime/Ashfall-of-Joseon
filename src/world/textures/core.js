@@ -46,9 +46,16 @@ export function makeDataTex(rgbaBytes, w, h, repX, repY, isSrgb = false, clamp =
   return tex;
 }
 
-// Power-of-Two 256x256 Sobel height-to-tangent-space RGB normal map + roughness map DataTextures (zero extra DOM canvases!)
-export function buildNormalAndRoughness(cBump, repX, repY, strength = 2.6, minRough = 0.42, maxRough = 0.94) {
-  const nSize = 256;
+// Power-of-Two 256x256 (or 512x512 hiRes) Sobel height-to-tangent-space RGB normal map + roughness map DataTextures (zero extra DOM canvases!)
+export function buildNormalAndRoughness(
+  cBump,
+  repX,
+  repY,
+  strength = 2.6,
+  minRough = 0.42,
+  maxRough = 0.94,
+  nSize = 256
+) {
   if (scratchNorm.width !== nSize || scratchNorm.height !== nSize) {
     scratchNorm.width = nSize;
     scratchNorm.height = nSize;
@@ -90,7 +97,11 @@ export function buildNormalAndRoughness(cBump, repX, repY, strength = 2.6, minRo
       nd[idx + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
       nd[idx + 3] = 255;
 
-      const rv = Math.round((maxRough - c * (maxRough - minRough)) * 255);
+      // Deepen roughness inside mortar/crevices for crisp specular separation on ridges
+      const avgN = (tl + t + tr + l + r + bl + b + br) * 0.125;
+      const cavity = Math.max(0, avgN - c);
+      const rEff = Math.min(1.0, maxRough - c * (maxRough - minRough) + cavity * 0.25);
+      const rv = Math.round(rEff * 255);
       rd[idx] = rv;
       rd[idx + 1] = rv;
       rd[idx + 2] = rv;
@@ -135,9 +146,20 @@ export function makeCanvasPair(size, drawFn, repX = 1, repY = 1, pbrOpts = null)
   drawFn(gCol, gBump, size);
 
   const colBytes = new Uint8Array(gCol.getImageData(0, 0, size, size).data);
+  if (pbrOpts?.cavityAo) {
+    const hSrc = gBump.getImageData(0, 0, size, size).data;
+    for (let i = 0; i < colBytes.length; i += 4) {
+      const hVal = hSrc[i] / 255;
+      // Subtle ambient occlusion darkening in recessed mortar joints, roof troughs & armor seams
+      const ao = 0.78 + Math.min(1, hVal * 1.12) * 0.22;
+      colBytes[i] = Math.round(colBytes[i] * ao);
+      colBytes[i + 1] = Math.round(colBytes[i + 1] * ao);
+      colBytes[i + 2] = Math.round(colBytes[i + 2] * ao);
+    }
+  }
   const map = makeDataTex(colBytes, size, size, repX, repY, true, false);
 
-  // Downsample bump to Power-of-Two 256x256 DataTexture (saves 75% VRAM while keeping crisp relief)
+  // Downsample bump to Power-of-Two 256x256 DataTexture (saves VRAM while keeping crisp relief)
   const bSize = Math.min(256, size);
   if (scratchNorm.width !== bSize || scratchNorm.height !== bSize) {
     scratchNorm.width = bSize;
@@ -149,31 +171,47 @@ export function makeCanvasPair(size, drawFn, repX = 1, repY = 1, pbrOpts = null)
   const bumpBytes = new Uint8Array(gbSmall.getImageData(0, 0, bSize, bSize).data);
   const bumpMap = makeDataTex(bumpBytes, bSize, bSize, repX, repY, false, false);
 
+  const normSize = pbrOpts?.hiRes && size >= 512 ? 512 : 256;
   const extra = pbrOpts
-    ? buildNormalAndRoughness(scratchBump, repX, repY, pbrOpts.strength ?? 2.6, pbrOpts.minR ?? 0.42, pbrOpts.maxR ?? 0.94)
+    ? buildNormalAndRoughness(
+        scratchBump,
+        repX,
+        repY,
+        pbrOpts.strength ?? 2.6,
+        pbrOpts.minR ?? 0.42,
+        pbrOpts.maxR ?? 0.94,
+        normSize
+      )
     : {};
 
   return { map, bumpMap, ...extra };
 }
 
-export function makeGlowSpriteTex() {
+export function makeAlphaSpriteTex(size, drawFn, isSrgb = true, clamp = true) {
   if (!HAS_DOM) {
-    return makeDataTex(new Uint8Array([255, 255, 255, 255]), 1, 1, 1, 1, true, true);
+    return makeDataTex(new Uint8Array([255, 255, 255, 255]), 1, 1, 1, 1, isSrgb, clamp);
   }
-  const s = 128;
-  scratchNorm.width = s;
-  scratchNorm.height = s;
+  if (scratchNorm.width !== size || scratchNorm.height !== size) {
+    scratchNorm.width = size;
+    scratchNorm.height = size;
+  }
   const g = scratchNorm.getContext('2d', { willReadFrequently: true });
-  g.clearRect(0, 0, s, s);
-  const gr = g.createRadialGradient(64, 64, 3, 64, 64, 62);
-  gr.addColorStop(0, 'rgba(255,255,255,1)');
-  gr.addColorStop(0.24, 'rgba(255,244,214,0.78)');
-  gr.addColorStop(0.55, 'rgba(255,205,140,0.24)');
-  gr.addColorStop(1, 'rgba(255,175,95,0)');
-  g.fillStyle = gr;
-  g.fillRect(0, 0, s, s);
-  const bytes = new Uint8Array(g.getImageData(0, 0, s, s).data);
-  return makeDataTex(bytes, s, s, 1, 1, true, true);
+  g.clearRect(0, 0, size, size);
+  drawFn(g, size);
+  const bytes = new Uint8Array(g.getImageData(0, 0, size, size).data);
+  return makeDataTex(bytes, size, size, 1, 1, isSrgb, clamp);
+}
+
+export function makeGlowSpriteTex() {
+  return makeAlphaSpriteTex(128, (g, s) => {
+    const gr = g.createRadialGradient(64, 64, 3, 64, 64, 62);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.24, 'rgba(255,244,214,0.78)');
+    gr.addColorStop(0.55, 'rgba(255,205,140,0.24)');
+    gr.addColorStop(1, 'rgba(255,175,95,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, s, s);
+  });
 }
 
 

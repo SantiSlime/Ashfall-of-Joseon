@@ -1,18 +1,23 @@
 import * as THREE from 'three';
 import { CLOTH_VERTEX_GLSL, clothGlobalUniforms } from './clothPhysics.js';
 
-// Global shared anime lighting state updated each frame from scene.js so rim lights & shadow bounce match Time-of-Day!
+// Global shared anime lighting state updated each frame from scene.js so rim lights, shadow bounce & rain sheen match Time-of-Day & Weather!
 export const animeLightUniforms = {
   uAnimeSunDir: { value: new THREE.Vector3(0.4, 0.75, -0.35).normalize() },
   uAnimeRimTint: { value: new THREE.Color(0xfff1cc) },
-  uAnimeShadowTint: { value: new THREE.Color(0x4b5c8a) }
+  uAnimeShadowTint: { value: new THREE.Color(0x4b5c8a) },
+  uRainWetness: { value: 0.0 }
 };
+
+export function setAnimeRainWetness(wetness = 0) {
+  animeLightUniforms.uRainWetness.value = Math.max(0, Math.min(1, Number(wetness) || 0));
+}
 
 /**
  * Enhances any MeshStandardMaterial / MeshPhysicalMaterial with a Genshin/Demon Slayer/Ghibli-inspired
  * 3D Anime cel-shading response: crisp painterly 3-band tonal stepping, cool periwinkle shadow fill,
- * warm sunlit sky bounce, optional glossy anime hair/silk angel-ring sheen, and directional backlit
- * Fresnel rim-lighting while keeping full PBR maps, shadows, and fog.
+ * warm sunlit sky bounce, view-coupled anisotropic Kajiya-Kay hair/silk sheen, dynamic rain wetness
+ * clearcoat, and directional backlit Fresnel rim-lighting while keeping full PBR maps, shadows, and fog.
  */
 export function applyAnimeStylize(mat, opts = {}) {
   if (!mat || mat.userData?._animeStylized) return mat;
@@ -24,7 +29,7 @@ export function applyAnimeStylize(mat, opts = {}) {
   const rimColorHex = opts.rimColor ?? null;
 
   mat.userData = { ...(mat.userData || {}), _animeStylized: true };
-  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_anime2v2';
+  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_anime2v3';
   mat.customProgramCacheKey = () => mat.userData._shaderKeyTag;
 
   const prevCompile = mat.onBeforeCompile;
@@ -36,6 +41,7 @@ export function applyAnimeStylize(mat, opts = {}) {
       ? { value: new THREE.Color(rimColorHex) }
       : animeLightUniforms.uAnimeRimTint;
     shader.uniforms.uAnimeShadowTint = animeLightUniforms.uAnimeShadowTint;
+    shader.uniforms.uRainWetness = animeLightUniforms.uRainWetness;
     shader.uniforms.uAnimeRimStrength = { value: rimStrength };
     shader.uniforms.uAnimeRimPower = { value: rimPower };
     shader.uniforms.uAnimeCelBlend = { value: celBlend };
@@ -47,6 +53,7 @@ export function applyAnimeStylize(mat, opts = {}) {
       uniform vec3 uAnimeSunDir;
       uniform vec3 uAnimeRimTint;
       uniform vec3 uAnimeShadowTint;
+      uniform float uRainWetness;
       uniform float uAnimeRimStrength;
       uniform float uAnimeRimPower;
       uniform float uAnimeCelBlend;
@@ -55,8 +62,8 @@ export function applyAnimeStylize(mat, opts = {}) {
       ` + shader.fragmentShader;
 
     // Inject crisp painterly 3-band anime cel shading, luminous periwinkle shadow lift,
-    // warm/cool environmental bounce, twin-band anime metallic sheen, angel-ring hair gloss,
-    // and sun-aligned Fresnel rim light (all derivative-smoothed via fwidth() against camera shimmer)
+    // warm/cool environmental bounce, twin-band anime metallic sheen, view-coupled anisotropic
+    // Kajiya-Kay hair/silk angel-ring gloss, rain wetness clearcoat, and sun-aligned Fresnel rim light
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
       `
@@ -96,13 +103,28 @@ export function applyAnimeStylize(mat, opts = {}) {
           reflectedLight.directSpecular += metalSpec * (primaryBand * 0.68 + secondaryRing * 0.22) * smoothScale;
         }
 
-        // Glossy anime angel-ring specular band for hair crowns & silk robes (derivative-smoothed against specular sparkle)
+        // View-Coupled Anisotropic Kajiya-Kay Hair & Hanbok Silk Brocade Sheen (shifts naturally as camera orbits!)
         if (uAnimeHairSheen > 0.01) {
-          vec3 halfV = normalize(animeV + vec3(0.18, 0.88, 0.28));
-          float ringDot = abs(dot(animeN, halfV) - 0.84);
-          float ringFW = clamp(fwidth(ringDot) * 1.25, 0.004, 0.09);
-          float angelRing = (1.0 - smoothstep(0.025 - ringFW, 0.095 + ringFW, ringDot)) * smoothstep(0.15, 0.65, animeN.y + 0.35);
-          reflectedLight.directSpecular += mix(vec3(1.0, 0.96, 0.92), uAnimeRimTint, 0.45) * angelRing * uAnimeHairSheen;
+          vec3 sunViewHalf = normalize(animeV + normalize(vec3(0.16, 0.86, 0.28) + uAnimeSunDir * 0.22));
+          vec3 strandT = normalize(cross(animeN, vec3(1.0, 0.08, 0.14)));
+          float tDotH = dot(strandT, sunViewHalf);
+          float anisoSin = sqrt(max(0.0, 1.0 - tDotH * tDotH));
+          float primarySilk = pow(anisoSin, 18.0);
+          float secondaryShift = pow(clamp(1.0 - abs(tDotH - 0.22), 0.0, 1.0), 14.0);
+          float sFW = clamp(fwidth(primarySilk) * 1.2, 0.01, 0.18);
+          float bandSilk = smoothstep(0.38 - sFW, 0.72 + sFW, primarySilk) + secondaryShift * 0.35;
+          float crownMask = smoothstep(-0.15, 0.65, animeN.y + 0.30);
+          vec3 silkTint = mix(vec3(1.0, 0.96, 0.92), uAnimeRimTint, 0.42);
+          reflectedLight.directSpecular += silkTint * bandSilk * crownMask * uAnimeHairSheen * 0.85;
+        }
+
+        // Dynamic Mountain Rain Wetness: darkens porous fabrics/wood & adds glossy rain clearcoat specular on top faces!
+        if (uRainWetness > 0.02) {
+          float topWet = clamp(animeN.y * 0.65 + 0.45, 0.0, 1.0) * uRainWetness;
+          reflectedLight.directDiffuse *= (1.0 - topWet * 0.14);
+          vec3 wetHalf = normalize(animeV + normalize(vec3(0.12, 0.94, 0.22)));
+          float wetSpec = pow(max(dot(animeN, wetHalf), 0.0), 42.0);
+          reflectedLight.directSpecular += mix(vec3(0.84, 0.92, 1.0), uAnimeRimTint, 0.35) * wetSpec * topWet * 0.42;
         }
 
         // Crisp backlit anime Fresnel rim highlight (derivative-smoothed to eliminate jagged grazing edges)

@@ -1,4 +1,4 @@
-import { fillRoundRect, makeCanvasPair, makeGlowSpriteTex, makeRng } from './core.js';
+import { fillRoundRect, makeAlphaSpriteTex, makeCanvasPair, makeGlowSpriteTex, makeRng } from './core.js';
 
 export function buildOrganicTextures() {
   // 9. Woven Joseon Silk & Ramie Hanbok Cloth with Gureum-mun Cloud & Lotus Brocade Damask
@@ -386,6 +386,216 @@ export function buildOrganicTextures() {
 
   const glowSpriteTex = makeGlowSpriteTex();
 
+  // 22. Painted Botanical Korean Red Pine Needle Fan Card (alpha-cutout silhouette for airy hero canopies)
+  const leafCardPine = makeAlphaSpriteTex(256, (g, s) => {
+    const rng = makeRng(2201);
+    const cx = s * 0.5;
+    const cy = s * 0.54;
+    // Clustered needle fans radiating from 5 sub-twigs
+    const hubs = [
+      [cx, cy, 62],
+      [cx - 48, cy - 18, 48],
+      [cx + 50, cy - 16, 48],
+      [cx - 26, cy - 52, 44],
+      [cx + 30, cy - 48, 44],
+      [cx, cy + 28, 42]
+    ];
+    for (const [hx, hy, rad] of hubs) {
+      for (let i = 0; i < 42; i++) {
+        const a = (i / 42) * Math.PI * 2 + (rng() - 0.5) * 0.16;
+        const len = rad * (0.68 + rng() * 0.42);
+        const shade = Math.round(rng() * 34);
+        g.strokeStyle = `rgba(${34 + shade}, ${76 + shade}, ${44 + Math.round(shade * 0.6)}, 0.96)`;
+        g.lineWidth = 2.6 + rng() * 1.8;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(hx, hy);
+        g.lineTo(hx + Math.cos(a) * len, hy + Math.sin(a) * len);
+        g.stroke();
+      }
+      // Sunlit tip highlights on upper needles
+      for (let i = 0; i < 16; i++) {
+        const a = -Math.PI * 0.9 + rng() * Math.PI * 0.8;
+        const len = rad * (0.55 + rng() * 0.35);
+        g.strokeStyle = 'rgba(112, 168, 86, 0.82)';
+        g.lineWidth = 2.0;
+        g.beginPath();
+        g.moveTo(hx + Math.cos(a) * len * 0.4, hy + Math.sin(a) * len * 0.4);
+        g.lineTo(hx + Math.cos(a) * len, hy + Math.sin(a) * len);
+        g.stroke();
+      }
+    }
+  });
+
+  // 23. Painted Joseon Cherry Blossom & Petal Cluster Card (alpha-cutout sakura sprays)
+  const leafCardBlossom = makeAlphaSpriteTex(256, (g, s) => {
+    const rng = makeRng(2301);
+    const drawSakura = (x, y, r, rot) => {
+      g.save();
+      g.translate(x, y);
+      g.rotate(rot);
+      for (let p = 0; p < 5; p++) {
+        const a = (p / 5) * Math.PI * 2;
+        g.save();
+        g.rotate(a);
+        const gr = g.createLinearGradient(0, 0, 0, -r);
+        gr.addColorStop(0, '#f38db0');
+        gr.addColorStop(0.55, '#fcc8dc');
+        gr.addColorStop(1, '#fff2f7');
+        g.fillStyle = gr;
+        g.beginPath();
+        g.moveTo(0, -r * 0.12);
+        g.quadraticCurveTo(-r * 0.42, -r * 0.55, -r * 0.14, -r);
+        g.lineTo(0, -r * 0.84);
+        g.lineTo(r * 0.14, -r);
+        g.quadraticCurveTo(r * 0.42, -r * 0.55, 0, -r * 0.12);
+        g.closePath();
+        g.fill();
+        g.restore();
+      }
+      g.fillStyle = '#e05784';
+      g.beginPath();
+      g.arc(0, 0, r * 0.16, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    };
+    // Soft pink blossom cloud core + crisp outer 5-petal flowers
+    for (let i = 0; i < 24; i++) {
+      const a = rng() * Math.PI * 2;
+      const dist = Math.sqrt(rng()) * 78;
+      const bx = s * 0.5 + Math.cos(a) * dist;
+      const by = s * 0.5 + Math.sin(a) * dist;
+      drawSakura(bx, by, 18 + rng() * 16, rng() * Math.PI * 2);
+    }
+  });
+
+  // 24. Painted Lanceolate Joseon Bamboo Frond Cluster Card
+  const leafCardBamboo = makeAlphaSpriteTex(256, (g, s) => {
+    const rng = makeRng(2401);
+    const cx = s * 0.5;
+    const cy = s * 0.56;
+    for (let i = 0; i < 34; i++) {
+      const a = (i / 34) * Math.PI * 2 + (rng() - 0.5) * 0.25;
+      const len = 58 + rng() * 48;
+      const w = 8 + rng() * 5;
+      const ox = cx + (rng() - 0.5) * 44;
+      const oy = cy + (rng() - 0.5) * 44;
+      g.save();
+      g.translate(ox, oy);
+      g.rotate(a);
+      const gr = g.createLinearGradient(0, 0, len, 0);
+      gr.addColorStop(0, '#2a5a32');
+      gr.addColorStop(0.55, '#4b8f4c');
+      gr.addColorStop(1, '#8cc866');
+      g.fillStyle = gr;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.quadraticCurveTo(len * 0.42, -w, len, 0);
+      g.quadraticCurveTo(len * 0.42, w, 0, 0);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+  });
+
+  // 25. Persistent Combat Ground Decal: Blue Dragon Celadon Frost Crystal Rune
+  const decalFrost = makeAlphaSpriteTex(256, (g, s) => {
+    const c = s * 0.5;
+    const gr = g.createRadialGradient(c, c, 6, c, c, c * 0.94);
+    gr.addColorStop(0, 'rgba(186, 255, 245, 0.85)');
+    gr.addColorStop(0.42, 'rgba(92, 224, 200, 0.48)');
+    gr.addColorStop(0.78, 'rgba(42, 130, 140, 0.16)');
+    gr.addColorStop(1, 'rgba(20, 70, 90, 0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, s, s);
+    g.strokeStyle = 'rgba(224, 255, 252, 0.92)';
+    g.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      g.lineWidth = i % 2 === 0 ? 3.2 : 2.0;
+      g.beginPath();
+      g.moveTo(c, c);
+      g.lineTo(c + Math.cos(a) * 104, c + Math.sin(a) * 104);
+      g.stroke();
+      // Crystalline side barbs
+      for (const frac of [0.46, 0.72]) {
+        const px = c + Math.cos(a) * 104 * frac;
+        const py = c + Math.sin(a) * 104 * frac;
+        for (const side of [-0.62, 0.62]) {
+          g.beginPath();
+          g.moveTo(px, py);
+          g.lineTo(px + Math.cos(a + side) * 22, py + Math.sin(a + side) * 22);
+          g.stroke();
+        }
+      }
+    }
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.arc(c, c, 54, 0, Math.PI * 2);
+    g.stroke();
+  });
+
+  // 26. Persistent Combat Ground Decal: White Tiger / Kiln Charred Cinder Scorch Ring
+  const decalScorch = makeAlphaSpriteTex(256, (g, s) => {
+    const rng = makeRng(2601);
+    const c = s * 0.5;
+    const gr = g.createRadialGradient(c, c, 8, c, c, c * 0.94);
+    gr.addColorStop(0, 'rgba(18, 10, 8, 0.94)');
+    gr.addColorStop(0.54, 'rgba(34, 16, 12, 0.72)');
+    gr.addColorStop(0.82, 'rgba(20, 12, 10, 0.25)');
+    gr.addColorStop(1, 'rgba(12, 8, 8, 0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, s, s);
+    // Glowing volcanic ember fissures radiating from center
+    for (let i = 0; i < 12; i++) {
+      let x = c;
+      let y = c;
+      let a = (i / 12) * Math.PI * 2 + (rng() - 0.5) * 0.25;
+      g.strokeStyle = i % 2 === 0 ? 'rgba(255, 134, 52, 0.94)' : 'rgba(251, 191, 36, 0.82)';
+      g.lineWidth = 3.2;
+      g.beginPath();
+      g.moveTo(x, y);
+      for (let st = 0; st < 5; st++) {
+        a += (rng() - 0.5) * 0.55;
+        x += Math.cos(a) * (15 + rng() * 8);
+        y += Math.sin(a) * (15 + rng() * 8);
+        g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+  });
+
+  // 27. Persistent Combat Ground Decal: Shattered Flagstone Impact Crack Ring
+  const decalCrack = makeAlphaSpriteTex(256, (g, s) => {
+    const rng = makeRng(2701);
+    const c = s * 0.5;
+    const gr = g.createRadialGradient(c, c, 4, c, c, c * 0.88);
+    gr.addColorStop(0, 'rgba(24, 20, 16, 0.74)');
+    gr.addColorStop(0.65, 'rgba(24, 20, 16, 0.26)');
+    gr.addColorStop(1, 'rgba(24, 20, 16, 0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 11; i++) {
+      let x = c;
+      let y = c;
+      let a = (i / 11) * Math.PI * 2 + (rng() - 0.5) * 0.22;
+      g.strokeStyle = 'rgba(14, 11, 10, 0.94)';
+      g.lineWidth = 3.6;
+      g.beginPath();
+      g.moveTo(x, y);
+      for (let st = 0; st < 5; st++) {
+        a += (rng() - 0.5) * 0.45;
+        x += Math.cos(a) * 19;
+        y += Math.sin(a) * 19;
+        g.lineTo(x, y);
+      }
+      g.stroke();
+      g.strokeStyle = 'rgba(246, 213, 142, 0.42)';
+      g.lineWidth = 1.4;
+      g.stroke();
+    }
+  });
+
   return {
     bark: barkPair.map,
     barkNormal: barkPair.normalMap,
@@ -406,6 +616,12 @@ export function buildOrganicTextures() {
     craneFeatherNormal: craneFeatherPair.normalMap,
     deerCoat: deerCoatPair.map,
     deerCoatNormal: deerCoatPair.normalMap,
-    glow: glowSpriteTex
+    glow: glowSpriteTex,
+    leafCardPine,
+    leafCardBlossom,
+    leafCardBamboo,
+    decalFrost,
+    decalScorch,
+    decalCrack
   };
 }

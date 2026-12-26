@@ -29,6 +29,7 @@ let daisInnerRef = null;
 let vaultMotes = null;
 let channelMeshes = [];
 let flameMeshes = [];
+let vaultLights = [];
 
 const gauntletState = {
   active: false,
@@ -103,6 +104,7 @@ function buildDungeonGeometry(def) {
   vaultMotes = null;
   channelMeshes = [];
   flameMeshes = [];
+  vaultLights = [];
 
   const t = def.theme;
   const colliders = [];
@@ -442,6 +444,7 @@ function buildDungeonGeometry(def) {
         const pt = new THREE.PointLight(t.torchHex, 1.42, 16, 0);
         pt.position.set(sx, 2.95, 0);
         pGrp.add(pt);
+        vaultLights.push({ light: pt, baseInt: 1.42, phase: pz * 0.45 + px });
       }
 
       pGrp.position.set(px, 0, pz);
@@ -940,6 +943,10 @@ export function updateDungeonObjects(dt) {
     fl.mesh.position.y = fl.baseY + Math.sin(fl.phase) * 0.04;
     const sc = 0.92 + Math.sin(fl.phase * 1.4) * 0.14;
     fl.mesh.scale.set(sc, sc * 1.25, sc);
+  }
+  for (const vl of vaultLights) {
+    vl.phase += dt * 6.4;
+    vl.light.intensity = vl.baseInt * (0.88 + Math.sin(vl.phase) * 0.08 + Math.sin(vl.phase * 2.3) * 0.04);
   }
   for (const it of dungeonInteractables) {
     if (it.mesh && it.mesh.visible) {
