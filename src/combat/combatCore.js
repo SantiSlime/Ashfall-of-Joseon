@@ -18,6 +18,7 @@ import { getDefenseBuffMultiplier } from '../crafting/buffs.js';
 import { exitDungeon } from '../dungeons/dungeonSystem.js';
 import { isCinderVowActive } from '../quests/bestiary.js';
 import { popWorldText, toast } from '../ui/notifications.js';
+import { hitDestructiblesAtPoint, hitDestructiblesInCone } from '../world/destructibles.js';
 import { pulseGrassShockwave } from '../world/terrain.js';
 import { triggerCompanionAssist } from './companionAssist.js';
 import { getComboQiMultiplier, penalizeComboOnPlayerHit, recordComboEvent } from './comboRank.js';
@@ -511,6 +512,10 @@ export function applyPlayerArrowHit(e, pr) {
       }
     }
   }
+  const arrowDestHits = hitDestructiblesAtPoint(e.x, e.z, 1.5);
+  for (const h of arrowDestHits) {
+    if (h.reward) popWorldText(h.prop.x, h.prop.y + 1.1, h.prop.z, h.reward.label, '#f6d58e', 14);
+  }
   if (!shieldBlocked) playSfx(didExecute ? 'execute' : didCrit ? 'crit' : 'hit');
   addCameraShake(didExecute ? 0.36 : didCrit ? 0.16 : 0.08);
   p.qi = Math.min(p.maxQi, p.qi + Math.round((8 + p.qiOnHit) * st.qiMult * getComboQiMultiplier()));
@@ -538,6 +543,13 @@ export function hitEnemiesInCone(range, halfAngleRad, mult, color, useThrust = f
       Boolean(slashOpts?.reverse),
       slashOpts || null
     );
+  }
+  const destHits = hitDestructiblesInCone(p.x, p.z, p.facing, range + 0.35, Math.min(Math.PI, halfAngleRad + 0.18));
+  for (const h of destHits) {
+    if (h.reward) {
+      popWorldText(h.prop.x, h.prop.y + 1.1, h.prop.z, h.reward.label, '#f6d58e', 14);
+      notifyHudUpdate();
+    }
   }
   let hitAny = false;
   let didExecute = false;

@@ -6,6 +6,7 @@ import { dungeonGroup } from '../core/scene.js';
 import { setDungeonCollision } from '../world/collision.js';
 import { mergeStaticGroupByMaterial } from '../world/geoMerge.js';
 import { TEX } from '../world/textures.js';
+import { clearDungeonVolumetricFires, createVolumetricFirePlume } from '../world/volumetricFire.js';
 
 export function clearGroupChildren(grp) {
   const geos = new Set();
@@ -44,6 +45,7 @@ export function makeGlowHalo(hexColor, scale = 2.0, opacity = 0.62) {
 export function buildDungeonGeometry(def, dungeonInteractables) {
   clearGroupChildren(dungeonGroup);
   clearDungeonLocalLights();
+  clearDungeonVolumetricFires();
   dungeonInteractables.length = 0;
 
   let chestRef = null;
@@ -468,6 +470,13 @@ export function buildDungeonGeometry(def, dungeonInteractables) {
     sl.add(slBase, slShaft, slBox, slRoof, slHalo);
     sl.position.set(sx, 0, daisZ + 4.4);
     dungeonGroup.add(sl);
+    createVolumetricFirePlume(sx, 2.45, daisZ + 4.4, {
+      scale: 0.78,
+      height: 1.28,
+      palette: def.isGauntlet ? 'crimson' : def.id === 'd_archive' ? 'spirit' : 'kiln',
+      isDungeon: true,
+      parent: dungeonGroup
+    });
     colliders.push({ type: 'circle', x: sx, z: daisZ + 4.4, r: 0.58 });
     registerStaticLocalLight({
       x: sx,
@@ -532,8 +541,8 @@ export function buildDungeonGeometry(def, dungeonInteractables) {
   const cPed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.22, 1.5), curbMat);
   cPed.position.y = 0.11;
   const cLacquerMat = applyAnimeStylize(
-    new THREE.MeshStandardMaterial({ color: 0x6b1e19, roughness: 0.34, metalness: 0.28 }),
-    { rimStrength: 0.48, celBlend: 0.40 }
+    new THREE.MeshStandardMaterial({ color: 0x6b1e19, roughness: 0.24, metalness: 0.32 }),
+    { rimStrength: 0.48, celBlend: 0.40, iridescence: 0.52 }
   );
   const cBody = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.85, 1.02), cLacquerMat);
   cBody.position.y = 0.64;

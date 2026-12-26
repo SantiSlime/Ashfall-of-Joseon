@@ -7,7 +7,7 @@ import { updateGlobalClothWind } from './core/clothPhysics.js';
 import { gpMove, initGamepad, updateGamepad } from './core/gamepad.js';
 import { initInput, joy, keys } from './core/input.js';
 import { startMusic, updateMusic } from './core/music.js';
-import { camera, initScene, renderFrame, setCinemaFocusDistance, updateDayNight } from './core/scene.js';
+import { camera, initScene, prewarmSceneShaders, renderFrame, setCinemaFocusDistance, updateDayNight } from './core/scene.js';
 import {
   emitPrologueEvent,
   getEquippedWeaponClass,
@@ -155,7 +155,9 @@ import {
   updateGrassBenders,
   updateKoiFish
 } from './world/terrain.js';
+import { buildOverworldDestructibles, updateDestructibles } from './world/destructibles.js';
 import { getRegionAt, getTerrainHeight } from './world/topography.js';
+import { updateVolumetricFires } from './world/volumetricFire.js';
 import { buildWeatherSystem, getWeatherBlend, updateWeather } from './world/weather.js';
 import { buildWildlife, updateWildlife } from './world/wildlife.js';
 
@@ -224,6 +226,7 @@ function boot() {
   buildTerrain();
   buildFoliageAndNature();
   buildOpenWorldLandmarks();
+  buildOverworldDestructibles();
   buildAtmosphere();
   buildWeatherSystem();
   buildWildlife();
@@ -234,6 +237,19 @@ function boot() {
 
   const playerRig = createPlayerRig();
   recalcStats();
+
+  // Non-blocking progressive shader warmup (compileAsync when available) with calligraphy seal feedback
+  const warmupPill = document.getElementById('boot-warmup');
+  const warmupText = document.getElementById('boot-warmup-text');
+  const finishWarmupUi = () => {
+    if (warmupText) warmupText.textContent = 'Realm Shaders Ready';
+    if (warmupPill) warmupPill.classList.add('done');
+  };
+  setTimeout(() => {
+    prewarmSceneShaders((_p, label) => {
+      if (warmupText && label) warmupText.textContent = label;
+    }).finally(finishWarmupUi);
+  }, 60);
 
   const triggerGuidingWind = () => {
     if (!state.started || state.paused || state.activeDungeon) return;
@@ -581,6 +597,8 @@ function boot() {
       }
     }
     updateSlashVfx(dt);
+    updateDestructibles(dt);
+    updateVolumetricFires(dt);
 
     // Position player (with combat leap/360° spin flourish) & trace live weapon-tip motion ribbon trail
     p.y = getTerrainHeight(p.x, p.z);

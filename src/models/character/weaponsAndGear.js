@@ -67,12 +67,14 @@ export function attachCharacterWeaponsAndGear(cfg, ctx) {
     bladeMat = applyAnimeStylize(
       new THREE.MeshStandardMaterial({
         color: 0xdbeafe,
+        normalMap: TEX.damascusSteelNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
         emissive: 0x000000,
         emissiveIntensity: 0,
         metalness: 0.88,
         roughness: 0.15
       }),
-      { rimStrength: 0.58, celBlend: 0.30 }
+      { rimStrength: 0.58, celBlend: 0.30, iridescence: 0.42 }
     );
 
     // 1. Curved Joseon Hwando Saber (pivoted at rightWrist for snappy wrist flicks!)

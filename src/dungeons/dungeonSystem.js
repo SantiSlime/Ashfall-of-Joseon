@@ -8,6 +8,8 @@ import { clearBossArenaEffects } from '../bosses/bossPhases.js';
 import { getActiveCinderVowCount } from '../quests/bestiary.js';
 import { showBanner, toast } from '../ui/notifications.js';
 import { clearDungeonCollision } from '../world/collision.js';
+import { buildDungeonDestructibles, clearDungeonDestructibles } from '../world/destructibles.js';
+import { clearDungeonVolumetricFires } from '../world/volumetricFire.js';
 import { getDungeonDef } from './dungeonDefs.js';
 import { buildDungeonGeometry, clearGroupChildren } from './vaultGeometry.js';
 
@@ -83,6 +85,7 @@ export function enterDungeon(dungeonId) {
   chestUnlocked = false;
   chestOpened = false;
   const built = buildDungeonGeometry(def, dungeonInteractables);
+  buildDungeonDestructibles(def);
   chestRef = built.chestRef;
   daisSigilRef = built.daisSigilRef;
   daisInnerRef = built.daisInnerRef;
@@ -198,6 +201,8 @@ export function exitDungeon() {
   if (hooks.clearDungeonEnemies) hooks.clearDungeonEnemies();
   clearBossArenaEffects();
   clearDungeonLocalLights();
+  clearDungeonDestructibles();
+  clearDungeonVolumetricFires();
   clearGroupChildren(dungeonGroup);
   clearDungeonCollision();
   dungeonInteractables.length = 0;

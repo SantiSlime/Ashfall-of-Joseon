@@ -259,10 +259,32 @@ export function updateRigClothAndSprings(rig, dt, motion = {}) {
     }
   }
 
-  // Sync smooth-weighted SkinnedMesh hero torso spine bone to chestPivot for zero-seam combat deformation!
+  // Sync smooth-weighted SkinnedMesh hero torso & 3-bone limbs for zero-seam combat deformation!
   if (rig.spineBone && rig.chestPivot) {
     rig.spineBone.rotation.copy(rig.chestPivot.rotation);
     rig.spineBone.scale.copy(rig.chestPivot.scale);
+  }
+  if (rig.skinnedArms) {
+    const { left, right } = rig.skinnedArms;
+    if (left && rig.leftForearm) {
+      left.elbowBone.rotation.copy(rig.leftForearm.rotation);
+      if (rig.leftWrist) left.wristBone.rotation.copy(rig.leftWrist.rotation);
+    }
+    if (right && rig.rightForearm) {
+      right.elbowBone.rotation.copy(rig.rightForearm.rotation);
+      if (rig.rightWrist) right.wristBone.rotation.copy(rig.rightWrist.rotation);
+    }
+  }
+  if (rig.skinnedLegs) {
+    const { left, right } = rig.skinnedLegs;
+    if (left && rig.leftShin) {
+      left.kneeBone.rotation.copy(rig.leftShin.rotation);
+      if (rig.leftFoot) left.ankleBone.rotation.copy(rig.leftFoot.rotation);
+    }
+    if (right && rig.rightShin) {
+      right.kneeBone.rotation.copy(rig.rightShin.rotation);
+      if (rig.rightFoot) right.ankleBone.rotation.copy(rig.rightFoot.rotation);
+    }
   }
 
   // Wind-fluttering multi-layer hero forehead hair bangs

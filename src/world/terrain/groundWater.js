@@ -228,6 +228,27 @@ function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
       uniform float uValleyMist;
       varying vec3 vTerrWorldPos;
       varying vec3 vTerrWorldNorm;
+
+      // Procedural 2-layer Voronoï-jittered concentric raindrop splash rings on wet puddles & flagstones
+      float rainRippleRings(vec2 wp, float t) {
+        float acc = 0.0;
+        for (int layer = 0; layer < 2; layer++) {
+          float fl = float(layer);
+          vec2 p = wp * (1.75 + fl * 0.65) + vec2(fl * 13.7, fl * 7.3);
+          vec2 cell = floor(p);
+          vec2 f = fract(p);
+          float h1 = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+          float h2 = fract(sin(dot(cell, vec2(269.5, 183.3))) * 43758.5453);
+          vec2 dropCenter = vec2(0.22 + h1 * 0.56, 0.22 + h2 * 0.56);
+          float age = fract(t * (1.15 + fl * 0.35) + h1 * 5.3 + h2 * 2.1);
+          float dist = length(f - dropCenter);
+          float radius = age * 0.44;
+          float ring = exp(-pow((dist - radius) * 24.0, 2.0)) * (1.0 - age) * smoothstep(0.0, 0.08, age);
+          float inner = exp(-pow((dist - radius * 0.62) * 28.0, 2.0)) * (1.0 - age) * 0.55;
+          acc += ring + inner;
+        }
+        return clamp(acc, 0.0, 1.0);
+      }
       ` + shader.fragmentShader;
 
     const biomeInject = isCobble
@@ -243,8 +264,12 @@ function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
         diffuseColor.rgb *= cloudShade;
         // Darken rain-soaked stone & mortar naturally
         diffuseColor.rgb *= (1.0 - uTerrainWet * 0.18 - puddleMask * 0.14);
-        // Subtle sky tint reflected in cobblestone puddles
+        // Subtle sky tint & concentric raindrop splash glints reflected in cobblestone puddles
         diffuseColor.rgb = mix(diffuseColor.rgb, uTerrainSky * 0.62, puddleMask * 0.24);
+        if (uTerrainWet > 0.16 && puddleMask > 0.05) {
+          float rip = rainRippleRings(wp, uTerrainTime);
+          diffuseColor.rgb += (uTerrainSky * 0.42 + vec3(0.28, 0.34, 0.40)) * rip * puddleMask * 0.58;
+        }
       }
       `
       : `
@@ -279,12 +304,16 @@ function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
           diffuseColor.rgb *= mix(0.84, 1.10, sunSpot * canopyZone + (1.0 - canopyZone) * 0.65);
         }
 
-        // 5. Mirror-Wet Rain Puddles on flat ground during Mountain Rain
+        // 5. Mirror-Wet Rain Puddles + Concentric Raindrop Ripple Rings on flat ground during Mountain Rain
         float flatMask = smoothstep(0.84, 0.96, wn.y);
         float puddleN = sin(wp.x * 0.34 + cos(wp.y * 0.29)) * 0.5 + cos(wp.y * 0.41 + wp.x * 0.22) * 0.5;
         float puddleMask = smoothstep(0.32, 0.64, puddleN) * uTerrainWet * flatMask;
         diffuseColor.rgb *= (1.0 - uTerrainWet * 0.14 - puddleMask * 0.16);
         diffuseColor.rgb = mix(diffuseColor.rgb, uTerrainSky * 0.58, puddleMask * 0.22);
+        if (uTerrainWet > 0.16 && puddleMask > 0.05) {
+          float rip = rainRippleRings(wp, uTerrainTime);
+          diffuseColor.rgb += (uTerrainSky * 0.36 + vec3(0.24, 0.30, 0.36)) * rip * puddleMask * 0.50;
+        }
 
         // 6. Height-Stratified River Valley Mist pooling softly in low river basins at dawn/dusk/night
         float basinMask = smoothstep(2.6, -1.0, vTerrWorldPos.y) * uValleyMist;
@@ -302,7 +331,8 @@ function applyTerrainBiomeAndPuddleShader(mat, isCobble = false) {
            float pFreq = ${isCobble ? '0.55' : '0.34'};
            float pNoise = sin(wpR.x * pFreq + cos(wpR.y * (pFreq * 0.85))) * 0.5 + cos(wpR.y * (pFreq * 1.15) + wpR.x * 0.22) * 0.5;
            float pMask = smoothstep(${isCobble ? '0.18' : '0.32'}, ${isCobble ? '0.56' : '0.64'}, pNoise) * uTerrainWet * smoothstep(0.82, 0.96, normalize(vTerrWorldNorm).y);
-           roughnessFactor = mix(roughnessFactor, 0.08, clamp(pMask * 0.92, 0.0, 0.92));
+           float ripR = (uTerrainWet > 0.16 && pMask > 0.05) ? rainRippleRings(wpR, uTerrainTime) : 0.0;
+           roughnessFactor = mix(roughnessFactor, clamp(0.06 + ripR * 0.22, 0.06, 0.34), clamp(pMask * 0.92, 0.0, 0.92));
          }`
       );
   };

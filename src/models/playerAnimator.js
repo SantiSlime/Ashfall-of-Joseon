@@ -1,13 +1,80 @@
 import * as THREE from 'three';
 import { updateRigClothAndSprings } from '../core/clothPhysics.js';
 import { getEquippedWeaponClass, state } from '../core/state.js';
+import { getTerrainHeight } from '../world/topography.js';
 import { setCharacterExpression, updateCharacterBlink } from './characterBuilder.js';
 
 /**
+ * Analytic 2-Bone Law-of-Cosines Terrain Foot IK Solver.
+ * Samples exact walkable height & slope beneath left and right Hye shoes (including
+ * arched Hongyegyo Bridge, river dock slipway, palace steps & hills), drops the pelvis
+ * smoothly onto the lower foot, and bends thigh/knee/ankle joints so neither foot floats or clips.
+ */
+export function solveFootIK(rig, p, dt, strideAmp = 0, heightSampler = getTerrainHeight) {
+  if (!rig || !rig.leftLeg || !rig.rightLeg) return null;
+  const facing = p.facing || 0;
+  const rx = Math.cos(facing);
+  const rz = -Math.sin(facing);
+  const fx = Math.sin(facing);
+  const fz = Math.cos(facing);
+  const hipSpacing = 0.145;
+
+  const groundC = heightSampler(p.x, p.z);
+  const lx = p.x - rx * hipSpacing;
+  const lz = p.z - rz * hipSpacing;
+  const rfx = p.x + rx * hipSpacing;
+  const rfz = p.z + rz * hipSpacing;
+  const lY = heightSampler(lx, lz);
+  const rY = heightSampler(rfx, rfz);
+
+  const lFwdY = heightSampler(lx + fx * 0.14, lz + fz * 0.14);
+  const rFwdY = heightSampler(rfx + fx * 0.14, rfz + fz * 0.14);
+  const lSlope = Math.atan2(lFwdY - lY, 0.14);
+  const rSlope = Math.atan2(rFwdY - rY, 0.14);
+
+  const leftDelta = THREE.MathUtils.clamp(lY - groundC, -0.26, 0.24);
+  const rightDelta = THREE.MathUtils.clamp(rY - groundC, -0.26, 0.24);
+  const ikWeight = (p._visualHop > 0.04 || p.dodgeTimer > 0) ? 0 : Math.max(0.18, 1 - strideAmp * 0.62);
+  const targetDrop = Math.min(0, leftDelta, rightDelta) * ikWeight;
+  const smoothA = 1 - Math.exp(-14 * Math.max(dt, 0.008));
+  rig._ikPelvisDrop = THREE.MathUtils.lerp(rig._ikPelvisDrop || 0, targetDrop, smoothA);
+
+  const L1 = 0.44;
+  const L2 = 0.44;
+  const H0 = 0.88;
+  const solveLeg = (footDelta, slopeRad) => {
+    const lift = Math.max(0, footDelta - targetDrop) * ikWeight;
+    const reach = THREE.MathUtils.clamp(H0 - lift, 0.48, 0.879);
+    const cosKnee = THREE.MathUtils.clamp((L1 * L1 + L2 * L2 - reach * reach) / (2 * L1 * L2), -0.94, 0.9995);
+    const kneeFlex = Math.max(0, Math.PI - Math.acos(cosKnee));
+    const hipPitch = -kneeFlex * 0.52;
+    const anklePitch = THREE.MathUtils.clamp(-slopeRad * 0.72 * ikWeight - kneeFlex * 0.22, -0.45, 0.45);
+    return { hipPitch, kneeFlex, anklePitch };
+  };
+
+  const leftSol = solveLeg(leftDelta, lSlope);
+  const rightSol = solveLeg(rightDelta, rSlope);
+
+  rig.ikState = {
+    leftDelta,
+    rightDelta,
+    pelvisDrop: rig._ikPelvisDrop,
+    leftKneeFlex: leftSol.kneeFlex,
+    rightKneeFlex: rightSol.kneeFlex,
+    leftHipPitch: leftSol.hipPitch,
+    rightHipPitch: rightSol.hipPitch,
+    leftAnklePitch: leftSol.anklePitch,
+    rightAnklePitch: rightSol.anklePitch,
+    ikWeight
+  };
+  return rig.ikState;
+}
+
+/**
  * Fluid Physics-Damped Anime Multi-Joint Player Animator
- * Drives split pelvis/spine locomotion, 3-class Joseon combat choreography (Hwando, Jangchang, Gakgung),
- * vertical horn-bow world stabilization, 5-mood facial expressions + eye gaze, GPU Hanbok cloth,
- * SkinnedMesh spine syncing, wind-fluttering forehead bangs, and combat leap/spin flourishes.
+ * Drives split pelvis/spine locomotion, analytic 2-bone Terrain Foot IK, 3-class Joseon combat choreography
+ * (Hwando, Jangchang, Gakgung), vertical horn-bow world stabilization, 5-mood facial expressions + eye gaze,
+ * GPU Hanbok cloth, SkinnedMesh torso & 3-bone limb syncing, wind-fluttering forehead bangs & combat flourishes.
  */
 export function updatePlayerRigAnimation(playerRig, p, dt, speedNorm, turnDelta, locked) {
   p.animTime += dt;
@@ -22,15 +89,20 @@ export function updatePlayerRigAnimation(playerRig, p, dt, speedNorm, turnDelta,
   const poseAlpha = 1 - Math.exp(-(isCombatPose ? 26 : 15) * dt);
   const limbAlpha = 1 - Math.exp(-16 * dt);
 
+  const ik = solveFootIK(playerRig, p, dt, strideAmp);
   const dodgeCrouch = p.dodgeTimer > 0 ? 0.24 : 0;
-  const targetLeftLegX = sw - dodgeCrouch * 0.45;
-  const targetRightLegX = -sw - dodgeCrouch * 0.45;
+  const targetLeftLegX = sw - dodgeCrouch * 0.45 + (ik ? ik.leftHipPitch : 0);
+  const targetRightLegX = -sw - dodgeCrouch * 0.45 + (ik ? ik.rightHipPitch : 0);
   const targetLeftShinX =
-    (strideAmp > 0.06 ? Math.max(0, -Math.sin(p.stridePhase) * 0.72 * strideAmp) + 0.04 : 0.04) + dodgeCrouch;
+    (strideAmp > 0.06 ? Math.max(0, -Math.sin(p.stridePhase) * 0.72 * strideAmp) + 0.04 : 0.04) +
+    dodgeCrouch +
+    (ik ? ik.leftKneeFlex : 0);
   const targetRightShinX =
-    (strideAmp > 0.06 ? Math.max(0, Math.sin(p.stridePhase) * 0.72 * strideAmp) + 0.04 : 0.04) + dodgeCrouch;
-  const targetLeftFootX = strideAmp > 0.06 ? Math.sin(p.stridePhase - 0.9) * 0.34 * strideAmp : 0;
-  const targetRightFootX = strideAmp > 0.06 ? -Math.sin(p.stridePhase - 0.9) * 0.34 * strideAmp : 0;
+    (strideAmp > 0.06 ? Math.max(0, Math.sin(p.stridePhase) * 0.72 * strideAmp) + 0.04 : 0.04) +
+    dodgeCrouch +
+    (ik ? ik.rightKneeFlex : 0);
+  const targetLeftFootX = (strideAmp > 0.06 ? Math.sin(p.stridePhase - 0.9) * 0.34 * strideAmp : 0) + (ik ? ik.leftAnklePitch : 0);
+  const targetRightFootX = (strideAmp > 0.06 ? -Math.sin(p.stridePhase - 0.9) * 0.34 * strideAmp : 0) + (ik ? ik.rightAnklePitch : 0);
 
   playerRig.leftLeg.rotation.x = THREE.MathUtils.lerp(playerRig.leftLeg.rotation.x, targetLeftLegX, limbAlpha);
   playerRig.rightLeg.rotation.x = THREE.MathUtils.lerp(playerRig.rightLeg.rotation.x, targetRightLegX, limbAlpha);
@@ -305,10 +377,13 @@ export function updatePlayerRigAnimation(playerRig, p, dt, speedNorm, turnDelta,
   });
 
   const hipBase = playerRig.hipBaseY ?? 0.94;
+  const ikDrop = ik ? ik.pelvisDrop : 0;
   const dodgeDrop = p.dodgeTimer > 0 ? -0.075 : 0;
   const targetTorsoY =
-    hipBase + dodgeDrop + Math.abs(Math.sin(p.stridePhase)) * 0.044 * strideAmp + breathWave * 0.012 * (1 - strideAmp);
+    hipBase + ikDrop + dodgeDrop + Math.abs(Math.sin(p.stridePhase)) * 0.044 * strideAmp + breathWave * 0.012 * (1 - strideAmp);
   playerRig.torso.position.y = THREE.MathUtils.lerp(playerRig.torso.position.y, targetTorsoY, 1 - Math.exp(-16 * dt));
+  playerRig.leftLeg.position.y = hipBase + ikDrop;
+  playerRig.rightLeg.position.y = hipBase + ikDrop;
   if (playerRig.relicAuraGroup && playerRig.relicAuraGroup.visible) {
     playerRig.relicAuraGroup.rotation.y += dt * 1.45;
   }

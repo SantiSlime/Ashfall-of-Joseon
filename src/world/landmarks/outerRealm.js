@@ -8,6 +8,7 @@ import { addBoxCol, addCircleCol } from '../collision.js';
 import { mergeStaticGroupByMaterial } from '../geoMerge.js';
 import { TEX } from '../textures.js';
 import { getGroundHeight } from '../topography.js';
+import { createVolumetricFirePlume } from '../volumetricFire.js';
 import {
   addDungeonPortal,
   addHanok,
@@ -106,6 +107,7 @@ export function buildOuterRealmLandmarks() {
     dome.position.set(kx, ky - 0.25, kz);
     dome.castShadow = true;
     kilnZone.add(dome);
+    createVolumetricFirePlume(kx, ky + 1.65, kz, { scale: 1.18, height: 1.85, palette: 'kiln', parent: kilnZone });
     const glow = new THREE.PointLight(0xff5522, 1.25, 14, 0);
     glow.position.set(kx, ky + 1.5, kz);
     kilnZone.add(glow);

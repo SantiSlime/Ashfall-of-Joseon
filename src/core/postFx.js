@@ -31,7 +31,10 @@ export const JOSEON_CINEMA_SHADER = {
     uImpactPulse: { value: 0.0 },
     uImpactColor: { value: new THREE.Color(0xfbbf24) },
     uLightning: { value: 0.0 },
-    uInkFreeze: { value: 0.0 }
+    uInkFreeze: { value: 0.0 },
+    uSunScreenPos: { value: new THREE.Vector2(0.5, 0.72) },
+    uGodRayStrength: { value: 0.0 },
+    uSsrWetness: { value: 0.0 }
   },
   vertexShader: `
     varying vec2 vUv;
@@ -60,6 +63,9 @@ export const JOSEON_CINEMA_SHADER = {
     uniform vec3 uImpactColor;
     uniform float uLightning;
     uniform float uInkFreeze;
+    uniform vec2 uSunScreenPos;
+    uniform float uGodRayStrength;
+    uniform float uSsrWetness;
     varying vec2 vUv;
 
     float luma(vec3 c) {
@@ -167,6 +173,40 @@ export const JOSEON_CINEMA_SHADER = {
       float inkLine = smoothstep(0.14, 0.44, edgeMag) * uInkEdge * inkBoost;
       col = mix(col, col * vec3(0.16, 0.14, 0.18), clamp(inkLine, 0.0, 0.72));
 
+      // 3b. 8-Step Screen-Space Reflections (SSR) for Rain Puddles & Wet Miryang Flagstones
+      if (uSsrWetness > 0.08 && uUseRealDepth > 0.5 && vUv.y < 0.62 && centerLinDepth < 42.0) {
+        float dUp = readLinearDepth(vUv + vec2(0.0, texel.y * 2.5));
+        float dDn = readLinearDepth(vUv - vec2(0.0, texel.y * 2.5));
+        float groundSlope = smoothstep(0.08, 0.55, (dUp - dDn) / max(centerLinDepth * 0.032, 0.06));
+        if (groundSlope > 0.05) {
+          float rippleWave = sin(vUv.x * 165.0 + uTime * 3.6) * cos(vUv.y * 120.0 - uTime * 2.8) * 0.0022;
+          vec3 reflAcc = vec3(0.0);
+          float reflWeight = 0.0;
+          float stepH = 0.034;
+          for (int k = 1; k <= 8; k++) {
+            float fk = float(k);
+            vec2 rUv = vec2(vUv.x + rippleWave * fk * 0.45, vUv.y + stepH * fk);
+            if (rUv.y > 0.98) break;
+            float rDepth = readLinearDepth(rUv);
+            if (rDepth > centerLinDepth * 0.62 && rDepth < centerLinDepth + fk * 4.8) {
+              vec3 rCol = texture2D(tDiffuse, clamp(rUv, vec2(0.004), vec2(0.996))).rgb;
+              float hiBoost = 0.65 + smoothstep(0.45, 0.95, luma(rCol)) * 0.9;
+              float w = (1.0 - fk / 9.0) * hiBoost;
+              reflAcc += rCol * w;
+              reflWeight += w;
+            }
+          }
+          if (reflWeight > 0.01) {
+            vec3 reflCol = reflAcc / reflWeight;
+            float fresnelSsr = pow(clamp(1.0 - vUv.y * 1.25, 0.0, 1.0), 1.35);
+            float distFadeSsr = 1.0 - smoothstep(22.0, 42.0, centerLinDepth);
+            float edgeFadeSsr = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
+            float ssrAlpha = clamp(uSsrWetness * groundSlope * fresnelSsr * distFadeSsr * edgeFadeSsr * 0.44, 0.0, 0.46);
+            col = mix(col, reflCol * vec3(0.96, 1.0, 1.06), ssrAlpha);
+          }
+        }
+      }
+
       // 4. Smart Genshin/Shinkai anime vibrance & luminous contrast curve
       float lum = luma(col);
       float maxC = max(col.r, max(col.g, col.b));
@@ -176,6 +216,26 @@ export const JOSEON_CINEMA_SHADER = {
       col = mix(col, smoothstep(0.0, 1.0, col), 0.11);
       col += vec3(uWarmth, uWarmth * 0.60, -uWarmth * 0.14) * smoothstep(0.36, 0.94, lum);
       col += vec3(-0.008, 0.004, 0.024) * (1.0 - smoothstep(0.04, 0.34, lum));
+
+      // 4b. 8-Tap Screen-Space Crepuscular God-Rays slicing through Hanok roofs, bamboo & mountain peaks
+      if (uGodRayStrength > 0.01 && uUseRealDepth > 0.5) {
+        vec2 deltaRay = (vUv - uSunScreenPos) * (0.76 / 8.0);
+        vec2 rayUv = vUv;
+        float decay = 1.0;
+        float shaftAcc = 0.0;
+        for (int g = 0; g < 8; g++) {
+          rayUv -= deltaRay;
+          if (rayUv.x < 0.0 || rayUv.x > 1.0 || rayUv.y < 0.0 || rayUv.y > 1.0) break;
+          float gDepth = readLinearDepth(rayUv);
+          float skyOpen = smoothstep(155.0, 235.0, gDepth);
+          vec3 gCol = texture2D(tDiffuse, rayUv).rgb;
+          shaftAcc += skyOpen * (0.45 + luma(gCol) * 0.55) * decay;
+          decay *= 0.84;
+        }
+        float radialSun = 1.0 - smoothstep(0.06, 0.92, length(vUv - uSunScreenPos));
+        vec3 rayTint = mix(vec3(1.0, 0.88, 0.64), vec3(1.0, 0.68, 0.42), clamp(1.0 - uSunScreenPos.y, 0.0, 1.0));
+        col += rayTint * (shaftAcc / 8.0) * radialSun * uGodRayStrength * 0.46;
+      }
 
       // 5. True GPU Photo Studio Cinema Modes (Golden Hour Halation & Sumukhwa Ink-Wash w/ Vermilion Isolation!)
       if (uPhotoFilter > 0.5 && uPhotoFilter < 1.5) {

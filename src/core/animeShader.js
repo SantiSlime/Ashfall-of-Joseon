@@ -27,10 +27,16 @@ export function applyAnimeStylize(mat, opts = {}) {
   const celBlend = opts.celBlend ?? 0.54;
   const shadowLift = opts.shadowLift ?? 0.19;
   const hairSheen = opts.hairSheen ?? 0.0;
+  const sssStrength = opts.sssStrength ?? 0.0;
+  const iridescence = opts.iridescence ?? 0.0;
   const rimColorHex = opts.rimColor ?? null;
 
-  mat.userData = { ...(mat.userData || {}), _animeStylized: true };
-  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_anime2v4';
+  mat.userData = {
+    ...(mat.userData || {}),
+    _animeStylized: true,
+    _animeOpts: { rimStrength, rimPower, celBlend, shadowLift, hairSheen, sssStrength, iridescence }
+  };
+  mat.userData._shaderKeyTag = (mat.userData._shaderKeyTag || '') + '_anime2v5';
   mat.customProgramCacheKey = () => mat.userData._shaderKeyTag;
 
   const prevCompile = mat.onBeforeCompile;
@@ -48,6 +54,8 @@ export function applyAnimeStylize(mat, opts = {}) {
     shader.uniforms.uAnimeCelBlend = { value: celBlend };
     shader.uniforms.uAnimeShadowLift = { value: shadowLift };
     shader.uniforms.uAnimeHairSheen = { value: hairSheen };
+    shader.uniforms.uAnimeSss = { value: sssStrength };
+    shader.uniforms.uAnimeIridescence = { value: iridescence };
     shader.uniforms.uLocalLightPos = localLightUniforms.uLocalLightPos;
     shader.uniforms.uLocalLightCol = localLightUniforms.uLocalLightCol;
     shader.uniforms.uLocalLightCount = localLightUniforms.uLocalLightCount;
@@ -83,14 +91,17 @@ export function applyAnimeStylize(mat, opts = {}) {
       uniform float uAnimeCelBlend;
       uniform float uAnimeShadowLift;
       uniform float uAnimeHairSheen;
+      uniform float uAnimeSss;
+      uniform float uAnimeIridescence;
       uniform vec4 uLocalLightPos[12];
       uniform vec4 uLocalLightCol[12];
       uniform int uLocalLightCount;
       ` + shader.fragmentShader;
 
-    // Inject crisp painterly 3-band anime cel shading, luminous periwinkle shadow lift,
-    // warm/cool environmental bounce, 12-slot dynamic local lantern/skill light pools,
-    // twin-band anime metallic sheen, anisotropic Kajiya-Kay hair/silk gloss, rain clearcoat, and Fresnel rim
+    // Inject crisp painterly 3-band anime cel shading, backlit SSS skin/silk glow,
+    // luminous periwinkle shadow lift, 12-slot dynamic local lantern/skill light pools,
+    // twin-band anime metallic sheen, dual-lobe Kajiya-Kay hair specular, thin-film iridescence glaze,
+    // rain clearcoat, and backlit Fresnel rim
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
       `
@@ -111,6 +122,17 @@ export function applyAnimeStylize(mat, opts = {}) {
         // Slight chromatic warmth right along the shadow terminator (classic anime SSS skin/cloth edge!)
         float terminator = smoothstep(0.03 - lumFW, 0.16 + lumFW, animeLum) * (1.0 - smoothstep(0.16 - lumFW, 0.34 + lumFW, animeLum));
         reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.16, 0.06, 0.03) * terminator * uAnimeCelBlend;
+
+        // Backlit Subsurface Scattering (warm translucent rose/amber bleed across backlit ears, cheeks & mulberry silk!)
+        if (uAnimeSss > 0.01) {
+          vec3 sunViewDir = normalize(mat3(viewMatrix) * uAnimeSunDir);
+          float wrapDiff = smoothstep(-0.32, 0.58, dot(animeN, sunViewDir));
+          float backScatter = pow(clamp(dot(animeV, -sunViewDir), 0.0, 1.0), 2.4);
+          float grazing = pow(1.0 - clamp(dot(animeN, animeV), 0.0, 1.0), 1.8);
+          vec3 sssTint = mix(vec3(1.0, 0.46, 0.34), vec3(1.0, 0.72, 0.52), 0.42);
+          float sssTerm = (backScatter * (0.45 + grazing * 0.75) + terminator * 0.65 + wrapDiff * grazing * 0.42) * uAnimeSss;
+          reflectedLight.directDiffuse += diffuseColor.rgb * sssTint * sssTerm * 0.62;
+        }
 
         // Luminous anime periwinkle/indigo shadow lift + subtle warm ground-bounce from below
         float shadowAmt = 1.0 - smoothstep(0.05 - lumFW, 0.36 + lumFW, animeLum);
@@ -167,19 +189,34 @@ export function applyAnimeStylize(mat, opts = {}) {
           reflectedLight.directSpecular += metalSpec * (primaryBand * 0.68 + secondaryRing * 0.22) * smoothScale;
         }
 
-        // View-Coupled Anisotropic Kajiya-Kay Hair & Hanbok Silk Brocade Sheen (shifts naturally as camera orbits!)
+        // Thin-Film Iridescence & Clearcoat Glaze (Goryeo Celadon Jade, Najeonchilgi Mother-of-Pearl Lacquer & Damascus Steel!)
+        if (uAnimeIridescence > 0.01) {
+          float ndvIrid = clamp(dot(animeN, animeV), 0.0, 1.0);
+          float filmPhase = (1.0 - ndvIrid) * 6.28318 * 1.45 + 0.6;
+          vec3 iridSpectrum = 0.55 + 0.45 * cos(filmPhase + vec3(0.0, 2.094, 4.188));
+          float fresIrid = pow(1.0 - ndvIrid, 1.65);
+          vec3 glazeHalf = normalize(animeV + normalize(vec3(0.22, 0.92, 0.28)));
+          float clearcoatSpec = pow(max(dot(animeN, glazeHalf), 0.0), 64.0);
+          reflectedLight.directSpecular += (iridSpectrum * (0.28 + fresIrid * 0.62) + vec3(0.96, 0.99, 1.0) * clearcoatSpec * 0.65) * uAnimeIridescence;
+        }
+
+        // Dual-Lobe Anisotropic Kajiya-Kay Hair & Hanbok Silk Brocade Specular (shifted primary + tinted secondary lobe!)
         if (uAnimeHairSheen > 0.01) {
           vec3 sunViewHalf = normalize(animeV + normalize(vec3(0.16, 0.86, 0.28) + uAnimeSunDir * 0.22));
           vec3 strandT = normalize(cross(animeN, vec3(1.0, 0.08, 0.14)));
           float tDotH = dot(strandT, sunViewHalf);
-          float anisoSin = sqrt(max(0.0, 1.0 - tDotH * tDotH));
-          float primarySilk = pow(anisoSin, 18.0);
-          float secondaryShift = pow(clamp(1.0 - abs(tDotH - 0.22), 0.0, 1.0), 14.0);
-          float sFW = clamp(fwidth(primarySilk) * 1.2, 0.01, 0.18);
-          float bandSilk = smoothstep(0.38 - sFW, 0.72 + sFW, primarySilk) + secondaryShift * 0.35;
+          // Lobe 1: crisp white primary highlight shifted slightly toward root
+          float sin1 = sqrt(max(0.0, 1.0 - clamp((tDotH - 0.09) * (tDotH - 0.09), 0.0, 1.0)));
+          float lobe1 = pow(sin1, 24.0);
+          // Lobe 2: broader color-tinted secondary fiber band shifted toward tip
+          float sin2 = sqrt(max(0.0, 1.0 - clamp((tDotH + 0.16) * (tDotH + 0.16), 0.0, 1.0)));
+          float lobe2 = pow(sin2, 10.0);
+          float sFW = clamp(fwidth(lobe1) * 1.2, 0.01, 0.18);
+          float primaryBand = smoothstep(0.42 - sFW, 0.74 + sFW, lobe1);
           float crownMask = smoothstep(-0.15, 0.65, animeN.y + 0.30);
-          vec3 silkTint = mix(vec3(1.0, 0.96, 0.92), uAnimeRimTint, 0.42);
-          reflectedLight.directSpecular += silkTint * bandSilk * crownMask * uAnimeHairSheen * 0.85;
+          vec3 primaryTint = mix(vec3(1.0, 0.98, 0.95), uAnimeRimTint, 0.32);
+          vec3 secondaryTint = mix(diffuseColor.rgb * 1.6 + vec3(0.18, 0.22, 0.34), uAnimeRimTint, 0.45);
+          reflectedLight.directSpecular += (primaryTint * primaryBand * 0.78 + secondaryTint * lobe2 * 0.42) * crownMask * uAnimeHairSheen;
         }
 
         // Dynamic Mountain Rain Wetness: darkens porous fabrics/wood & adds glossy rain clearcoat specular on top faces!

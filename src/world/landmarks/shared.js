@@ -374,8 +374,8 @@ export function getHanokMats() {
     goldTrimMat: new THREE.MeshStandardMaterial({ color: 0xe6be63, metalness: 0.68, roughness: 0.26 }),
     ironMat: new THREE.MeshStandardMaterial({ color: 0x3b4250, metalness: 0.86, roughness: 0.26 }),
     celadonMat: applyAnimeStylize(
-      new THREE.MeshStandardMaterial({ color: 0x62bca4, roughness: 0.16, metalness: 0.14 }),
-      { rimStrength: 0.5, celBlend: 0.36, rimColor: 0xd8fff5 }
+      new THREE.MeshStandardMaterial({ color: 0x62bca4, roughness: 0.14, metalness: 0.16 }),
+      { rimStrength: 0.5, celBlend: 0.36, rimColor: 0xd8fff5, iridescence: 0.56 }
     ),
     clayPotMat: applyAnimeStylize(new THREE.MeshStandardMaterial({ color: 0x824c2b, roughness: 0.34 }), {
       rimStrength: 0.28,

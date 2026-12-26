@@ -7,6 +7,7 @@ import { addBoxCol, addCircleCol } from '../collision.js';
 import { mergeStaticGroupByMaterial } from '../geoMerge.js';
 import { TEX } from '../textures.js';
 import { getGroundHeight } from '../topography.js';
+import { createVolumetricFirePlume } from '../volumetricFire.js';
 import { addHanok, createCurvedRoofMesh } from './hanokBuilder.js';
 import { buildMiryangStallsAndProps } from './miryangStallsAndProps.js';
 import {
@@ -145,6 +146,7 @@ export function buildMiryangVillageLandmarks(isNightMarketOpen) {
   coals.position.set(0, 1.04, 0.08);
   const forgeFlame = createSculptedSpiritFlame(0xff6b26, 0.95);
   forgeFlame.position.set(0, 1.18, 0.08);
+  createVolumetricFirePlume(0, 1.12, 0.08, { scale: 0.82, height: 1.25, palette: 'hearth', parent: forgeGrp });
   const forgeHalo = makeGlowHalo(0xff7433, 2.9, 0.68);
   forgeHalo.position.set(0, 1.44, 0.08);
   const forgePt = new THREE.PointLight(0xff6b2b, 1.65, 13.5, 0);
